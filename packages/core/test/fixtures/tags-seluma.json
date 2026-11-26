@@ -1,0 +1,179 @@
+{
+ "Seluma, Light of Aysen": [],
+ "Emeria, the Sky Ruin": [],
+ "Castle Ardenvale": [],
+ "Field of Ruin": [
+  "removal",
+  "tutor"
+ ],
+ "Myriad Landscape": [
+  "ramp",
+  "tutor"
+ ],
+ "Kor Haven": [],
+ "Mistveil Plains": [],
+ "Secluded Steppe": [
+  "draw"
+ ],
+ "Rogue's Passage": [],
+ "Sol Ring": [
+  "ramp"
+ ],
+ "Arcane Signet": [
+  "ramp"
+ ],
+ "Mind Stone": [
+  "draw",
+  "ramp"
+ ],
+ "Thought Vessel": [
+  "ramp"
+ ],
+ "Wayfarer's Bauble": [
+  "ramp",
+  "tutor"
+ ],
+ "Fellwar Stone": [
+  "ramp"
+ ],
+ "Commander's Sphere": [
+  "draw",
+  "ramp"
+ ],
+ "Everflowing Chalice": [
+  "ramp"
+ ],
+ "Marble Diamond": [
+  "ramp"
+ ],
+ "Knight of the White Orchid": [
+  "ramp",
+  "tutor"
+ ],
+ "Smothering Tithe": [
+  "ramp"
+ ],
+ "Esper Sentinel": [
+  "draw"
+ ],
+ "Mentor of the Meek": [
+  "draw"
+ ],
+ "Welcoming Vampire": [
+  "draw"
+ ],
+ "Skullclamp": [
+  "draw"
+ ],
+ "Mangara, the Diplomat": [
+  "draw"
+ ],
+ "Archivist of Oghma": [
+  "draw"
+ ],
+ "Tocasia's Welcome": [
+  "draw"
+ ],
+ "Bygone Bishop": [
+  "draw"
+ ],
+ "Endless Atlas": [
+  "draw"
+ ],
+ "Swords to Plowshares": [
+  "removal"
+ ],
+ "Path to Exile": [
+  "ramp",
+  "removal",
+  "tutor"
+ ],
+ "Generous Gift": [
+  "removal"
+ ],
+ "Valorous Stance": [
+  "protection",
+  "removal"
+ ],
+ "Get Lost": [
+  "removal"
+ ],
+ "Oblivion Ring": [
+  "removal"
+ ],
+ "Fateful Absence": [
+  "removal"
+ ],
+ "Wrath of God": [
+  "removal",
+  "sweeper"
+ ],
+ "Austere Command": [
+  "removal",
+  "sweeper"
+ ],
+ "Farewell": [
+  "removal",
+  "sweeper"
+ ],
+ "Teferi's Protection": [
+  "protection"
+ ],
+ "Flawless Maneuver": [
+  "protection"
+ ],
+ "Lightning Greaves": [
+  "protection"
+ ],
+ "Swiftfoot Boots": [
+  "protection"
+ ],
+ "Akroma's Will": [
+  "protection"
+ ],
+ "Lyra Dawnbringer": [],
+ "Giada, Font of Hope": [
+  "ramp"
+ ],
+ "Resplendent Angel": [],
+ "Angel of Sanctions": [
+  "removal"
+ ],
+ "Baneslayer Angel": [],
+ "Serra Angel": [],
+ "Archangel Avacyn // Avacyn, the Purifier": [
+  "protection",
+  "removal",
+  "sweeper"
+ ],
+ "Sunblast Angel": [
+  "removal",
+  "sweeper"
+ ],
+ "Exquisite Archangel": [],
+ "Righteous Valkyrie": [],
+ "Angel of Despair": [
+  "removal"
+ ],
+ "Aurelia, the Warleader": [],
+ "Bruna, the Fading Light": [],
+ "Firemane Angel": [],
+ "Sigarda, Host of Herons": [],
+ "Angel of Serenity": [
+  "removal"
+ ],
+ "Archangel of Thune": [],
+ "Emeria Shepherd": [],
+ "Angel of Vitality": [],
+ "Linvala, Keeper of Silence": [],
+ "Herald of Eternal Dawn": [],
+ "Shalai, Voice of Plenty": [
+  "protection"
+ ],
+ "Speaker of the Heavens": [],
+ "Angel of Finality": [],
+ "Bishop of Wings": [],
+ "Valkyrie Harbinger": [],
+ "Youthful Valkyrie": [],
+ "Platinum Angel": []
+}

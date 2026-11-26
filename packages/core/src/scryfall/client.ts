@@ -190,10 +190,13 @@ export class ScryfallClient {
   }
 
   /** Run a Scryfall search query, following pagination up to `maxResults`. Results are cached. */
-  async search(query: string, opts: { maxResults?: number; order?: string; cacheKey?: string } = {}): Promise<Card[]> {
+  async search(
+    query: string,
+    opts: { maxResults?: number; order?: string; cacheKey?: string; noQueryCache?: boolean } = {},
+  ): Promise<Card[]> {
     const maxResults = opts.maxResults ?? 175;
     const key = opts.cacheKey ?? `search:${opts.order ?? ""}:${maxResults}:${query}`;
-    const hit = await this.cache.getQuery?.(key);
+    const hit = opts.noQueryCache ? undefined : await this.cache.getQuery?.(key);
     if (hit && !isStale(hit.fetchedAt, this.maxAgeMs)) return hit.value as Card[];
 
     const params = new URLSearchParams({ q: query, unique: "cards", order: opts.order ?? "edhrec" });
@@ -215,7 +218,7 @@ export class ScryfallClient {
     }
     const result = cards.slice(0, maxResults);
     await this.cache.putMany(result);
-    await this.cache.putQuery?.(key, result);
+    if (!opts.noQueryCache) await this.cache.putQuery?.(key, result);
     return result;
   }
 

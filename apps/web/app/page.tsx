@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { CustomRule, ResolvedEntry, ValidationResult } from "@commander-tuner/core";
 import { describePredicate } from "@commander-tuner/core";
+import { Badge } from "@/components/ui";
 
 interface ValidateResponse {
   parse: { commanders: string[]; commanderSource: string; errors: { line: number; text: string; message: string }[]; ignored: string[] };
@@ -21,20 +24,38 @@ const SOURCE_LABEL: Record<string, string> = {
   none: "not detected",
 };
 
-function Badge({ tone, children }: { tone: "ok" | "bad" | "warn" | "muted" | "accent"; children: React.ReactNode }) {
-  const color = { ok: "var(--ok)", bad: "var(--bad)", warn: "var(--warn)", muted: "var(--muted)", accent: "var(--accent)" }[tone];
-  return (
-    <span className="inline-block rounded px-1.5 py-0.5 text-[11px] font-medium leading-none border" style={{ color, borderColor: color }}>
-      {children}
-    </span>
-  );
-}
-
 export default function ImportPage() {
   const [text, setText] = useState("");
   const [data, setData] = useState<ValidateResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [decks, setDecks] = useState<Array<{ id: number; name: string; updatedAt: string }>>([]);
+  const router = useRouter();
+
+  useEffect(() => {
+    fetch("/api/decks")
+      .then((r) => r.json())
+      .then((j: { decks: typeof decks }) => setDecks(j.decks))
+      .catch(() => {});
+  }, []);
+
+  async function saveAndAudit() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/decks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, commanders: data?.validation.commanders.length ? data.validation.commanders : undefined }),
+      });
+      const json = (await res.json()) as { deck?: { id: number }; error?: string };
+      if (!res.ok || !json.deck) throw new Error(json.error ?? `HTTP ${res.status}`);
+      router.push(`/decks/${json.deck.id}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setLoading(false);
+    }
+  }
 
   async function run(opts: { text?: string; commanders?: string[]; rules?: CustomRule[] } = {}) {
     setLoading(true);
@@ -100,6 +121,13 @@ export default function ImportPage() {
           >
             {loading ? "Checking with Scryfall…" : "Check deck"}
           </button>
+          <button
+            onClick={saveAndAudit}
+            disabled={loading || !text.trim()}
+            className="rounded-md border border-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50"
+          >
+            Save &amp; audit
+          </button>
           <label className="text-sm text-[var(--muted)] cursor-pointer">
             or upload a .txt
             <input
@@ -114,6 +142,19 @@ export default function ImportPage() {
           </label>
         </div>
         {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
+        {decks.length > 0 && (
+          <div className="pt-4">
+            <h2 className="text-sm font-semibold mb-1">Saved decks</h2>
+            <ul className="text-sm space-y-0.5">
+              {decks.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/decks/${d.id}`} className="hover:underline">{d.name}</Link>{" "}
+                  <span className="text-[var(--muted)]">· {new Date(d.updatedAt).toLocaleDateString()}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="space-y-4 min-w-0">

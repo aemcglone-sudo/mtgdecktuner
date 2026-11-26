@@ -15,6 +15,14 @@ const dir = join(import.meta.dirname, "fixtures");
 export const fixtureCards: Card[] = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));
 export const sampleDeck = (name = "seluma") => readFileSync(join(dir, "decklists", `${name}.txt`), "utf8");
 
+export const fixtureTags: Record<string, string[]> = JSON.parse(readFileSync(join(dir, "tags-seluma.json"), "utf8"));
+export const fixtureGameChangers: string[] = JSON.parse(readFileSync(join(dir, "gamechangers.json"), "utf8"));
+
+/** Tag map for resolved entries from the recorded live Tagger data (cards not recorded get no tags). */
+export function tagsFor(entries: { card?: Card }[]) {
+  return new Map(entries.filter((e) => e.card).map((e) => [e.card!.oracleId, new Set(fixtureTags[e.card!.name] ?? [])]));
+}
+
 export function card(name: string): Card {
   const c = fixtureCards.find((x) => x.name === name || x.faces.some((f) => f.name === name));
   if (!c) throw new Error(`fixture missing ${name}`);

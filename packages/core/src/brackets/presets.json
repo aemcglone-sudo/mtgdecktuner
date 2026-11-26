@@ -1,0 +1,105 @@
+{
+  "$comment": "Bracket presets. Restrictions follow the official Commander Brackets; the numeric deck-structure targets are tuning guidelines you can edit. Ranges are inclusive. severity 'fail' fails the check, 'warn' only warns.",
+  "defaultPresetId": "bracket-3",
+  "presets": [
+    {
+      "id": "bracket-1",
+      "bracket": 1,
+      "name": "Bracket 1 · Exhibition",
+      "description": "Theme-first decks. No Game Changers, no mass land denial, no extra turns, no two-card combos.",
+      "deckSize": 100,
+      "targets": {
+        "lands": { "min": 36, "max": 40, "severity": "warn" },
+        "ramp": { "min": 8, "max": 12, "severity": "warn" },
+        "draw": { "min": 6, "max": 10, "severity": "warn" },
+        "interaction": { "min": 6, "max": 10, "severity": "warn" },
+        "wipes": { "min": 0, "max": 3, "severity": "warn" },
+        "avgManaValue": { "min": 2.5, "max": 4.0, "severity": "warn" },
+        "tutors": { "max": 2, "severity": "warn" }
+      },
+      "gameChangers": { "max": 0 },
+      "landAdjustment": { "enabled": false, "maxReduction": 0, "avgManaValueAtMost": 0, "extraRampPerLand": 2 },
+      "wipes": { "flagSymmetricWhenCreaturesAtLeast": 25 },
+      "restrictions": { "massLandDenial": "forbidden", "extraTurns": "forbidden", "twoCardCombos": "forbidden" }
+    },
+    {
+      "id": "bracket-2",
+      "bracket": 2,
+      "name": "Bracket 2 · Core",
+      "description": "Precon-level decks. No Game Changers, no mass land denial, no chained extra turns, no two-card infinite combos, few tutors.",
+      "deckSize": 100,
+      "targets": {
+        "lands": { "min": 36, "max": 38, "severity": "fail" },
+        "ramp": { "min": 9, "max": 12, "severity": "warn" },
+        "draw": { "min": 8, "max": 10, "severity": "warn" },
+        "interaction": { "min": 7, "max": 10, "severity": "warn" },
+        "wipes": { "min": 1, "max": 3, "severity": "warn" },
+        "avgManaValue": { "min": 2.5, "max": 3.8, "severity": "warn" },
+        "tutors": { "max": 3, "severity": "warn" }
+      },
+      "gameChangers": { "max": 0 },
+      "landAdjustment": { "enabled": true, "maxReduction": 2, "avgManaValueAtMost": 3.0, "extraRampPerLand": 2 },
+      "wipes": { "flagSymmetricWhenCreaturesAtLeast": 25 },
+      "restrictions": { "massLandDenial": "forbidden", "extraTurns": "forbidden", "twoCardCombos": "forbidden" }
+    },
+    {
+      "id": "bracket-3",
+      "bracket": 3,
+      "name": "Bracket 3 · Upgraded",
+      "description": "Your default rule set: tuned decks, up to 3 Game Changers, no mass land denial, no chained extra turns, no early two-card combos.",
+      "deckSize": 100,
+      "targets": {
+        "lands": { "min": 36, "max": 38, "severity": "fail" },
+        "ramp": { "min": 10, "max": 12, "severity": "fail" },
+        "draw": { "min": 8, "max": 10, "severity": "fail" },
+        "interaction": { "min": 8, "max": 10, "severity": "fail", "note": "Removal and interaction, including board wipes." },
+        "wipes": { "min": 2, "max": 4, "severity": "fail" },
+        "avgManaValue": { "min": 2.5, "max": 3.5, "severity": "fail" },
+        "lowCurvePlays": { "min": 25, "severity": "warn", "note": "Nonland cards with mana value 1-3 (\"plenty of 1-3 mana plays\")." }
+      },
+      "gameChangers": { "max": 3 },
+      "landAdjustment": { "enabled": true, "maxReduction": 3, "avgManaValueAtMost": 3.0, "extraRampPerLand": 2 },
+      "wipes": { "flagSymmetricWhenCreaturesAtLeast": 25 },
+      "restrictions": { "massLandDenial": "forbidden", "extraTurns": "forbidden", "twoCardCombos": "flag" },
+      "preferMultiRole": true
+    },
+    {
+      "id": "bracket-4",
+      "bracket": 4,
+      "name": "Bracket 4 · Optimized",
+      "description": "High power. No restrictions beyond the banned list.",
+      "deckSize": 100,
+      "targets": {
+        "lands": { "min": 33, "max": 37, "severity": "warn" },
+        "ramp": { "min": 10, "max": 16, "severity": "warn" },
+        "draw": { "min": 10, "max": 15, "severity": "warn" },
+        "interaction": { "min": 10, "max": 16, "severity": "warn" },
+        "wipes": { "min": 1, "max": 4, "severity": "warn" },
+        "avgManaValue": { "min": 2.0, "max": 3.2, "severity": "warn" }
+      },
+      "gameChangers": { "max": null },
+      "landAdjustment": { "enabled": true, "maxReduction": 3, "avgManaValueAtMost": 2.8, "extraRampPerLand": 2 },
+      "wipes": { "flagSymmetricWhenCreaturesAtLeast": 30 },
+      "restrictions": { "massLandDenial": "allowed", "extraTurns": "allowed", "twoCardCombos": "allowed" }
+    },
+    {
+      "id": "bracket-5",
+      "bracket": 5,
+      "name": "Bracket 5 · cEDH",
+      "description": "Competitive. No restrictions beyond the banned list.",
+      "deckSize": 100,
+      "targets": {
+        "lands": { "min": 27, "max": 34, "severity": "warn" },
+        "ramp": { "min": 12, "max": 22, "severity": "warn" },
+        "draw": { "min": 10, "max": 18, "severity": "warn" },
+        "interaction": { "min": 12, "max": 22, "severity": "warn" },
+        "wipes": { "min": 0, "max": 3, "severity": "warn" },
+        "avgManaValue": { "min": 1.5, "max": 2.6, "severity": "warn" }
+      },
+      "gameChangers": { "max": null },
+      "landAdjustment": { "enabled": false, "maxReduction": 0, "avgManaValueAtMost": 0, "extraRampPerLand": 2 },
+      "wipes": { "flagSymmetricWhenCreaturesAtLeast": 99 },
+      "restrictions": { "massLandDenial": "allowed", "extraTurns": "allowed", "twoCardCombos": "allowed" }
+    }
+  ]
+}

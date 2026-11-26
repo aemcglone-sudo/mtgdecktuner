@@ -1,0 +1,396 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { ROLES, ROLE_LABELS, type Role, describePredicate } from "@commander-tuner/core";
+import type { Analysis } from "@/lib/analyze";
+import type { DeckRow, StoredSettings } from "@/lib/decks";
+import { Badge, CardRefList, StatusPill, panel } from "@/components/ui";
+import { CurveChart } from "@/components/CurveChart";
+
+interface DeckResponse {
+  deck: DeckRow;
+  analysis?: Analysis;
+  presets?: Array<{ id: string; name: string; description: string }>;
+  error?: string;
+}
+
+const ROLE_SECTIONS: Array<{ role: Role | "other"; metric: string }> = [
+  { role: "land", metric: "lands" },
+  { role: "ramp", metric: "ramp" },
+  { role: "draw", metric: "draw" },
+  { role: "removal", metric: "removal" },
+  { role: "wipe", metric: "wipes" },
+  { role: "protection", metric: "protection" },
+  { role: "tutor", metric: "tutors" },
+  { role: "wincon", metric: "wincons" },
+  { role: "extraTurn", metric: "extraTurns" },
+  { role: "other", metric: "other" },
+];
+
+export default function DeckReportPage() {
+  const { id } = useParams<{ id: string }>();
+  const [data, setData] = useState<DeckResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [openCheck, setOpenCheck] = useState<string | null>(null);
+  const [curveSel, setCurveSel] = useState<string | undefined>();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [listText, setListText] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (patch?: { text?: string; name?: string; settings?: Partial<StoredSettings> }) => {
+      setBusy(true);
+      try {
+        const res = await fetch(`/api/decks/${id}`, {
+          method: patch ? "PATCH" : "GET",
+          headers: patch ? { "Content-Type": "application/json" } : undefined,
+          body: patch ? JSON.stringify(patch) : undefined,
+        });
+        setData((await res.json()) as DeckResponse);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [id],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!data)
+    return (
+      <div className="text-sm text-[var(--muted)] space-y-1">
+        <p>Loading deck and checking every card with Scryfall…</p>
+        <p>
+          The first audit of new cards also looks up Scryfall Tagger roles, one request at a time to respect their rate limit, so
+          it can take up to a minute. Results are cached for 7 days.
+        </p>
+      </div>
+    );
+  const { deck, analysis: a } = data;
+  if (!a) return <p className="text-sm text-[var(--bad)]">{data.error ?? "Could not analyze this deck."}</p>;
+  const r = a.audit;
+  const settings = deck.settings;
+  const overrides = settings.overrides ?? {};
+  const cardsByName = new Map(r.cards.map((c) => [c.name, c]));
+
+  const saveOverride = (name: string, roles: Role[] | null) => {
+    const next = { ...overrides };
+    if (roles) next[name] = roles;
+    else delete next[name];
+    setEditing(null);
+    void load({ settings: { overrides: next } });
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+        <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← Decks</Link>
+        <h1 className="text-xl font-semibold">{deck.name}</h1>
+        <Badge tone={a.validation.valid ? "ok" : "bad"}>{a.validation.valid ? "legal deck" : "not legal yet"}</Badge>
+        <label className="text-sm ml-auto">
+          Rules:{" "}
+          <select
+            className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5"
+            value={r.presetId}
+            onChange={(e) => load({ settings: { bracketId: e.target.value } })}
+          >
+            {data.presets?.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </label>
+        {busy && <span className="text-sm text-[var(--muted)]">Re-auditing…</span>}
+      </div>
+
+      {(a.warnings.length > 0 || r.notes.length > 0) && (
+        <ul className="text-sm space-y-0.5">
+          {a.warnings.map((w) => <li key={w} className="text-[var(--warn)]">⚠ {w}</li>)}
+          {r.notes.map((n) => <li key={n} className="text-[var(--muted)]">{n}</li>)}
+        </ul>
+      )}
+
+      <section className={panel}>
+        <div className="flex items-baseline justify-between border-b border-[var(--line)] px-4 py-2">
+          <h2 className="font-semibold">{r.presetName}: checks</h2>
+          <span className="text-xs text-[var(--muted)]">Click a row to see the cards behind the number.</span>
+        </div>
+        <table className="w-full text-sm">
+          <thead className="text-left text-[var(--muted)]">
+            <tr className="border-b border-[var(--line)]">
+              <th className="px-4 py-2 w-24">Status</th>
+              <th className="py-2">Check</th>
+              <th className="py-2 text-right">Value</th>
+              <th className="px-4 py-2">Target</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.checks.map((c) => (
+              <FragmentRow key={c.id}>
+                <tr
+                  className="border-b border-[var(--line)] cursor-pointer hover:bg-[var(--bg)]"
+                  onClick={() => setOpenCheck(openCheck === c.id ? null : c.id)}
+                  aria-expanded={openCheck === c.id}
+                >
+                  <td className="px-4 py-2"><StatusPill status={c.status} /></td>
+                  <td className="py-2">
+                    {c.label}
+                    {c.note && openCheck !== c.id && <span className="block text-xs text-[var(--muted)] truncate max-w-md">{c.note}</span>}
+                  </td>
+                  <td className="py-2 text-right tabular-nums font-medium">{c.value}</td>
+                  <td className="px-4 py-2 text-[var(--muted)] tabular-nums">{c.target}</td>
+                </tr>
+                {openCheck === c.id && (
+                  <tr className="border-b border-[var(--line)] bg-[var(--bg)]">
+                    <td />
+                    <td colSpan={3} className="py-3 pr-4">
+                      {c.note && <p className="text-sm text-[var(--muted)] mb-2">{c.note}</p>}
+                      <CardRefList cards={c.cards} empty="No cards behind this check." />
+                    </td>
+                  </tr>
+                )}
+              </FragmentRow>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className={`${panel} p-4 space-y-2`}>
+        <h2 className="font-semibold">Land target</h2>
+        <p className="text-sm">
+          {r.landAdjustment.reason}{" "}
+          <span className="text-[var(--muted)]">
+            (preset {r.landAdjustment.base.min}–{r.landAdjustment.base.max}, effective {r.landAdjustment.effective.min}–{r.landAdjustment.effective.max})
+          </span>
+        </p>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={settings.deck?.autoLandAdjustment !== false}
+              onChange={(e) => load({ settings: { deck: { ...settings.deck, autoLandAdjustment: e.target.checked } } })}
+            />
+            Auto-adjust for low curve + high ramp
+          </label>
+          <LandTargetForm
+            value={settings.deck?.landTarget}
+            onSave={(landTarget) => load({ settings: { deck: { ...settings.deck, landTarget } } })}
+          />
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className={`${panel} p-4`}>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">Mana curve</h2>
+            <span className="text-sm text-[var(--muted)] tabular-nums">
+              average MV {r.curve.average.toFixed(2)} · {r.curve.nonlandCount} nonland cards
+            </span>
+          </div>
+          <CurveChart buckets={r.curve.buckets} selected={curveSel} onSelect={setCurveSel} />
+          {curveSel && (
+            <div className="mt-3">
+              <h3 className="text-sm font-medium mb-1">MV {curveSel}</h3>
+              <CardRefList cards={r.curve.buckets.find((b) => b.label === curveSel)!.cards} />
+            </div>
+          )}
+        </section>
+
+        <section className={`${panel} p-4`}>
+          <h2 className="font-semibold mb-2">Color pips vs sources</h2>
+          <table className="w-full text-sm tabular-nums">
+            <thead className="text-left text-[var(--muted)]">
+              <tr className="border-b border-[var(--line)]">
+                <th className="py-1">Color</th>
+                <th className="py-1 text-right">Pips</th>
+                <th className="py-1 text-right">Share</th>
+                <th className="py-1 text-right">Land sources</th>
+                <th className="py-1 text-right">All sources</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.colors.map((c) => (
+                <tr key={c.color} className="border-b border-[var(--line)] last:border-0">
+                  <td className="py-1 font-mono">{c.color}</td>
+                  <td className="py-1 text-right" title={c.pipCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.pips}</td>
+                  <td className="py-1 text-right">{Math.round(c.pipShare * 100)}%</td>
+                  <td className="py-1 text-right">{c.landSources}</td>
+                  <td className="py-1 text-right" title={c.sourceCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.allSources}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            Sources use Scryfall&apos;s produced-mana data. Fetch lands report no colors there, so they are not counted. Hover a number to see its cards.
+          </p>
+          {a.rules.length > 0 && (
+            <div className="mt-4 border-t border-[var(--line)] pt-3">
+              <h3 className="text-sm font-semibold mb-1">Custom deck rules</h3>
+              {a.rules.map((rule) => (
+                <label key={rule.id} className="flex gap-2 text-sm items-start">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={rule.enabled}
+                    onChange={() => load({ settings: { rules: a.rules.map((x) => (x.id === rule.id ? { ...x, enabled: !x.enabled } : x)) } })}
+                  />
+                  <span>
+                    {rule.label} <span className="text-[var(--muted)]">· exempts {describePredicate(rule.match)} from color identity</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <section className={`${panel} p-4`}>
+        <div className="flex items-baseline justify-between mb-3">
+          <h2 className="font-semibold">Cards by role</h2>
+          <span className="text-xs text-[var(--muted)]">A card can fill several roles. Use “edit” to override; overrides are saved with the deck.</span>
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          {ROLE_SECTIONS.map(({ role, metric }) => {
+            const m = r.metrics[metric];
+            if (!m || (!m.value && (role === "extraTurn" || role === "tutor"))) return null;
+            return (
+              <div key={role}>
+                <h3 className="text-sm font-semibold border-b border-[var(--line)] pb-1 mb-1">
+                  {role === "other" ? "Other" : ROLE_LABELS[role]} <span className="text-[var(--muted)] font-normal tabular-nums">{m.value}</span>
+                </h3>
+                <ul className="text-sm space-y-0.5">
+                  {m.cards.map((ref) => {
+                    const c = cardsByName.get(ref.name);
+                    const overridden = !!overrides[ref.name];
+                    return (
+                      <li key={ref.name}>
+                        <div className="flex items-baseline gap-2">
+                          <span className="min-w-0 truncate" title={c ? Object.entries(c.classification.evidence).map(([k, v]) => `${k}: ${v!.join("; ")}`).concat(c.classification.ignored.map((i) => `not counted: ${i}`)).join("\n") : ""}>
+                            {ref.name}
+                            {ref.qty > 1 && <span className="text-[var(--muted)]"> ×{ref.qty}</span>}
+                          </span>
+                          {c?.gameChanger && <Badge tone="accent">GC</Badge>}
+                          {overridden && <Badge tone="muted">override</Badge>}
+                          {c && c.classification.roles.length > 1 && role !== "other" && (
+                            <span className="text-xs text-[var(--muted)] truncate">also {c.classification.roles.filter((x) => x !== role).map((x) => ROLE_LABELS[x].toLowerCase()).join(", ")}</span>
+                          )}
+                          <button className="ml-auto text-xs text-[var(--accent)] hover:underline shrink-0" onClick={() => setEditing(editing === `${role}:${ref.name}` ? null : `${role}:${ref.name}`)}>
+                            edit
+                          </button>
+                        </div>
+                        {editing === `${role}:${ref.name}` && c && (
+                          <RoleEditor
+                            initial={c.classification.roles}
+                            overridden={overridden}
+                            onSave={(roles) => saveOverride(ref.name, roles)}
+                            onReset={() => saveOverride(ref.name, null)}
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+        {r.unverified.length > 0 && (
+          <div className="mt-4 text-sm">
+            <h3 className="font-semibold">Unverified (excluded from all counts)</h3>
+            {r.unverified.map((n) => (
+              <span key={n} className="mr-2"><Badge tone="warn">unverified</Badge> {n}</span>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className={`${panel} p-4`}>
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-semibold">Decklist</h2>
+          {listText === null ? (
+            <button className="text-sm text-[var(--accent)] hover:underline" onClick={() => setListText(deck.text)}>Edit list</button>
+          ) : (
+            <span className="space-x-3 text-sm">
+              <button className="text-[var(--muted)] hover:underline" onClick={() => setListText(null)}>Cancel</button>
+              <button
+                className="rounded bg-[var(--accent)] px-3 py-1 text-white"
+                onClick={async () => {
+                  await load({ text: listText });
+                  setListText(null);
+                }}
+              >
+                Save &amp; re-audit
+              </button>
+            </span>
+          )}
+        </div>
+        {listText !== null && (
+          <textarea
+            className="mt-2 h-80 w-full rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-sm"
+            value={listText}
+            onChange={(e) => setListText(e.target.value)}
+            spellCheck={false}
+          />
+        )}
+        {a.validation.issues.length > 0 && (
+          <ul className="mt-2 text-sm text-[var(--bad)] space-y-0.5">
+            {a.validation.issues.map((i) => <li key={i.code}>{i.message}</li>)}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function FragmentRow({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
+}
+
+function RoleEditor({ initial, overridden, onSave, onReset }: { initial: Role[]; overridden: boolean; onSave: (r: Role[]) => void; onReset: () => void }) {
+  const [roles, setRoles] = useState<Role[]>(initial);
+  return (
+    <div className="my-1 rounded border border-[var(--line)] bg-[var(--bg)] p-2 text-xs">
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {ROLES.map((r) => (
+          <label key={r} className="flex items-center gap-1">
+            <input type="checkbox" checked={roles.includes(r)} onChange={(e) => setRoles(e.target.checked ? [...roles, r] : roles.filter((x) => x !== r))} />
+            {ROLE_LABELS[r]}
+          </label>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-3">
+        <button className="rounded bg-[var(--accent)] px-2 py-0.5 text-white" onClick={() => onSave(ROLES.filter((r) => roles.includes(r)))}>
+          Save override
+        </button>
+        {overridden && (
+          <button className="text-[var(--muted)] hover:underline" onClick={onReset}>
+            Reset to automatic
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LandTargetForm({ value, onSave }: { value?: { min?: number; max?: number }; onSave: (v: { min?: number; max?: number } | undefined) => void }) {
+  const [min, setMin] = useState(value?.min?.toString() ?? "");
+  const [max, setMax] = useState(value?.max?.toString() ?? "");
+  const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
+  return (
+    <span className="flex items-center gap-2">
+      Manual target
+      <input className="w-14 rounded border border-[var(--line)] bg-transparent px-1" inputMode="numeric" placeholder="min" value={min} onChange={(e) => setMin(e.target.value)} />
+      –
+      <input className="w-14 rounded border border-[var(--line)] bg-transparent px-1" inputMode="numeric" placeholder="max" value={max} onChange={(e) => setMax(e.target.value)} />
+      <button className="text-[var(--accent)] hover:underline" onClick={() => onSave(num(min) === undefined && num(max) === undefined ? undefined : { min: num(min), max: num(max) })}>
+        Apply
+      </button>
+      {value && (
+        <button className="text-[var(--muted)] hover:underline" onClick={() => { setMin(""); setMax(""); onSave(undefined); }}>
+          Clear
+        </button>
+      )}
+    </span>
+  );
+}

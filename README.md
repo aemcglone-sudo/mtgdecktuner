@@ -45,10 +45,26 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 - **Custom per-deck rules** are JSON predicates you can toggle. Rules are auto-detected from the commander's fetched text.
   For example, Seluma's Rulebreaker becomes `{ kind: "allow-color-identity", match: { any: [{ subtype: "Angel" }, { isBasicLand: true }] } }`.
 
+## Audit (Milestone 2)
+
+- Roles (land, ramp, draw, removal, wipe, protection, tutor, win condition, extra turn) come from
+  Scryfall Tagger `otag:` data plus conservative oracle-text checks, so cards too new to be tagged are
+  still classified. Each role records its evidence. Known Tagger over-reach is corrected and listed as
+  "not counted": lands count only as lands, opponent-only land searches (Path to Exile) are not ramp,
+  basic-land searches are not tutors, and cycling reminder text is not draw.
+- Manual role overrides are stored per deck.
+- Unverified cards are excluded from every count. The commander is not counted in roles, curve or pips.
+- Mana curve and average MV (nonland), 1–3 MV plays, color pips vs. land/all sources, and the Game
+  Changer list (refreshed from `is:gamechanger`).
+- Bracket presets live in `packages/core/src/brackets/presets.json` (Brackets 1–5, default Bracket 3).
+  Each target has a range and a severity (fail/warn). The per-deck land adjustment and manual land target
+  are shown in the report.
+- Every figure in the report expands to the exact cards behind it.
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests
-2. ⬜ Audit engine + Bracket 3 preset, report page
+2. ✅ Audit engine + Bracket presets, report page
 3. ⬜ Commander Spellbook combos, extra-turn and land-denial flags
 4. ⬜ Candidate search + Claude suggestion flow with automatic rejection
 5. ⬜ Export, primer generator, deck versions

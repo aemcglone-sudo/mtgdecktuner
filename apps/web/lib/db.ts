@@ -15,6 +15,14 @@ CREATE TABLE IF NOT EXISTS card_names (
   name_key  TEXT PRIMARY KEY,
   oracle_id TEXT NOT NULL REFERENCES cards(oracle_id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS decks (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  settings   TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS query_cache (
   key        TEXT PRIMARY KEY,
   json       TEXT NOT NULL,
@@ -23,7 +31,7 @@ CREATE TABLE IF NOT EXISTS query_cache (
 `;
 
 export function openDb(path = process.env.DB_PATH ?? "./data/commander-tuner.db"): DB {
-  if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
+  if (path !== ":memory:") mkdirSync(dirname(resolve(/* turbopackIgnore: true */ path)), { recursive: true });
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
