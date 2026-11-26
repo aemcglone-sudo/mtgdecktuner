@@ -1,4 +1,6 @@
 import {
+  DEFAULT_NEVER_CUT,
+  swapsNeeded,
   type Card,
   type CheckStatus,
   type CheckedSwap,
@@ -38,6 +40,8 @@ export interface Suggestion {
   /** Check values when the suggestion was made, for before/after comparison. */
   baseline: Array<{ id: string; label: string; value: string; status: CheckStatus; target: string }>;
   candidateCount: number;
+  /** Swaps the gaps call for (computed by the app). */
+  needed?: number;
   queries: string[];
   model: string;
   usage: { inputTokens: number; outputTokens: number };
@@ -75,7 +79,11 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
   if (!candidates.length) throw new Error("Scryfall returned no candidate cards for this deck's needs.");
 
   const commanders = a.entries.filter((e) => e.isCommander).filter(isVerified).map((e) => e.card);
-  const prompt = buildTuningPrompt({ commanders, entries: a.entries, audit: a.audit, preset, candidates });
+  const keep = [...new Set([...DEFAULT_NEVER_CUT, ...(deck.settings.keep ?? [])])];
+  const previous = latestSuggestion(deck.id);
+  const avoid = previous?.swaps.filter((s) => s.decision === "rejected").map((s) => `${s.cutName ?? s.cut} -> ${s.addName ?? s.add}`);
+  const needed = swapsNeeded(a.audit, preset);
+  const prompt = buildTuningPrompt({ commanders, entries: a.entries, audit: a.audit, preset, candidates, keep, avoid });
   const asking = `Asking ${model.label} to choose from ${candidates.length} candidates (this can take a minute)`;
   onProgress({ pct: 50, stage: asking });
   const ticker = setInterval(() => onProgress({ pct: 50, stage: asking }), 15000);
@@ -91,7 +99,8 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
   const outside = plan.swaps.map((s) => s.add).filter((n) => !candidates.some((c) => c.card.name.toLowerCase() === n.toLowerCase()));
   const extra = outside.length ? (await scryfall.resolveNames(outside)).found : new Map<string, Card>();
   const lookup = (n: string) => extra.get(n) ?? (scryfall.cache.getByName(n) as Card | undefined);
-  const checked = checkSwaps(plan.swaps, { ...ctx, candidates, lookup });
+  const rolesOf = (n: string) => a.audit.cards.find((c) => c.name === n)?.classification.roles;
+  const checked = checkSwaps(plan.swaps, { ...ctx, candidates, lookup, keep, rolesOf });
   const byName = new Map(candidates.map((c) => [c.card.name, c.card]));
   const swaps: StoredSwap[] = checked.map((s) => {
     const card = s.addName ? byName.get(s.addName) : undefined;
@@ -104,6 +113,7 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
     swaps,
     baseline: a.audit.checks.map((c) => ({ id: c.id, label: c.label, value: c.value, status: c.status, target: c.target })),
     candidateCount: candidates.length,
+    needed,
     queries: queries.map((q) => q.query),
     model: plan.model,
     usage: plan.usage,

@@ -3,7 +3,7 @@ import type { AuditReport } from "../audit/audit";
 import type { BracketPreset } from "../brackets/presets";
 import { ROLE_LABELS } from "../audit/roles";
 import type { ValidationResult } from "../validate/validate";
-import { type Candidate, roleGaps } from "./candidates";
+import { type Candidate, roleGaps, swapsNeeded } from "./candidates";
 
 export const SWAP_ROLES = ["land", "ramp", "draw", "removal", "wipe", "protection", "tutor", "wincon", "curve", "synergy"] as const;
 
@@ -13,7 +13,10 @@ export interface TuningPromptInput {
   audit: AuditReport;
   preset: BracketPreset;
   candidates: Candidate[];
-  maxSwaps?: number;
+  /** Cards that must not be cut (staples and the user's Keep list). */
+  keep?: string[];
+  /** Swaps to avoid repeating (e.g. ones the user rejected before), as "cut -> add". */
+  avoid?: string[];
 }
 
 const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.cmc} | ${c.typeLine}\n  ${c.oracleText.replace(/\n/g, " / ")}`;
@@ -23,26 +26,26 @@ const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.c
  * Scryfall oracle text already fetched. The model is asked only to choose and explain.
  */
 export function buildTuningPrompt(input: TuningPromptInput): { system: string; user: string } {
-  const maxSwaps = input.maxSwaps ?? 8;
+  const needed = swapsNeeded(input.audit, input.preset);
   const { needs, surpluses } = roleGaps(input.audit, input.preset);
 
   const system = `You help tune a Magic: The Gathering Commander deck for ${input.preset.name}.
 
 Hard rules:
 - Every "add" must be copied exactly from the CANDIDATES list. Never suggest a card that is not in that list, even if you know a better one. The app rejects anything else.
-- Every "cut" must be copied exactly from the DECK list. Never cut a commander.
+- Every "cut" must be copied exactly from the DECK list. Never cut a commander or any card under NEVER CUT.
 - Each swap is one card out, one card in.
 - Use only the card text provided here. Do not rely on memory for what a card does.
 - "quote" must be a phrase copied word for word from the added card's text in CANDIDATES that shows why it fits (or an empty string).
 - Do not state counts, totals, percentages or averages. The app computes and shows all numbers.
 - Respect the bracket: no mass land denial, no extra-turn chains, no new two-card infinite combos, and stay within the Game Changer cap (candidates have already been filtered for this).
 
-What to aim for, in order:
-1. Close the role gaps listed under GAPS.
-2. Cut from roles listed under SURPLUS, and cut cards that do little for the deck's plan.
-3. Prefer adds that fill more than one role, especially ramp or removal on creatures or enchantments that work with the commander.
-4. Keep the mana curve low; prefer cheaper options when they do the same job.
-Propose at most ${maxSwaps} swaps, best first. Give each a short, specific reason.`;
+Every swap must make progress on GAPS or SURPLUS:
+- Fill a role listed under GAPS, and/or cut a card from a role listed under SURPLUS. The best swaps do both.
+- Do not replace a card with one that fills the same role at a higher mana value; that is a downgrade and the app rejects it.
+- Prefer adds that fill more than one role, especially ramp or removal on creatures or enchantments that work with the commander.
+- When the average mana value is too high, prefer cutting expensive cards and adding cheaper ones.
+The app computed that closing these gaps takes about ${needed} swaps. Propose at least ${needed} and at most ${needed + 4} swaps, best first. Give each a short, specific reason.`;
 
   const gapLines = needs.length
     ? needs.map((n) => `- ${n.label}: ${n.current} now, target ${n.target}${n.short ? ` (short by ${n.short})` : ""}`).join("\n")
@@ -68,6 +71,9 @@ Propose at most ${maxSwaps} swaps, best first. Give each a short, specific reaso
   const user = `COMMANDER
 ${input.commanders.map(cardLine).join("\n")}
 
+NEVER CUT
+${(input.keep ?? []).length ? input.keep!.join("\n") : "- (none)"}
+${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}
 GAPS (computed by the app)
 ${gapLines}
 

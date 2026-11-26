@@ -10,6 +10,8 @@ export interface StoredSettings {
   deck?: DeckSettings;
   /** Commander Spellbook combo ids you reviewed and accepted for this deck. */
   acceptedCombos?: string[];
+  /** Cards tuning must never cut in this deck (in addition to the default staples). */
+  keep?: string[];
 }
 
 export interface DeckRow {

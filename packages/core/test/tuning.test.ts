@@ -17,6 +17,8 @@ import {
   planCandidateQueries,
   quoteIsVerbatim,
   roleGaps,
+  swapsNeeded,
+  DEFAULT_NEVER_CUT,
   validateDeck,
 } from "../src/index";
 import { card, fixtureGameChangers, resolveText, sampleDeck, swap, tagsFor } from "./helpers";
@@ -209,5 +211,51 @@ describe("review fixes", () => {
   it("accepts a quote that spans a line break shown as ' / '", () => {
     const c = { ...card("Swords to Plowshares"), oracleText: "Flying\nWhen this enters, draw a card." } as Card;
     expect(quoteIsVerbatim("Flying / When this enters, draw a card.", c)).toBe(true);
+  });
+});
+
+describe("swap count, Keep list and no downgrades", () => {
+  const talisman = { ...card("Sol Ring"), id: "t", oracleId: "talisman", name: "Talisman of Testing", cmc: 2, manaCost: "{2}" } as Card;
+  const cheapRock = { ...card("Sol Ring"), id: "c", oracleId: "cheap", name: "Cheap Rock", cmc: 1, manaCost: "{1}" } as Card;
+  const rolesOf = (audit: AuditReport) => (n: string) => audit.cards.find((c) => c.name === n)?.classification.roles;
+
+  it("computes how many swaps the gaps need", async () => {
+    const { audit } = await setup();
+    // surplus: interaction over by 5 + wipes over by 1 = 6; average MV failing adds 2
+    expect(swapsNeeded(audit, preset)).toBe(8);
+  });
+  it("never cuts Sol Ring (default staple) or a card you marked Keep", async () => {
+    const { ctx, audit } = await setup();
+    const candidates = [{ card: talisman, roles: ["ramp"] as Candidate["roles"] }];
+    const keep = [...DEFAULT_NEVER_CUT, "Wayfarer's Bauble"];
+    const out = checkSwaps(
+      [
+        { cut: "Sol Ring", add: "Talisman of Testing", role: "ramp", reason: "" },
+        { cut: "Wayfarer's Bauble", add: "Talisman of Testing", role: "ramp", reason: "" },
+      ],
+      { ...ctx, candidates, keep, rolesOf: rolesOf(audit) },
+    );
+    expect(out[0]!.problems).toContain("Sol Ring is on your Keep list");
+    expect(out[1]!.problems).toContain("Wayfarer's Bauble is on your Keep list");
+  });
+  it("rejects a same-role swap that costs more, but allows a cheaper one", async () => {
+    const { ctx, audit } = await setup();
+    const candidates = [{ card: talisman, roles: ["ramp"] as Candidate["roles"] }, { card: cheapRock, roles: ["ramp"] as Candidate["roles"] }];
+    const out = checkSwaps(
+      [
+        { cut: "Sol Ring", add: "Talisman of Testing", role: "ramp", reason: "" },
+        { cut: "Arcane Signet", add: "Cheap Rock", role: "ramp", reason: "" },
+      ],
+      { ...ctx, candidates, rolesOf: rolesOf(audit) },
+    );
+    expect(out[0]!.problems).toEqual(["No improvement: same role as Sol Ring but costs more (MV 2 vs 1)"]);
+    expect(out[1]!.status).toBe("ok");
+  });
+  it("prompt asks for the computed number of swaps and lists the Keep cards and rejected swaps", async () => {
+    const { entries, audit } = await setup();
+    const { system, user } = buildTuningPrompt({ commanders: [seluma], entries, audit, preset, candidates: [], keep: ["Sol Ring"], avoid: ["Serra Angel -> Changeling Outcast"] });
+    expect(system).toContain("Propose at least 8 and at most 12 swaps");
+    expect(user).toContain("NEVER CUT\nSol Ring");
+    expect(user).toContain("ALREADY REJECTED BY THE USER (do not suggest again)\nSerra Angel -> Changeling Outcast");
   });
 });

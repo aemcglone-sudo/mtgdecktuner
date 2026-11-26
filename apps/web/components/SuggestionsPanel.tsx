@@ -21,6 +21,8 @@ export function SuggestionsPanel({
   auditing,
   model,
   onModelChange,
+  keep,
+  onKeep,
 }: {
   suggestion: Suggestion | null;
   checks: Check[];
@@ -35,6 +37,9 @@ export function SuggestionsPanel({
   auditing: boolean;
   model: string;
   onModelChange: (id: string) => void;
+  /** Cards that are never cut: default staples plus this deck's Keep list. */
+  keep: string[];
+  onKeep: (name: string, keep: boolean) => void;
 }) {
   const cost = suggestion ? runCost(suggestion.model, suggestion.usage) : undefined;
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
@@ -94,9 +99,24 @@ export function SuggestionsPanel({
             </span>
           </div>
 
+          {suggestion.needed !== undefined && ok.length < suggestion.needed && (
+            <p className="text-sm text-[var(--warn)]">
+              {ok.length} usable swap{ok.length === 1 ? "" : "s"}; closing the gaps takes about {suggestion.needed}. Decide on these, then
+              click “Suggest again” for more.
+            </p>
+          )}
           <ul className="space-y-3">
             {ok.map((s) => (
-              <SwapRow key={s.id} swap={s} busy={busySwap === s.id} onDecide={onDecide} />
+              <SwapRow
+                key={s.id}
+                swap={s}
+                busy={busySwap === s.id}
+                onDecide={onDecide}
+                onNeverCut={() => {
+                  onKeep(s.cutName ?? s.cut, true);
+                  onDecide(s, "reject");
+                }}
+              />
             ))}
           </ul>
           {!ok.length && <p className="text-sm text-[var(--muted)]">No usable swaps this time. Try “Suggest again”.</p>}
@@ -116,6 +136,11 @@ export function SuggestionsPanel({
               </ul>
             </div>
           )}
+
+          <p className="text-xs text-[var(--muted)]">
+            Never cut: {keep.join(", ")}. Add cards with <strong>Keep</strong> in “Cards by role”, or <strong>Never cut</strong> on a
+            suggestion.
+          </p>
 
           {anyAccepted && <BeforeAfter baseline={suggestion.baseline} checks={checks} auditing={auditing} />}
 
@@ -139,7 +164,17 @@ export function SuggestionsPanel({
   );
 }
 
-function SwapRow({ swap: s, busy, onDecide }: { swap: StoredSwap; busy: boolean; onDecide: (s: StoredSwap, a: "accept" | "reject" | "undo") => void }) {
+function SwapRow({
+  swap: s,
+  busy,
+  onDecide,
+  onNeverCut,
+}: {
+  swap: StoredSwap;
+  busy: boolean;
+  onDecide: (s: StoredSwap, a: "accept" | "reject" | "undo") => void;
+  onNeverCut: () => void;
+}) {
   const [showText, setShowText] = useState(false);
   return (
     <li className={`rounded border border-[var(--line)] p-3 ${s.decision === "rejected" ? "opacity-60" : ""}`}>
@@ -160,6 +195,14 @@ function SwapRow({ swap: s, busy, onDecide }: { swap: StoredSwap; busy: boolean;
               </button>
               <button disabled={busy} onClick={() => onDecide(s, "reject")} className="rounded border border-[var(--line)] px-3 py-1 disabled:opacity-50">
                 Reject
+              </button>
+              <button
+                disabled={busy}
+                onClick={onNeverCut}
+                title={`Reject this swap and never suggest cutting ${s.cutName ?? s.cut} in this deck`}
+                className="text-xs text-[var(--muted)] hover:underline disabled:opacity-50"
+              >
+                Never cut {s.cutName ?? s.cut}
               </button>
             </>
           ) : (

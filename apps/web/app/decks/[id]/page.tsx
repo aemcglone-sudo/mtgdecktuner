@@ -14,6 +14,7 @@ import { CombosPanel } from "@/components/CombosPanel";
 import { SuggestionsPanel } from "@/components/SuggestionsPanel";
 import { readNdjson } from "@/components/ndjson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
+import { DEFAULT_NEVER_CUT } from "@commander-tuner/core";
 import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
 
 interface DeckResponse {
@@ -183,6 +184,14 @@ export default function DeckReportPage() {
   const overrides = settings.overrides ?? {};
   const cardsByName = new Map(r.cards.map((c) => [c.name, c]));
 
+  const toggleKeep = (name: string, keep: boolean) => {
+    const cur = new Set(settings.keep ?? []);
+    if (keep) cur.add(name);
+    else cur.delete(name);
+    void load({ settings: { keep: [...cur] } });
+  };
+  const keepSet = new Set([...DEFAULT_NEVER_CUT, ...(settings.keep ?? [])]);
+
   const saveOverride = (name: string, roles: Role[] | null) => {
     const next = { ...overrides };
     if (roles) next[name] = roles;
@@ -282,6 +291,8 @@ export default function DeckReportPage() {
         auditing={busy}
         model={model}
         onModelChange={chooseModel}
+        keep={[...new Set([...DEFAULT_NEVER_CUT, ...(settings.keep ?? [])])]}
+        onKeep={toggleKeep}
       />
 
       <CombosPanel
@@ -424,7 +435,19 @@ export default function DeckReportPage() {
                           {c && c.classification.roles.length > 1 && role !== "other" && (
                             <span className="text-xs text-[var(--muted)] truncate">also {c.classification.roles.filter((x) => x !== role).map((x) => ROLE_LABELS[x].toLowerCase()).join(", ")}</span>
                           )}
-                          <button className="ml-auto text-xs text-[var(--accent)] hover:underline shrink-0" onClick={() => setEditing(editing === `${role}:${ref.name}` ? null : `${role}:${ref.name}`)}>
+                          {!/^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(ref.name) ? (
+                            <button
+                              className={`ml-auto text-xs shrink-0 ${keepSet.has(ref.name) ? "text-[var(--ok)] font-medium" : "text-[var(--muted)] hover:underline"}`}
+                              disabled={DEFAULT_NEVER_CUT.includes(ref.name)}
+                              title={DEFAULT_NEVER_CUT.includes(ref.name) ? "Default staple: never cut" : keepSet.has(ref.name) ? "Tuning will never cut this card. Click to allow cuts again." : "Never let tuning cut this card"}
+                              onClick={() => toggleKeep(ref.name, !keepSet.has(ref.name))}
+                            >
+                              {keepSet.has(ref.name) ? "kept" : "keep"}
+                            </button>
+                          ) : (
+                            <span className="ml-auto" />
+                          )}
+                          <button className="text-xs text-[var(--accent)] hover:underline shrink-0" onClick={() => setEditing(editing === `${role}:${ref.name}` ? null : `${role}:${ref.name}`)}>
                             edit
                           </button>
                         </div>

@@ -29,6 +29,19 @@ export interface RoleSurplus {
   over: number;
 }
 
+/**
+ * How many swaps the gaps call for, computed in code. One swap can fix a shortfall and a surplus at the
+ * same time, so this is the larger of the two totals, plus two for a high average mana value.
+ */
+export function swapsNeeded(audit: AuditReport, preset: BracketPreset): number {
+  const { needs, surpluses } = roleGaps(audit, preset);
+  const short = needs.reduce((s, n) => s + n.short, 0);
+  const over = surpluses.reduce((s, x) => s + x.over, 0);
+  const avg = audit.checks.find((c) => c.id === "avgManaValue");
+  const curve = avg?.status === "fail" ? 2 : 0;
+  return Math.max(3, Math.min(15, Math.max(short, over) + curve));
+}
+
 export interface CandidateQuery {
   role: Role;
   tag: string;

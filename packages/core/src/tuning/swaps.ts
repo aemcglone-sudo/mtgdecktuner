@@ -3,6 +3,14 @@ import { nameKeys, normalizeName } from "../names";
 import { frontFace } from "../scryfall/client";
 import { parseDecklist } from "../decklist/parse";
 import { type Candidate, type FilterContext, addProblem } from "./candidates";
+import type { Role } from "../audit/roles";
+import staples from "./staples.json";
+
+/** Cards never suggested as cuts in any deck (src/tuning/staples.json). */
+export const DEFAULT_NEVER_CUT: string[] = staples.neverCut;
+
+/** Roles that count toward the audit (a land's role is handled separately). */
+const COUNTED: Role[] = ["ramp", "draw", "removal", "wipe", "protection", "tutor", "wincon", "extraTurn"];
 
 /** A swap exactly as the model proposed it. */
 export interface ProposedSwap {
@@ -55,6 +63,10 @@ export interface CheckContext extends FilterContext {
   candidates: Candidate[];
   /** Look up a card the model named that is not a candidate, to explain the rejection. */
   lookup?: (name: string) => Card | undefined;
+  /** Cards that must not be cut: staples plus the ones you marked Keep. */
+  keep?: string[];
+  /** Roles the audit assigned to each deck card, by name. */
+  rolesOf?: (name: string) => Role[] | undefined;
 }
 
 /**
@@ -81,14 +93,26 @@ export function checkSwaps(proposed: ProposedSwap[], ctx: CheckContext): Checked
       if (why) problems.push(why);
       if (addsUsed.has(cand.card.oracleId)) problems.push("Same card suggested twice");
     }
+    const keep = (ctx.keep ?? []).map(normalizeName);
     if (commanderCut) problems.push("Cannot cut the commander");
     else if (!cutEntry) problems.push(`"${p.cut}" is not in the deck`);
+    else if (cutEntry.card && nameKeys(cutEntry.card).some((k) => keep.includes(k))) problems.push(`${cutEntry.card.name} is on your Keep list`);
     else {
       const key = cutEntry.card?.oracleId ?? cutEntry.inputName;
       const used = (cutsUsed.get(key) ?? 0) + 1;
       if (used > cutEntry.quantity) problems.push("Cuts the same card more times than the deck has it");
       cutsUsed.set(key, used);
       if (!cutEntry.card) problems.push("The card to cut is unverified");
+    }
+
+    // A swap must make progress: same counted roles at a higher mana value is a downgrade.
+    if (cand && cutEntry?.card && !problems.length) {
+      const cutRoles = (ctx.rolesOf?.(cutEntry.card.name) ?? []).filter((r) => COUNTED.includes(r)).sort();
+      const addRoles = cand.roles.filter((r) => COUNTED.includes(r)).sort();
+      const sameRoles = cutRoles.length > 0 && cutRoles.every((r) => addRoles.includes(r)) && addRoles.every((r) => cutRoles.includes(r));
+      if (sameRoles && cand.card.cmc > cutEntry.card.cmc) {
+        problems.push(`No improvement: same role as ${cutEntry.card.name} but costs more (MV ${cand.card.cmc} vs ${cutEntry.card.cmc})`);
+      }
     }
 
     const ok = problems.length === 0;

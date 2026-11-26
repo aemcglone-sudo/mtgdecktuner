@@ -1,0 +1,4 @@
+{
+  "$comment": "Cards the app never suggests cutting, in every deck. Add per-deck keeps in the UI instead of editing this when possible.",
+  "neverCut": ["Sol Ring", "Arcane Signet", "Command Tower"]
+}
