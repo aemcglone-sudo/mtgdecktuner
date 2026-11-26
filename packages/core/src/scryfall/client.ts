@@ -189,6 +189,13 @@ export class ScryfallClient {
     return out.slice(0, limit);
   }
 
+  /** Card-name autocomplete (prefix match), with art-series duplicates removed. */
+  async autocomplete(q: string): Promise<string[]> {
+    if (q.trim().length < 2) return [];
+    const res = await this.request<{ data: string[] }>(`/cards/autocomplete?q=${encodeURIComponent(q.trim())}`);
+    return res.data.filter((n) => !isArtSeriesName(n));
+  }
+
   /** Run a Scryfall search query, following pagination up to `maxResults`. Results are cached. */
   async search(
     query: string,

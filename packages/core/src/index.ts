@@ -7,6 +7,7 @@ export * from "./scryfall/tagger";
 export * from "./decklist/parse";
 export * from "./decklist/resolve";
 export * from "./decklist/export";
+export * from "./decklist/compose";
 export * from "./rules/predicate";
 export * from "./rules/custom";
 export * from "./validate/commander";

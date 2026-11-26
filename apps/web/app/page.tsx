@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { CustomRule, ResolvedEntry, ValidationResult } from "@commander-tuner/core";
-import { describePredicate } from "@commander-tuner/core";
+import { composeDecklist, describePredicate } from "@commander-tuner/core";
 import { Badge } from "@/components/ui";
+import { CardNameInput } from "@/components/CardNameInput";
 
 interface ValidateResponse {
   parse: { commanders: string[]; commanderSource: string; errors: { line: number; text: string; message: string }[]; ignored: string[] };
@@ -25,7 +26,15 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 export default function ImportPage() {
-  const [text, setText] = useState("");
+  const [commander, setCommander] = useState("");
+  const [partner, setPartner] = useState("");
+  const [showPartner, setShowPartner] = useState(false);
+  const [list, setList] = useState("");
+  /** With a commander typed in, the field wins; otherwise detect it from the pasted list. */
+  const commanderNames = [commander, showPartner ? partner : ""].map((c) => c.trim()).filter(Boolean);
+  const composed = useMemo(() => composeDecklist(commanderNames, list), [commanderNames.join("|"), list]);
+  const useField = commanderNames.length > 0;
+  const text = useField ? composed.text : list;
   const [data, setData] = useState<ValidateResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +55,10 @@ export default function ImportPage() {
       const res = await fetch("/api/decks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, commanders: data?.validation.commanders.length ? data.validation.commanders : undefined }),
+        body: JSON.stringify({
+          text,
+          commanders: useField ? commanderNames : data?.validation.commanders.length ? data.validation.commanders : undefined,
+        }),
       });
       const json = (await res.json()) as { deck?: { id: number }; error?: string };
       if (!res.ok || !json.deck) throw new Error(json.error ?? `HTTP ${res.status}`);
@@ -58,6 +70,7 @@ export default function ImportPage() {
   }
 
   async function run(opts: { text?: string; commanders?: string[]; rules?: CustomRule[] } = {}) {
+    if (useField && !opts.commanders) opts = { ...opts, commanders: commanderNames };
     setLoading(true);
     setError(null);
     try {
@@ -77,13 +90,21 @@ export default function ImportPage() {
   }
 
   function replaceName(from: string, to: string) {
-    const lines = text.split("\n").map((l) => {
+    if (commander.trim() === from) {
+      setCommander(to);
+      return;
+    }
+    if (partner.trim() === from) {
+      setPartner(to);
+      return;
+    }
+    const lines = list.split("\n").map((l) => {
       const m = /^(\s*\d+\s*x?\s+)(.*)$/i.exec(l);
       return m && m[2]!.trim().startsWith(from) ? `${m[1]}${to}` : l;
     });
     const next = lines.join("\n");
-    setText(next);
-    void run({ text: next });
+    setList(next);
+    void run({ text: useField ? composeDecklist(commanderNames, next).text : next });
   }
 
   function toggleRule(id: string) {
@@ -101,18 +122,53 @@ export default function ImportPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <section className="space-y-3">
-        <h1 className="text-lg font-semibold">Import a decklist</h1>
-        <p className="text-sm text-[var(--muted)]">
-          Paste <code>1 Card Name</code> or <code>1x Card Name</code> lines. Put the commander in its own block separated by a
-          blank line, under a <code>Commander</code> heading, or on the first line.
-        </p>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          spellCheck={false}
-          placeholder={"1 Seluma, Light of Aysen\n\n28 Plains\n1 Sol Ring\n..."}
-          className="h-[28rem] w-full rounded-md border border-[var(--line)] bg-[var(--panel)] p-3 font-mono text-sm outline-none focus:border-[var(--accent)]"
-        />
+        <h1 className="text-lg font-semibold">Import a deck</h1>
+
+        <div className="space-y-1">
+          <label className="text-sm font-medium">Commander</label>
+          <CardNameInput value={commander} onChange={setCommander} placeholder="Start typing, e.g. Seluma, Light of Aysen" autoFocus />
+          {showPartner ? (
+            <div className="space-y-1 pt-1">
+              <label className="text-sm font-medium">Partner or background</label>
+              <div className="flex gap-2 items-center">
+                <CardNameInput value={partner} onChange={setPartner} placeholder="Second commander" />
+                <button className="text-sm text-[var(--muted)] hover:underline shrink-0" onClick={() => { setPartner(""); setShowPartner(false); }}>
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="text-sm text-[var(--accent)] hover:underline" onClick={() => setShowPartner(true)}>
+              + Add partner / background
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-baseline justify-between">
+            <label className="text-sm font-medium">{useField ? `The other ${100 - commanderNames.length}` : "Decklist"}</label>
+            {list.trim() && (
+              <span className="text-sm tabular-nums" style={{ color: useField && composed.listCount !== 100 - commanderNames.length ? "var(--warn)" : "var(--muted)" }}>
+                {useField ? `${composed.listCount} / ${100 - commanderNames.length} cards` : `${composed.listCount} cards`}
+              </span>
+            )}
+          </div>
+          <textarea
+            value={list}
+            onChange={(e) => setList(e.target.value)}
+            spellCheck={false}
+            placeholder={"28 Plains\n1 Sol Ring\n1x Swords to Plowshares\n..."}
+            className="h-[24rem] w-full rounded-md border border-[var(--line)] bg-[var(--panel)] p-3 font-mono text-sm outline-none focus:border-[var(--accent)]"
+          />
+          <p className="text-xs text-[var(--muted)]">
+            Paste <code>1 Card Name</code> or <code>1x Card Name</code> lines, or a whole Moxfield/Archidekt export. If the export
+            includes the commander, it is removed from this list automatically. Leave the commander box empty to detect it from the list.
+          </p>
+          {useField && composed.removedCommanderLines.length > 0 && (
+            <p className="text-xs text-[var(--muted)]">Removed from the list because it is your commander: {composed.removedCommanderLines.join(", ")}.</p>
+          )}
+        </div>
+
         <div className="flex items-center gap-3">
           <button
             onClick={() => run({ rules: undefined })}
@@ -136,7 +192,7 @@ export default function ImportPage() {
               className="hidden"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
-                if (f) setText(await f.text());
+                if (f) setList(await f.text());
               }}
             />
           </label>
@@ -176,6 +232,9 @@ export default function ImportPage() {
               </div>
               <div className="mt-2 text-sm">
                 Commander:{" "}
+                {useField ? (
+                  <span className="font-medium">{v.commanders.join(" + ")}</span>
+                ) : (
                 <select
                   className="rounded border border-[var(--line)] bg-transparent px-1 py-0.5"
                   value={v.commanders[0] ?? ""}
@@ -188,8 +247,9 @@ export default function ImportPage() {
                     </option>
                   ))}
                 </select>
-                {v.commanders.length > 1 && <span> + {v.commanders.slice(1).join(", ")}</span>}
-                <span className="ml-2 text-[var(--muted)]">({SOURCE_LABEL[data.parse.commanderSource]})</span>
+                )}
+                {!useField && v.commanders.length > 1 && <span> + {v.commanders.slice(1).join(", ")}</span>}
+                {!useField && <span className="ml-2 text-[var(--muted)]">({SOURCE_LABEL[data.parse.commanderSource]})</span>}
               </div>
               {data.warnings.length > 0 && (
                 <ul className="mt-2 text-sm text-[var(--warn)] list-disc pl-5">
