@@ -1,0 +1,281 @@
+"use client";
+
+import { useState } from "react";
+import type { CustomRule, ResolvedEntry, ValidationResult } from "@commander-tuner/core";
+import { describePredicate } from "@commander-tuner/core";
+
+interface ValidateResponse {
+  parse: { commanders: string[]; commanderSource: string; errors: { line: number; text: string; message: string }[]; ignored: string[] };
+  entries: ResolvedEntry[];
+  rules: CustomRule[];
+  validation: ValidationResult;
+  warnings: string[];
+  error?: string;
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  section: "from a Commander section",
+  tag: "from a commander tag",
+  block: "from the separate commander block",
+  "first-line": "from the first line",
+  none: "not detected",
+};
+
+function Badge({ tone, children }: { tone: "ok" | "bad" | "warn" | "muted" | "accent"; children: React.ReactNode }) {
+  const color = { ok: "var(--ok)", bad: "var(--bad)", warn: "var(--warn)", muted: "var(--muted)", accent: "var(--accent)" }[tone];
+  return (
+    <span className="inline-block rounded px-1.5 py-0.5 text-[11px] font-medium leading-none border" style={{ color, borderColor: color }}>
+      {children}
+    </span>
+  );
+}
+
+export default function ImportPage() {
+  const [text, setText] = useState("");
+  const [data, setData] = useState<ValidateResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(opts: { text?: string; commanders?: string[]; rules?: CustomRule[] } = {}) {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: opts.text ?? text, commanders: opts.commanders, rules: opts.rules ?? data?.rules }),
+      });
+      const json = (await res.json()) as ValidateResponse;
+      if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+      setData(json);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function replaceName(from: string, to: string) {
+    const lines = text.split("\n").map((l) => {
+      const m = /^(\s*\d+\s*x?\s+)(.*)$/i.exec(l);
+      return m && m[2]!.trim().startsWith(from) ? `${m[1]}${to}` : l;
+    });
+    const next = lines.join("\n");
+    setText(next);
+    void run({ text: next });
+  }
+
+  function toggleRule(id: string) {
+    if (!data) return;
+    const rules = data.rules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r));
+    void run({ rules, commanders: data.validation.commanders });
+  }
+
+  const v = data?.validation;
+  const exempt = new Set(v?.ruleExemptions.map((e) => e.card));
+  const flagged = new Map<string, string[]>();
+  for (const i of v?.issues ?? []) for (const c of i.cards) flagged.set(c, [...(flagged.get(c) ?? []), i.code]);
+  const unresolved = data?.entries.filter((e) => !e.card) ?? [];
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <section className="space-y-3">
+        <h1 className="text-lg font-semibold">Import a decklist</h1>
+        <p className="text-sm text-[var(--muted)]">
+          Paste <code>1 Card Name</code> or <code>1x Card Name</code> lines. Put the commander in its own block separated by a
+          blank line, under a <code>Commander</code> heading, or on the first line.
+        </p>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          spellCheck={false}
+          placeholder={"1 Seluma, Light of Aysen\n\n28 Plains\n1 Sol Ring\n..."}
+          className="h-[28rem] w-full rounded-md border border-[var(--line)] bg-[var(--panel)] p-3 font-mono text-sm outline-none focus:border-[var(--accent)]"
+        />
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => run({ rules: undefined })}
+            disabled={loading || !text.trim()}
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {loading ? "Checking with Scryfall…" : "Check deck"}
+          </button>
+          <label className="text-sm text-[var(--muted)] cursor-pointer">
+            or upload a .txt
+            <input
+              type="file"
+              accept=".txt,text/plain"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (f) setText(await f.text());
+              }}
+            />
+          </label>
+        </div>
+        {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
+      </section>
+
+      <section className="space-y-4 min-w-0">
+        {!data && <p className="text-sm text-[var(--muted)] pt-9">Results appear here once you check a deck.</p>}
+        {data && v && (
+          <>
+            <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] p-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-lg font-semibold" style={{ color: v.valid ? "var(--ok)" : "var(--bad)" }}>
+                  {v.valid ? "Valid Commander deck" : "Not valid yet"}
+                </span>
+                <span className="text-sm">
+                  {v.totalCards} / {v.expectedSize} cards
+                  {v.sizeDelta !== 0 && (
+                    <span style={{ color: "var(--bad)" }}> ({v.sizeDelta > 0 ? `+${v.sizeDelta}` : v.sizeDelta})</span>
+                  )}
+                </span>
+                <span className="text-sm text-[var(--muted)]">identity {"{"}{v.commanderIdentity.join("") || "C"}{"}"}</span>
+              </div>
+              <div className="mt-2 text-sm">
+                Commander:{" "}
+                <select
+                  className="rounded border border-[var(--line)] bg-transparent px-1 py-0.5"
+                  value={v.commanders[0] ?? ""}
+                  onChange={(e) => run({ commanders: [e.target.value], rules: undefined })}
+                >
+                  {!v.commanders.length && <option value="">choose…</option>}
+                  {data.entries.map((e) => (
+                    <option key={e.inputName} value={e.inputName}>
+                      {e.card?.name ?? e.inputName}
+                    </option>
+                  ))}
+                </select>
+                {v.commanders.length > 1 && <span> + {v.commanders.slice(1).join(", ")}</span>}
+                <span className="ml-2 text-[var(--muted)]">({SOURCE_LABEL[data.parse.commanderSource]})</span>
+              </div>
+              {data.warnings.length > 0 && (
+                <ul className="mt-2 text-sm text-[var(--warn)] list-disc pl-5">
+                  {data.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {data.rules.length > 0 && (
+              <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] p-4">
+                <h2 className="text-sm font-semibold mb-2">Custom deck rules</h2>
+                {data.rules.map((r) => (
+                  <label key={r.id} className="flex gap-2 text-sm items-start">
+                    <input type="checkbox" checked={r.enabled} onChange={() => toggleRule(r.id)} className="mt-1" />
+                    <span>
+                      <span className="font-medium">{r.label}</span>
+                      <span className="text-[var(--muted)]"> · exempts {describePredicate(r.match)} from color identity</span>
+                      {r.description && <span className="block text-[var(--muted)] italic">“{r.description}”</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            {v.issues.length > 0 && (
+              <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] p-4 space-y-3">
+                <h2 className="text-sm font-semibold">Problems</h2>
+                {v.issues.map((i) => (
+                  <div key={i.code} className="text-sm">
+                    <div style={{ color: i.severity === "error" ? "var(--bad)" : "var(--warn)" }}>{i.message}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {unresolved.length > 0 && (
+              <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] p-4">
+                <h2 className="text-sm font-semibold mb-2">Names Scryfall could not find</h2>
+                <ul className="space-y-1 text-sm">
+                  {unresolved.map((e) => (
+                    <li key={e.inputName}>
+                      <span className="font-mono">{e.inputName}</span>
+                      {e.suggestions?.length ? (
+                        <span className="text-[var(--muted)]">
+                          {" "}
+                          → did you mean{" "}
+                          {e.suggestions.map((s, i) => (
+                            <span key={s}>
+                              {i > 0 && ", "}
+                              <button className="underline text-[var(--accent)]" onClick={() => replaceName(e.inputName, s)}>
+                                {s}
+                              </button>
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--muted)]"> (no close matches)</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {(data.parse.errors.length > 0 || data.parse.ignored.length > 0) && (
+              <div className="text-sm text-[var(--muted)]">
+                {data.parse.errors.map((e) => (
+                  <div key={e.line}>
+                    Line {e.line}: {e.message} — <code>{e.text}</code>
+                  </div>
+                ))}
+                {data.parse.ignored.length > 0 && <div>Not counted (sideboard/maybeboard): {data.parse.ignored.join(", ")}</div>}
+              </div>
+            )}
+
+            <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-[var(--muted)]">
+                  <tr className="border-b border-[var(--line)]">
+                    <th className="p-2 w-10">Qty</th>
+                    <th className="p-2">Card</th>
+                    <th className="p-2">Type</th>
+                    <th className="p-2 text-right">MV</th>
+                    <th className="p-2">Identity</th>
+                    <th className="p-2">Flags</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.entries.map((e) => {
+                    const name = e.card?.name ?? e.inputName;
+                    const codes = flagged.get(name) ?? [];
+                    return (
+                      <tr key={e.inputName} className="border-b border-[var(--line)] last:border-0 align-top">
+                        <td className="p-2 tabular-nums">{e.quantity}</td>
+                        <td className="p-2">
+                          {e.card ? (
+                            <a href={e.card.scryfallUri} target="_blank" rel="noreferrer" className="hover:underline">
+                              {name}
+                            </a>
+                          ) : (
+                            <span>{name}</span>
+                          )}
+                          {e.isCommander && <span className="ml-1"><Badge tone="accent">commander</Badge></span>}
+                        </td>
+                        <td className="p-2 text-[var(--muted)]">{e.card?.typeLine ?? "—"}</td>
+                        <td className="p-2 text-right tabular-nums">{e.card ? e.card.cmc : "—"}</td>
+                        <td className="p-2 font-mono">{e.card ? e.card.colorIdentity.join("") || "C" : "—"}</td>
+                        <td className="p-2 space-x-1 whitespace-nowrap">
+                          {!e.card && <Badge tone="warn">unverified</Badge>}
+                          {e.card?.gameChanger && <Badge tone="accent">game changer</Badge>}
+                          {exempt.has(name) && <Badge tone="ok">allowed by rule</Badge>}
+                          {codes.includes("color-identity") && <Badge tone="bad">off-color</Badge>}
+                          {codes.includes("banned") && <Badge tone="bad">banned</Badge>}
+                          {codes.includes("not-legal") && <Badge tone="bad">not legal</Badge>}
+                          {codes.includes("singleton") && <Badge tone="bad">duplicate</Badge>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
