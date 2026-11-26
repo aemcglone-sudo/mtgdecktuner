@@ -14,6 +14,7 @@ import { CombosPanel } from "@/components/CombosPanel";
 import { SuggestionsPanel } from "@/components/SuggestionsPanel";
 import { readNdjson } from "@/components/ndjson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
+import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
 
 interface DeckResponse {
   deck: DeckRow;
@@ -95,6 +96,20 @@ export default function DeckReportPage() {
   const [sgProgress, setSgProgress] = useState({ pct: 0, stage: "Starting" });
   const [sgError, setSgError] = useState<string | null>(null);
   const [busySwap, setBusySwap] = useState<string | null>(null);
+  // Remembered per browser; storage can be unavailable (private mode), so guard every access.
+  const [model, setModel] = useState(DEFAULT_TUNING_MODEL);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("ct.tuningModel");
+      if (saved && TUNING_MODELS.some((m) => m.id === saved)) setModel(saved);
+    } catch {}
+  }, []);
+  const chooseModel = (id: string) => {
+    setModel(id);
+    try {
+      localStorage.setItem("ct.tuningModel", id);
+    } catch {}
+  };
   useEffect(() => {
     fetch(`/api/decks/${id}/suggest`)
       .then((r) => r.json())
@@ -106,7 +121,11 @@ export default function DeckReportPage() {
     setSgError(null);
     setSgProgress({ pct: 0, stage: "Starting" });
     try {
-      const res = await fetch(`/api/decks/${id}/suggest`, { method: "POST" });
+      const res = await fetch(`/api/decks/${id}/suggest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model }),
+      });
       const out = await readNdjson<{ suggestion?: Suggestion }>(res, setSgProgress);
       if (out.error || !out.suggestion) throw new Error(out.error ?? "No suggestion returned");
       setSuggestion(out.suggestion);
@@ -115,7 +134,7 @@ export default function DeckReportPage() {
     } finally {
       setGenerating(false);
     }
-  }, [id]);
+  }, [id, model]);
   const decide = useCallback(
     async (swap: StoredSwap, action: "accept" | "reject" | "undo") => {
       if (!suggestion) return;
@@ -261,6 +280,8 @@ export default function DeckReportPage() {
         onDecide={decide}
         busySwap={busySwap}
         auditing={busy}
+        model={model}
+        onModelChange={chooseModel}
       />
 
       <CombosPanel

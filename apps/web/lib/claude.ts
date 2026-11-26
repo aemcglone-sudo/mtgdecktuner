@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { SWAP_ROLES, type ProposedSwap } from "@commander-tuner/core";
+import { type TuningModel, getTuningModel } from "./models";
 
 /** The JSON shape Claude must return. Validated by the SDK against this schema. */
 export const SwapPlanSchema = z.object({
@@ -18,8 +19,6 @@ export const SwapPlanSchema = z.object({
 });
 export type SwapPlan = z.infer<typeof SwapPlanSchema>;
 
-export const TUNING_MODEL = process.env.TUNING_MODEL || "claude-opus-5-5";
-
 export class ClaudeSetupError extends Error {}
 
 export interface SwapPlanResult {
@@ -31,10 +30,14 @@ export interface SwapPlanResult {
 
 /**
  * Ask Claude to choose swaps from the candidate list. Structured output guarantees the JSON shape;
- * the app still checks every card name afterwards. If Claude Opus declines, the API's default
- * server-side fallback retries on another model within the same call.
+ * the app still checks every card name afterwards. For models that support it, the API's default
+ * server-side fallback retries on another model if the chosen one declines.
  */
-export async function askForSwapPlan(prompt: { system: string; user: string }, client?: Anthropic): Promise<SwapPlanResult> {
+export async function askForSwapPlan(
+  prompt: { system: string; user: string },
+  model: TuningModel = getTuningModel(process.env.TUNING_MODEL),
+  client?: Anthropic,
+): Promise<SwapPlanResult> {
   if (!client && !process.env.ANTHROPIC_API_KEY) {
     throw new ClaudeSetupError("No Anthropic API key found. Add ANTHROPIC_API_KEY to apps/web/.env.local.");
   }
@@ -42,11 +45,10 @@ export async function askForSwapPlan(prompt: { system: string; user: string }, c
   let res;
   try {
     res = await anthropic.beta.messages.parse({
-      model: TUNING_MODEL,
+      model: model.id,
       max_tokens: 32000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "high", format: betaZodOutputFormat(SwapPlanSchema) },
+      ...(model.fallbacks ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+      output_config: { effort: model.effort, format: betaZodOutputFormat(SwapPlanSchema) },
       system: prompt.system,
       messages: [{ role: "user", content: prompt.user }],
     });

@@ -15,8 +15,9 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 /** Generate new suggestions; streams progress (NDJSON), then {"type":"result","suggestion":...}. */
-export async function POST(_req: Request, { params }: Ctx) {
+export async function POST(req: Request, { params }: Ctx) {
   const deck = getDeck(getDb(), Number((await params).id));
   if (!deck) return NextResponse.json({ error: "Deck not found" }, { status: 404 });
-  return ndjsonStream(async (progress) => ({ suggestion: await generateSuggestion(deck, progress) }));
+  const body = (await req.json().catch(() => ({}))) as { model?: string };
+  return ndjsonStream(async (progress) => ({ suggestion: await generateSuggestion(deck, progress, { model: body.model }) }));
 }

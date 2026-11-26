@@ -17,6 +17,7 @@ import { getScryfall } from "./scryfall";
 import { analysisJob } from "./jobs";
 import type { Progress } from "./analyze";
 import { askForSwapPlan } from "./claude";
+import { getTuningModel } from "./models";
 
 export type Decision = "pending" | "accepted" | "rejected";
 
@@ -48,7 +49,8 @@ const imagesOf = (c: Card) => (c.faceImageUris?.length ? c.faceImageUris : c.ima
  * Candidates from Scryfall → Claude picks swaps from them → code checks every swap.
  * Nothing here asks the model for numbers or card text.
  */
-export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress) => void, client?: Anthropic): Promise<Suggestion> {
+export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress) => void, opts: { model?: string; client?: Anthropic } = {}): Promise<Suggestion> {
+  const model = getTuningModel(opts.model);
   const job = analysisJob(deck);
   const relay = (p: Progress) => onProgress({ pct: Math.round(p.pct * 0.2), stage: `Auditing: ${p.stage}` });
   job.listeners.add(relay);
@@ -74,11 +76,12 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
 
   const commanders = a.entries.filter((e) => e.isCommander).filter(isVerified).map((e) => e.card);
   const prompt = buildTuningPrompt({ commanders, entries: a.entries, audit: a.audit, preset, candidates });
-  onProgress({ pct: 50, stage: `Asking Claude to choose from ${candidates.length} candidates (this can take a minute)` });
-  const ticker = setInterval(() => onProgress({ pct: 50, stage: `Asking Claude to choose from ${candidates.length} candidates (this can take a minute)` }), 15000);
+  const asking = `Asking ${model.label} to choose from ${candidates.length} candidates (this can take a minute)`;
+  onProgress({ pct: 50, stage: asking });
+  const ticker = setInterval(() => onProgress({ pct: 50, stage: asking }), 15000);
   let plan;
   try {
-    plan = await askForSwapPlan(prompt, client);
+    plan = await askForSwapPlan(prompt, model, opts.client);
   } finally {
     clearInterval(ticker);
   }

@@ -6,6 +6,7 @@ import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { Badge, StatusPill, panel } from "./ui";
 import { CardName } from "./CardPreview";
 import { ProgressBar } from "./ProgressBar";
+import { TUNING_MODELS, formatUsd, runCost } from "@/lib/models";
 
 export function SuggestionsPanel({
   suggestion,
@@ -18,6 +19,8 @@ export function SuggestionsPanel({
   onDecide,
   busySwap,
   auditing,
+  model,
+  onModelChange,
 }: {
   suggestion: Suggestion | null;
   checks: Check[];
@@ -30,7 +33,10 @@ export function SuggestionsPanel({
   busySwap: string | null;
   /** True while the report re-audits after a change. */
   auditing: boolean;
+  model: string;
+  onModelChange: (id: string) => void;
 }) {
+  const cost = suggestion ? runCost(suggestion.model, suggestion.usage) : undefined;
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
   const blocked = suggestion?.swaps.filter((s) => s.status === "rejected") ?? [];
   const anyAccepted = ok.some((s) => s.decision === "accepted");
@@ -46,13 +52,30 @@ export function SuggestionsPanel({
             audit re-runs after every change.
           </p>
         </div>
-        <button
-          onClick={onGenerate}
-          disabled={generating}
-          className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50 shrink-0"
-        >
-          {generating ? "Working…" : suggestion ? "Suggest again" : "Suggest swaps with Claude"}
-        </button>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <button
+            onClick={onGenerate}
+            disabled={generating}
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {generating ? "Working…" : suggestion ? "Suggest again" : "Suggest swaps with Claude"}
+          </button>
+          <label className="text-xs text-[var(--muted)]">
+            Model{" "}
+            <select
+              value={model}
+              disabled={generating}
+              onChange={(e) => onModelChange(e.target.value)}
+              className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
+            >
+              {TUNING_MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label} · {m.blurb} (${m.inputPerM} / ${m.outputPerM} per M tokens)
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       {generating && <ProgressBar pct={progress.pct} stage={progress.stage} />}
@@ -65,6 +88,10 @@ export function SuggestionsPanel({
           <div className="rounded bg-[var(--bg)] p-3 text-sm">
             <span className="font-medium">Claude&apos;s summary: </span>
             {suggestion.summary}
+            <span className="block mt-1 text-xs text-[var(--muted)]">
+              {TUNING_MODELS.find((m) => suggestion.model.startsWith(m.id))?.label ?? suggestion.model}
+              {cost !== undefined && ` · this run cost about ${formatUsd(cost)}`}
+            </span>
           </div>
 
           <ul className="space-y-3">
@@ -96,7 +123,8 @@ export function SuggestionsPanel({
             <summary className="cursor-pointer">How these were made</summary>
             <p className="mt-1">
               {suggestion.candidateCount} candidates from {suggestion.queries.length} Scryfall searches · model {suggestion.model} ·{" "}
-              {suggestion.usage.inputTokens.toLocaleString()} input / {suggestion.usage.outputTokens.toLocaleString()} output tokens ·{" "}
+              {suggestion.usage.inputTokens.toLocaleString()} input / {suggestion.usage.outputTokens.toLocaleString()} output tokens
+              {cost !== undefined && ` (≈ ${formatUsd(cost)})`} ·{" "}
               {new Date(suggestion.createdAt).toLocaleString()}
             </p>
             <ul className="mt-1 font-mono">

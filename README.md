@@ -88,10 +88,11 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
    `or t:angel` for Rulebreaker), excluding Game Changers once at the cap and restricted to MV ≤ 3 when the
    curve is high. Results are filtered again in code: legality, color identity, already in the deck, Game
    Changer cap, land denial and extra turns per bracket.
-2. **Claude (`claude-opus-5-5`, structured output):** gets the commander's text, the code-computed gaps
+2. **Claude (model chosen in the UI: Haiku 5.5, Sonnet 5.5 (default) or Opus 5.5; structured output):** gets the commander's text, the code-computed gaps
    and surpluses, the deck by role, and the candidates with their Scryfall text. It returns
    `{summary, swaps: [{cut, add, role, reason, quote}]}` validated against a strict JSON schema. It is told
-   not to state numbers. Server-side refusal fallback (`fallbacks: "default"`) is enabled.
+   not to state numbers. Server-side refusal fallback (`fallbacks: "default"`) is enabled for Sonnet and
+   Opus. Each run's cost is computed from its token usage and the price table in `apps/web/lib/models.ts`.
 3. **Checks (code):** a swap is rejected automatically if the add is not in the candidate list (with the
    specific reason when known: banned, off-color, …), the cut is not in the 99 or is the commander, or it
    repeats. "Why this card" shows the model's quote only if it appears verbatim in the card's Scryfall text.
