@@ -8,6 +8,7 @@ import type { Analysis } from "@/lib/analyze";
 import type { DeckRow, StoredSettings } from "@/lib/decks";
 import { Badge, CardRefList, StatusPill, panel } from "@/components/ui";
 import { CurveChart } from "@/components/CurveChart";
+import { ProgressBar } from "@/components/ProgressBar";
 
 interface DeckResponse {
   deck: DeckRow;
@@ -38,16 +39,41 @@ export default function DeckReportPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [listText, setListText] = useState<string | null>(null);
 
+  const [progress, setProgress] = useState<{ pct: number; stage: string }>({ pct: 0, stage: "Starting" });
   const load = useCallback(
     async (patch?: { text?: string; name?: string; settings?: Partial<StoredSettings> }) => {
       setBusy(true);
+      setProgress({ pct: 0, stage: "Starting" });
       try {
-        const res = await fetch(`/api/decks/${id}`, {
+        const res = await fetch(`/api/decks/${id}?stream=1`, {
           method: patch ? "PATCH" : "GET",
           headers: patch ? { "Content-Type": "application/json" } : undefined,
           body: patch ? JSON.stringify(patch) : undefined,
         });
-        setData((await res.json()) as DeckResponse);
+        if (!res.body || !(res.headers.get("content-type") ?? "").includes("ndjson")) {
+          setData((await res.json()) as DeckResponse);
+          return;
+        }
+        // Progress lines arrive as the server works; the last line is the result.
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let nl: number;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            const msg = JSON.parse(line) as { type: string; pct?: number; stage?: string } & DeckResponse;
+            if (msg.type === "progress") setProgress({ pct: msg.pct ?? 0, stage: msg.stage ?? "" });
+            else if (msg.type === "result") setData(msg);
+          }
+        }
+      } catch (e) {
+        setData((d) => (d ? d : ({ error: (e as Error).message } as DeckResponse)));
       } finally {
         setBusy(false);
       }
@@ -66,16 +92,17 @@ export default function DeckReportPage() {
 
   if (!data)
     return (
-      <div className="text-sm text-[var(--muted)] space-y-1">
-        <p className="text-[var(--ink)] font-medium">Building the audit report… <span className="tabular-nums text-[var(--muted)]">{elapsed}s</span></p>
-        <p>
+      <div className="max-w-xl space-y-3 pt-4">
+        <h1 className="text-lg font-semibold">Building the audit report</h1>
+        <ProgressBar pct={progress.pct} stage={progress.stage} elapsed={elapsed} />
+        <p className="text-sm text-[var(--muted)]">
           Checking every card with Scryfall and looking up each card&apos;s role (ramp, draw, removal…). For cards the app has
           not seen before this takes about 10–20 seconds; after that they are cached for 7 days and reports open instantly.
         </p>
       </div>
     );
   const { deck, analysis: a } = data;
-  if (!a) return <p className="text-sm text-[var(--bad)]">{data.error ?? "Could not analyze this deck."}</p>;
+  if (!deck || !a) return <p className="text-sm text-[var(--bad)]">{data.error ?? "Could not analyze this deck."}</p>;
   const r = a.audit;
   const settings = deck.settings;
   const overrides = settings.overrides ?? {};
@@ -107,7 +134,11 @@ export default function DeckReportPage() {
             ))}
           </select>
         </label>
-        {busy && <span className="text-sm text-[var(--muted)]">Re-auditing…</span>}
+        {busy && (
+          <div className="w-full sm:w-72">
+            <ProgressBar pct={progress.pct} stage={progress.stage} />
+          </div>
+        )}
       </div>
 
       {(a.warnings.length > 0 || r.notes.length > 0) && (

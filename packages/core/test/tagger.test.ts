@@ -30,6 +30,16 @@ describe("fetchCardTags", () => {
     expect(queries).toHaveLength(1 + 9);
   });
 
+  it("reports progress that ends at done === total", async () => {
+    const { client, queries } = fakeScryfall();
+    const seen: Array<[number, number]> = [];
+    await fetchCardTags(client, deck, undefined, undefined, (d, t) => seen.push([d, t]));
+    const last = seen[seen.length - 1]!;
+    expect(last[0]).toBe(queries.length);
+    expect(last[1]).toBe(queries.length);
+    expect(seen.every(([d, t]) => d <= t)).toBe(true);
+  });
+
   it("serves the second lookup from the per-card cache", async () => {
     const { client, queries } = fakeScryfall();
     await fetchCardTags(client, deck);

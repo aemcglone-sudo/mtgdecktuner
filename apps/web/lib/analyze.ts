@@ -27,14 +27,24 @@ export interface Analysis {
   warnings: string[];
 }
 
+export interface Progress {
+  /** 0-100. */
+  pct: number;
+  /** What is happening now, for display. */
+  stage: string;
+}
+export type ProgressFn = (p: Progress) => void;
+
 /** Parse → resolve on Scryfall → validate → fetch Tagger roles → audit. All numbers come from core code. */
-export async function analyze(text: string, settings: StoredSettings = {}): Promise<Analysis> {
+export async function analyze(text: string, settings: StoredSettings = {}, onProgress: ProgressFn = () => {}): Promise<Analysis> {
   const client = getScryfall();
+  onProgress({ pct: 2, stage: "Looking up cards on Scryfall" });
   let parsed = parseDecklist(text);
   if (settings.commanders?.length) parsed = withCommanders(parsed, settings.commanders);
   else parsed = withFirstLineCommander(parsed);
 
   const { entries, warnings } = await resolveDecklist(parsed, client);
+  onProgress({ pct: 15, stage: "Checking legality and color identity" });
   const commanders = entries.filter((e) => e.isCommander).filter(isVerified).map((e) => e.card);
   const detected = detectCustomRules(commanders);
   const rules = settings.rules
@@ -44,7 +54,13 @@ export async function analyze(text: string, settings: StoredSettings = {}): Prom
   const validation = validateDeck(entries, { customRules: rules, expectedSize: preset.deckSize });
 
   const verified = entries.filter(isVerified).map((e) => e.card);
-  const tagResult = await fetchCardTags(client, verified);
+  const tagResult = await fetchCardTags(client, verified, undefined, undefined, (done, total) =>
+    onProgress({
+      pct: 15 + Math.round((total ? done / total : 1) * 75),
+      stage: total ? `Looking up card roles on Scryfall · ${done} of ${total}` : "Card roles cached",
+    }),
+  );
+  onProgress({ pct: 92, stage: "Fetching the current Game Changer list" });
   warnings.push(...tagResult.warnings);
   let gameChangerNames: string[] | undefined;
   try {
@@ -53,6 +69,7 @@ export async function analyze(text: string, settings: StoredSettings = {}): Prom
     warnings.push(`Could not refresh the Game Changer list (${(err as Error).message}); using each card's own flag.`);
   }
 
+  onProgress({ pct: 97, stage: "Building the report" });
   const audit = auditDeck({
     entries,
     preset,
