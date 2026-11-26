@@ -15,12 +15,15 @@ stop_server() {
   kill -- "-$DEV_PID" 2>/dev/null
   wait "$DEV_PID" 2>/dev/null
 }
-trap 'echo; echo "[sync] Stopping."; stop_server; exit 0' INT TERM
+trap 'echo; echo "[sync] Stopping."; stop_server; exit 0' INT TERM HUP
 
 start_server
 echo "[sync] Checking GitHub for updates every ${INTERVAL}s."
 while true; do
-  sleep "$INTERVAL"
+  # Sleep in the background and wait: a foreground sleep would take the terminal's
+  # Ctrl+C for itself, and bash would only run the trap after it finished.
+  sleep "$INTERVAL" &
+  wait $!
   before=$(git rev-parse HEAD)
   if ! out=$(git pull --ff-only -q 2>&1); then
     echo "[sync] Could not pull updates: $out"
