@@ -165,3 +165,16 @@ describe("normalizeScryfallCard images", () => {
     expect(dfc.faceImageUris).toEqual(["a.jpg", "b.jpg"]);
   });
 });
+
+describe("name index", () => {
+  const real = { ...card("Sol Ring"), oracleId: "rg", name: "Rampant Growth", faces: [] } as any;
+  const other = { ...card("Sol Ring"), oracleId: "sfy", name: "Studious First-Year // Rampant Growth", faces: [{ name: "Studious First-Year" }, { name: "Rampant Growth" }] } as any;
+  it("a face name never shadows another card's full name, in either insert order", () => {
+    for (const order of [[real, other], [other, real]]) {
+      const c = new MemoryCardCache();
+      for (const x of order) c.putMany([x]);
+      expect(c.getByName("Rampant Growth")?.oracleId).toBe("rg");
+      expect(c.getByName("Studious First-Year")?.oracleId).toBe("sfy");
+    }
+  });
+});

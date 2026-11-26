@@ -20,4 +20,6 @@ export * from "./audit/flags";
 export * from "./tuning/candidates";
 export * from "./tuning/swaps";
 export * from "./tuning/prompt";
+export * from "./tuning/protect";
+export * from "./tuning/simulate";
 export * from "./brackets/presets";

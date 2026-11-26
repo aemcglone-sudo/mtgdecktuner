@@ -12,6 +12,7 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 import { CombosPanel } from "@/components/CombosPanel";
 import { SuggestionsPanel } from "@/components/SuggestionsPanel";
+import { TuningSettings } from "@/components/TuningSettings";
 import { readNdjson } from "@/components/ndjson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { DEFAULT_NEVER_CUT } from "@commander-tuner/core";
@@ -191,6 +192,7 @@ export default function DeckReportPage() {
     void load({ settings: { keep: [...cur] } });
   };
   const keepSet = new Set([...DEFAULT_NEVER_CUT, ...(settings.keep ?? [])]);
+  const protectedMap = new Map(a.protectedCards);
 
   const saveOverride = (name: string, roles: Role[] | null) => {
     const next = { ...overrides };
@@ -291,8 +293,18 @@ export default function DeckReportPage() {
         auditing={busy}
         model={model}
         onModelChange={chooseModel}
-        keep={[...new Set([...DEFAULT_NEVER_CUT, ...(settings.keep ?? [])])]}
         onKeep={toggleKeep}
+        settingsSlot={
+          <TuningSettings
+            plan={settings.plan ?? ""}
+            onSavePlan={(plan) => void load({ settings: { plan } })}
+            rules={a.protect}
+            protectCounts={a.protectCounts}
+            onRulesChange={(protect) => void load({ settings: { protect } })}
+            keep={settings.keep ?? []}
+            onKeep={toggleKeep}
+          />
+        }
       />
 
       <CombosPanel
@@ -436,6 +448,11 @@ export default function DeckReportPage() {
                             <span className="text-xs text-[var(--muted)] truncate">also {c.classification.roles.filter((x) => x !== role).map((x) => ROLE_LABELS[x].toLowerCase()).join(", ")}</span>
                           )}
                           {!/^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(ref.name) ? (
+                            protectedMap.has(ref.name) && !keepSet.has(ref.name) ? (
+                              <span className="ml-auto text-xs shrink-0 text-[var(--ok)]" title={protectedMap.get(ref.name)}>
+                                protected
+                              </span>
+                            ) : (
                             <button
                               className={`ml-auto text-xs shrink-0 ${keepSet.has(ref.name) ? "text-[var(--ok)] font-medium" : "text-[var(--muted)] hover:underline"}`}
                               disabled={DEFAULT_NEVER_CUT.includes(ref.name)}
@@ -444,6 +461,7 @@ export default function DeckReportPage() {
                             >
                               {keepSet.has(ref.name) ? "kept" : "keep"}
                             </button>
+                            )
                           ) : (
                             <span className="ml-auto" />
                           )}

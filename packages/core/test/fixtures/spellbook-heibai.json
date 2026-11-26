@@ -1,0 +1,888 @@
+{
+ "bracketTag": "P",
+ "cards": [
+  {
+   "card": {
+    "name": "Arcane Signet"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Azorius Signet"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Blood Crypt"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Sphere of Safety"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Breeding Pool"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Cavern of Souls"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Cloudshift"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Command Tower"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Displacer Kitten"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Cyclonic Rift"
+   },
+   "quantity": 1,
+   "gameChanger": true,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Archangel Elspeth"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Dimir Signet"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Enlightened Tutor"
+   },
+   "quantity": 1,
+   "gameChanger": true,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Ephemerate"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Essence Flux"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Eternal Witness"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Flicker of Fate"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Flooded Strand"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Fog"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Go-Shintai of Life's Origin"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Godless Shrine"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Honden of Night's Reach"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Sythis, Harvest's Hand"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Into the North"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Izzet Signet"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Kyoshi Island Plaza"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Misty Rainforest"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Orzhov Signet"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Path to Exile"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Polluted Delta"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Rampant Growth"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Reliquary Tower"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Flickering Hound"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Sanctum of All"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Parting Gust"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Sanctum of Fruitful Harvest"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Simic Signet"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Snow-Covered Forest"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Snow-Covered Island"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Snow-Covered Mountain"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Snow-Covered Plains"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Snow-Covered Swamp"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "The Mind Stone"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Steam Vents"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Stomping Ground"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Swords to Plowshares"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Teleportation Circle"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Temple Garden"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Thassa, Deep-Dwelling"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "The Spirit Oasis"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "The Soul Stone"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Daydream"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Watery Grave"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Windswept Heath"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Timeless Witness"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Brainstorm"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Nykthos, Shrine to Nyx"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Birds of Paradise"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Delighted Halfling"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Paradise Druid"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Transdimensional Bovine"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Sanctum of Calm Waters"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Honden of Seeing Winds"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Sanctum of Stone Fangs"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Moon-Blessed Cleric"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Erode"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Counterspell"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Teferi's Protection"
+   },
+   "quantity": 1,
+   "gameChanger": true,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Honden of Infinite Rage"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Northern Air Temple"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Chakra Meditation"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Dark Ritual"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Ignoble Hierarch"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Noble Hierarch"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Crescent Island Temple"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Greater Auramancy"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Flickerwisp"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Southern Air Temple"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Purphoros, God of the Forge"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Impact Tremors"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  },
+  {
+   "card": {
+    "name": "Hei Bai, Forest Guardian"
+   },
+   "quantity": 1,
+   "gameChanger": false,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "banned": false
+  }
+ ],
+ "combos": [
+  {
+   "relevant": true,
+   "borderlineRelevant": true,
+   "arguablyTwoCard": false,
+   "definitelyTwoCard": false,
+   "speed": 5,
+   "massLandDenial": false,
+   "extraTurn": false,
+   "lock": false,
+   "skipTurns": false,
+   "controlAllOpponents": false,
+   "controlSomeOpponents": false,
+   "combo": {
+    "id": "864-1170-2701",
+    "bracketTag": "E",
+    "description": "Cast Dark Ritual by paying {B}.\nDisplacer Kitten triggers, blinking Eternal Witness.\nWhen Eternal Witness enters the battlefield, it triggers, returning the other instant or sorcery from your graveyard to your hand.\nResolve Dark Ritual, adding {B}{B}{B}.\nCast the other instant or sorcery by paying its mana cost.\nDisplacer Kitten triggers, blinking Eternal Witness.\nWhen Eternal Witness enters the battlefield, it triggers, returning Dark Ritual from your graveyard to your hand.\nResolve the instant or sorcery.\nRepeat.",
+    "easyPrerequisites": "",
+    "notablePrerequisites": "You have an instant or sorcery card in your graveyard that has legal targets and that can be cast using {B}{B}.",
+    "manaNeeded": "{B}",
+    "uses": [
+     {
+      "card": {
+       "name": "Displacer Kitten"
+      }
+     },
+     {
+      "card": {
+       "name": "Eternal Witness"
+      }
+     },
+     {
+      "card": {
+       "name": "Dark Ritual"
+      }
+     }
+    ],
+    "requires": [],
+    "produces": [
+     {
+      "feature": {
+       "name": "Infinite black mana"
+      }
+     },
+     {
+      "feature": {
+       "name": "Cast a subset of spells in your graveyard"
+      }
+     },
+     {
+      "feature": {
+       "name": "Infinite creature ETB"
+      }
+     },
+     {
+      "feature": {
+       "name": "Infinite creature LTB"
+      }
+     },
+     {
+      "feature": {
+       "name": "Infinite magecraft triggers"
+      }
+     },
+     {
+      "feature": {
+       "name": "Infinite storm count"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

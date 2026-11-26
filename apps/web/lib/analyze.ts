@@ -1,6 +1,10 @@
 import {
   type AuditReport,
   type FinalGate,
+  type ProtectRule,
+  detectProtectRules,
+  mergeProtectRules,
+  protectedCards,
   type SpellbookEstimate,
   finalListGate,
   type CustomRule,
@@ -29,6 +33,11 @@ export interface Analysis {
   audit: AuditReport;
   /** Whether the list can be presented as final (size, legality, identity, Game Changer cap). */
   gate: FinalGate;
+  /** Rules that stop tuning from cutting cards, and the cards each protects. */
+  protect: ProtectRule[];
+  protectedCards: Array<[name: string, rule: string]>;
+  /** How many deck cards each protection rule matches (a card can match several). */
+  protectCounts: Record<string, number>;
   warnings: string[];
 }
 
@@ -87,6 +96,8 @@ export async function analyze(text: string, settings: StoredSettings = {}, onPro
   }
 
   onProgress({ pct: 97, stage: "Building the report" });
+  const deckCards = entries.filter((e) => !e.isCommander && e.card).map((e) => e.card!);
+  const protect = mergeProtectRules(settings.protect, detectProtectRules(commanders, deckCards, spellbook?.combos ?? []));
   const audit = auditDeck({
     entries,
     preset,
@@ -112,6 +123,9 @@ export async function analyze(text: string, settings: StoredSettings = {}, onPro
     validation,
     audit,
     gate: finalListGate(validation, audit),
+    protect,
+    protectedCards: [...protectedCards(protect, deckCards)],
+    protectCounts: Object.fromEntries(protect.map((r) => [r.id, protectedCards([{ ...r, enabled: true }], deckCards).size])),
     warnings,
   };
 }

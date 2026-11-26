@@ -17,6 +17,12 @@ export interface TuningPromptInput {
   keep?: string[];
   /** Swaps to avoid repeating (e.g. ones the user rejected before), as "cut -> add". */
   avoid?: string[];
+  /** Protected cards with the reason, e.g. "Honden of Infinite Rage — Protect Shrines". */
+  protectedLines?: string[];
+  /** The player's own description of how the deck works. */
+  plan?: string;
+  /** Combos in the deck (Commander Spellbook), as "A + B + C: result". */
+  combos?: string[];
 }
 
 const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.cmc} | ${c.typeLine}\n  ${c.oracleText.replace(/\n/g, " / ")}`;
@@ -39,6 +45,9 @@ Hard rules:
 - "quote" must be a phrase copied word for word from the added card's text in CANDIDATES that shows why it fits (or an empty string).
 - Do not state counts, totals, percentages or averages. The app computes and shows all numbers.
 - Respect the bracket: no mass land denial, no extra-turn chains, no new two-card infinite combos, and stay within the Game Changer cap (candidates have already been filtered for this).
+
+The player's PLAN, when given, comes first: never cut cards that carry it out or that work with the commander's abilities.
+Cuts should come from roles under SURPLUS, or from cards that do little for the plan or the commander. Do not cut lands unless Lands is under SURPLUS. Do not cut a role to below its target; the app re-checks every swap and rejects any that make a passing check fail.
 
 Every swap must make progress on GAPS or SURPLUS:
 - Fill a role listed under GAPS, and/or cut a card from a role listed under SURPLUS. The best swaps do both.
@@ -71,8 +80,14 @@ The app computed that closing these gaps takes about ${needed} swaps. Propose at
   const user = `COMMANDER
 ${input.commanders.map(cardLine).join("\n")}
 
+PLAYER'S PLAN FOR THIS DECK
+${input.plan?.trim() || "- (not given; infer it from the commander and the deck)"}
+
+COMBOS IN THE DECK (Commander Spellbook)
+${input.combos?.length ? input.combos.join("\n") : "- None found"}
+
 NEVER CUT
-${(input.keep ?? []).length ? input.keep!.join("\n") : "- (none)"}
+${[...(input.keep ?? []), ...(input.protectedLines ?? [])].join("\n") || "- (none)"}
 ${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}
 GAPS (computed by the app)
 ${gapLines}

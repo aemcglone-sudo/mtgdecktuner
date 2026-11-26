@@ -1,5 +1,5 @@
 import type { Card } from "../types";
-import { nameKeys, normalizeName } from "../names";
+import { isFullNameKey, nameKeys, normalizeName } from "../names";
 
 export const DEFAULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -32,7 +32,14 @@ export class MemoryCardCache implements CardCache {
     return this.byName.get(normalizeName(name));
   }
   putMany(cards: Card[]) {
-    for (const c of cards) for (const k of nameKeys(c)) this.byName.set(k, c);
+    for (const c of cards) {
+      for (const k of nameKeys(c)) {
+        const existing = this.byName.get(k);
+        // A face name never replaces another card that has this exact full name.
+        if (existing && existing.oracleId !== c.oracleId && isFullNameKey(existing, k) && !isFullNameKey(c, k)) continue;
+        this.byName.set(k, c);
+      }
+    }
   }
   getQuery(key: string) {
     return this.queries.get(key);

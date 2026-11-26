@@ -1,4 +1,4 @@
-import type { CustomRule, DeckSettings, Role } from "@commander-tuner/core";
+import type { CustomRule, DeckSettings, ProtectRule, Role } from "@commander-tuner/core";
 import type { DB } from "./db";
 
 /** Everything the user chose for a deck, stored as JSON next to the list text. */
@@ -12,6 +12,10 @@ export interface StoredSettings {
   acceptedCombos?: string[];
   /** Cards tuning must never cut in this deck (in addition to the default staples). */
   keep?: string[];
+  /** Your description of how the deck works; Claude must follow it. */
+  plan?: string;
+  /** Protection rules (detected ones with your on/off choice, plus your own). */
+  protect?: ProtectRule[];
 }
 
 export interface DeckRow {

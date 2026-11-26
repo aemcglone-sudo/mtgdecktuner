@@ -21,8 +21,8 @@ export function SuggestionsPanel({
   auditing,
   model,
   onModelChange,
-  keep,
   onKeep,
+  settingsSlot,
 }: {
   suggestion: Suggestion | null;
   checks: Check[];
@@ -37,9 +37,9 @@ export function SuggestionsPanel({
   auditing: boolean;
   model: string;
   onModelChange: (id: string) => void;
-  /** Cards that are never cut: default staples plus this deck's Keep list. */
-  keep: string[];
   onKeep: (name: string, keep: boolean) => void;
+  /** The plan / protection / Keep settings block. */
+  settingsSlot?: React.ReactNode;
 }) {
   const cost = suggestion ? runCost(suggestion.model, suggestion.usage) : undefined;
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
@@ -82,6 +82,8 @@ export function SuggestionsPanel({
           </label>
         </div>
       </div>
+
+      {settingsSlot}
 
       {generating && <ProgressBar pct={progress.pct} stage={progress.stage} />}
       {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
@@ -136,11 +138,6 @@ export function SuggestionsPanel({
               </ul>
             </div>
           )}
-
-          <p className="text-xs text-[var(--muted)]">
-            Never cut: {keep.join(", ")}. Add cards with <strong>Keep</strong> in “Cards by role”, or <strong>Never cut</strong> on a
-            suggestion.
-          </p>
 
           {anyAccepted && <BeforeAfter baseline={suggestion.baseline} checks={checks} auditing={auditing} />}
 

@@ -1,4 +1,4 @@
-import { type Card, type CardCache, nameKeys, normalizeName } from "@commander-tuner/core";
+import { type Card, type CardCache, isFullNameKey, nameKeys, normalizeName } from "@commander-tuner/core";
 import type { DB } from "./db";
 
 /** SQLite-backed card cache. Every card is indexed under its full and face names. */
@@ -16,11 +16,16 @@ export class SqliteCardCache implements CardCache {
     const upsert = this.db.prepare(
       "INSERT INTO cards (oracle_id, name, json, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(oracle_id) DO UPDATE SET name=excluded.name, json=excluded.json, fetched_at=excluded.fetched_at",
     );
-    const index = this.db.prepare("INSERT OR REPLACE INTO card_names (name_key, oracle_id) VALUES (?, ?)");
+    // A full-name key always wins; a face-name key never replaces another card's full name.
+    const index = this.db.prepare(
+      `INSERT INTO card_names (name_key, oracle_id, is_full) VALUES (?, ?, ?)
+       ON CONFLICT(name_key) DO UPDATE SET oracle_id = excluded.oracle_id, is_full = excluded.is_full
+       WHERE excluded.is_full >= card_names.is_full OR card_names.oracle_id = excluded.oracle_id`,
+    );
     this.db.transaction((cs: Card[]) => {
       for (const c of cs) {
         upsert.run(c.oracleId, c.name, JSON.stringify(c), c.fetchedAt);
-        for (const k of nameKeys(c)) index.run(k, c.oracleId);
+        for (const k of nameKeys(c)) index.run(k, c.oracleId, isFullNameKey(c, k) ? 1 : 0);
       }
     })(cards);
   }

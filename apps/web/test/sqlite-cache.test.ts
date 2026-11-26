@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "@commander-tuner/core";
-import { openDb } from "../lib/db";
+import { openDb, rebuildNameIndex } from "../lib/db";
 import { SqliteCardCache } from "../lib/sqlite-cache";
 
 const c: Card = {
@@ -27,5 +27,27 @@ describe("SqliteCardCache", () => {
     expect(cache.getByName("Delver of Secrets")?.fetchedAt).toBe("2026-02-01T00:00:00.000Z");
     cache.putQuery("k", ["a"]);
     expect(cache.getQuery("k")?.value).toEqual(["a"]);
+  });
+});
+
+describe("SqliteCardCache name priority", () => {
+  const real: Card = { ...c, oracleId: "rg", name: "Rampant Growth", faces: [] };
+  const other: Card = { ...c, oracleId: "sfy", name: "Studious First-Year // Rampant Growth", faces: [{ ...c.faces[0]!, name: "Studious First-Year" }, { ...c.faces[1]!, name: "Rampant Growth" }] };
+  it("a face name never shadows another card's full name, in either order", () => {
+    for (const order of [[real, other], [other, real]]) {
+      const cache = new SqliteCardCache(openDb(":memory:"));
+      for (const x of order) cache.putMany([x]);
+      expect(cache.getByName("Rampant Growth")?.oracleId).toBe("rg");
+      expect(cache.getByName("Studious First-Year")?.oracleId).toBe("sfy");
+    }
+  });
+  it("repairs an old index where a face name had overwritten the real card", () => {
+    const db = openDb(":memory:");
+    const cache = new SqliteCardCache(db);
+    cache.putMany([real, other]);
+    db.prepare("UPDATE card_names SET oracle_id = 'sfy', is_full = 0 WHERE name_key = 'rampant growth'").run(); // the old bug
+    expect(cache.getByName("Rampant Growth")?.oracleId).toBe("sfy");
+    rebuildNameIndex(db);
+    expect(cache.getByName("Rampant Growth")?.oracleId).toBe("rg");
   });
 });

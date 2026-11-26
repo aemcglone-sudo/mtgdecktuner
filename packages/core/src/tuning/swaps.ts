@@ -65,6 +65,8 @@ export interface CheckContext extends FilterContext {
   lookup?: (name: string) => Card | undefined;
   /** Cards that must not be cut: staples plus the ones you marked Keep. */
   keep?: string[];
+  /** Cards protected by rules (Shrines, blink effects, combo pieces...), with the rule's label. */
+  protectedBy?: Map<string, string>;
   /** Roles the audit assigned to each deck card, by name. */
   rolesOf?: (name: string) => Role[] | undefined;
 }
@@ -97,6 +99,7 @@ export function checkSwaps(proposed: ProposedSwap[], ctx: CheckContext): Checked
     if (commanderCut) problems.push("Cannot cut the commander");
     else if (!cutEntry) problems.push(`"${p.cut}" is not in the deck`);
     else if (cutEntry.card && nameKeys(cutEntry.card).some((k) => keep.includes(k))) problems.push(`${cutEntry.card.name} is on your Keep list`);
+    else if (cutEntry.card && ctx.protectedBy?.has(cutEntry.card.name)) problems.push(`${cutEntry.card.name} is protected (${ctx.protectedBy.get(cutEntry.card.name)})`);
     else {
       const key = cutEntry.card?.oracleId ?? cutEntry.inputName;
       const used = (cutsUsed.get(key) ?? 0) + 1;

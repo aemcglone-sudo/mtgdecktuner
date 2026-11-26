@@ -1,5 +1,6 @@
 import {
   DEFAULT_NEVER_CUT,
+  newFailuresAfterSwap,
   swapsNeeded,
   type Card,
   type CheckStatus,
@@ -83,7 +84,19 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
   const previous = latestSuggestion(deck.id);
   const avoid = previous?.swaps.filter((s) => s.decision === "rejected").map((s) => `${s.cutName ?? s.cut} -> ${s.addName ?? s.add}`);
   const needed = swapsNeeded(a.audit, preset);
-  const prompt = buildTuningPrompt({ commanders, entries: a.entries, audit: a.audit, preset, candidates, keep, avoid });
+  const protectedBy = new Map(a.protectedCards);
+  const prompt = buildTuningPrompt({
+    commanders,
+    entries: a.entries,
+    audit: a.audit,
+    preset,
+    candidates,
+    keep,
+    avoid,
+    plan: deck.settings.plan,
+    protectedLines: a.protectedCards.map(([n, rule]) => `${n} (${rule})`),
+    combos: a.audit.combos.map((c) => `${c.cards.join(" + ")}: ${c.produces.slice(0, 3).join(", ")}`),
+  });
   const asking = `Asking ${model.label} to choose from ${candidates.length} candidates (this can take a minute)`;
   onProgress({ pct: 50, stage: asking });
   const ticker = setInterval(() => onProgress({ pct: 50, stage: asking }), 15000);
@@ -100,7 +113,17 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
   const extra = outside.length ? (await scryfall.resolveNames(outside)).found : new Map<string, Card>();
   const lookup = (n: string) => extra.get(n) ?? (scryfall.cache.getByName(n) as Card | undefined);
   const rolesOf = (n: string) => a.audit.cards.find((c) => c.name === n)?.classification.roles;
-  const checked = checkSwaps(plan.swaps, { ...ctx, candidates, lookup, keep, rolesOf });
+  const checked = checkSwaps(plan.swaps, { ...ctx, candidates, lookup, keep, rolesOf, protectedBy });
+  // Re-audit each remaining swap on its own: reject any that would make a passing check fail.
+  for (const s of checked) {
+    if (s.status !== "ok") continue;
+    const cand = candidates.find((c) => c.card.name === s.addName)!;
+    const fails = newFailuresAfterSwap(a.audit, a.entries, preset, { cut: s.cutName!, add: cand.card, addRoles: cand.roles }, deck.settings.deck);
+    if (fails.length) {
+      s.status = "rejected";
+      s.problems.push(...fails);
+    }
+  }
   const byName = new Map(candidates.map((c) => [c.card.name, c.card]));
   const swaps: StoredSwap[] = checked.map((s) => {
     const card = s.addName ? byName.get(s.addName) : undefined;
