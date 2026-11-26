@@ -25,6 +25,8 @@ while true; do
   sleep "$INTERVAL" &
   wait $!
   before=$(git rev-parse HEAD)
+  # Files the dev server rewrites on its own must never block an update.
+  git checkout -q -- apps/web/next-env.d.ts 2>/dev/null || true
   if ! out=$(git pull --ff-only -q 2>&1); then
     echo "[sync] Could not pull updates: $out"
     continue
