@@ -73,3 +73,6 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 3. ⬜ Commander Spellbook combos, extra-turn and land-denial flags
 4. ⬜ Candidate search + Claude suggestion flow with automatic rejection
 5. ⬜ Export, primer generator, deck versions
+
+Next after the milestones: deck intent detection (how it wins, why it struggles, what to change,
+other win routes). See [docs/BACKLOG.md](docs/BACKLOG.md).
