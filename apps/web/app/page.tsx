@@ -7,6 +7,7 @@ import type { CustomRule, ResolvedEntry, ValidationResult } from "@commander-tun
 import { composeDecklist, describePredicate } from "@commander-tuner/core";
 import { Badge } from "@/components/ui";
 import { CardNameInput } from "@/components/CardNameInput";
+import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 
 interface ValidateResponse {
   parse: { commanders: string[]; commanderSource: string; errors: { line: number; text: string; message: string }[]; ignored: string[] };
@@ -120,6 +121,7 @@ export default function ImportPage() {
   const unresolved = data?.entries.filter((e) => !e.card) ?? [];
 
   return (
+    <CardPreviewProvider entries={data?.entries}>
     <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <section className="space-y-3">
         <h1 className="text-lg font-semibold">Import a deck</h1>
@@ -352,8 +354,8 @@ export default function ImportPage() {
                         <td className="p-2 tabular-nums">{e.quantity}</td>
                         <td className="p-2">
                           {e.card ? (
-                            <a href={e.card.scryfallUri} target="_blank" rel="noreferrer" className="hover:underline">
-                              {name}
+                            <a href={e.card.scryfallUri} target="_blank" rel="noreferrer">
+                              <CardName name={name} />
                             </a>
                           ) : (
                             <span>{name}</span>
@@ -382,5 +384,6 @@ export default function ImportPage() {
         )}
       </section>
     </div>
+    </CardPreviewProvider>
   );
 }

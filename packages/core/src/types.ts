@@ -37,6 +37,8 @@ export interface Card {
   gameChanger: boolean;
   scryfallUri: string;
   imageUri?: string;
+  /** One image per face for double-faced cards (front first); absent for single-image cards. */
+  faceImageUris?: string[];
   /** ISO timestamp when this record was fetched from Scryfall. */
   fetchedAt: string;
 }

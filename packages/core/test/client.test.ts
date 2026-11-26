@@ -151,3 +151,17 @@ describe("ScryfallClient", () => {
     expect(await c.suggest("Sol Rnig")).toEqual(["Sol Ring", "Sol Grail"]);
   });
 });
+
+import { normalizeScryfallCard } from "../src/index";
+describe("normalizeScryfallCard images", () => {
+  it("keeps one image for normal cards and every face for double-faced cards", () => {
+    const single = normalizeScryfallCard(raw("Sol Ring", { image_uris: { normal: "sol.jpg" } }));
+    expect(single.imageUri).toBe("sol.jpg");
+    expect(single.faceImageUris).toBeUndefined();
+    const dfc = normalizeScryfallCard(
+      raw("A // B", { card_faces: [{ name: "A", image_uris: { normal: "a.jpg" } }, { name: "B", image_uris: { normal: "b.jpg" } }] }),
+    );
+    expect(dfc.imageUri).toBe("a.jpg");
+    expect(dfc.faceImageUris).toEqual(["a.jpg", "b.jpg"]);
+  });
+});

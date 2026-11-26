@@ -9,6 +9,7 @@ import type { DeckRow, StoredSettings } from "@/lib/decks";
 import { Badge, CardRefList, StatusPill, panel } from "@/components/ui";
 import { CurveChart } from "@/components/CurveChart";
 import { ProgressBar } from "@/components/ProgressBar";
+import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 
 interface DeckResponse {
   deck: DeckRow;
@@ -117,6 +118,7 @@ export default function DeckReportPage() {
   };
 
   return (
+    <CardPreviewProvider entries={a.entries}>
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← Decks</Link>
@@ -303,10 +305,19 @@ export default function DeckReportPage() {
                     return (
                       <li key={ref.name}>
                         <div className="flex items-baseline gap-2">
-                          <span className="min-w-0 truncate" title={c ? Object.entries(c.classification.evidence).map(([k, v]) => `${k}: ${v!.join("; ")}`).concat(c.classification.ignored.map((i) => `not counted: ${i}`)).join("\n") : ""}>
-                            {ref.name}
+                          <span className="min-w-0 truncate">
+                            <CardName name={ref.name} />
                             {ref.qty > 1 && <span className="text-[var(--muted)]"> ×{ref.qty}</span>}
                           </span>
+                          {c && (
+                            <span
+                              className="shrink-0 cursor-help text-xs text-[var(--muted)]"
+                              aria-label="Why this role"
+                              title={Object.entries(c.classification.evidence).map(([k, v]) => `${k}: ${v!.join("; ")}`).concat(c.classification.ignored.map((i) => `not counted: ${i}`)).join("\n")}
+                            >
+                              ⓘ
+                            </span>
+                          )}
                           {c?.gameChanger && <Badge tone="accent">GC</Badge>}
                           {overridden && <Badge tone="muted">override</Badge>}
                           {c && c.classification.roles.length > 1 && role !== "other" && (
@@ -377,6 +388,7 @@ export default function DeckReportPage() {
         )}
       </section>
     </div>
+    </CardPreviewProvider>
   );
 }
 

@@ -1,6 +1,9 @@
 "use client";
 
 import type { CardRef, CheckStatus } from "@commander-tuner/core";
+import { CardName } from "./CardPreview";
+
+export const scryfallUrl = (name: string) => `https://scryfall.com/search?q=${encodeURIComponent(`!"${name}"`)}`;
 
 export function Badge({ tone, children, title }: { tone: "ok" | "bad" | "warn" | "muted" | "accent"; children: React.ReactNode; title?: string }) {
   const color = { ok: "var(--ok)", bad: "var(--bad)", warn: "var(--warn)", muted: "var(--muted)", accent: "var(--accent)" }[tone];
@@ -37,8 +40,8 @@ export function CardRefList({ cards, empty = "No cards." }: { cards: CardRef[]; 
     <ul className="grid gap-x-6 gap-y-0.5 text-sm sm:grid-cols-2">
       {cards.map((c) => (
         <li key={c.name} className="min-w-0">
-          <a className="hover:underline" target="_blank" rel="noreferrer" href={`https://scryfall.com/search?q=${encodeURIComponent(`!"${c.name}"`)}`}>
-            {c.name}
+          <a target="_blank" rel="noreferrer" href={scryfallUrl(c.name)}>
+            <CardName name={c.name} />
           </a>
           {c.qty > 1 && <span className="text-[var(--muted)] tabular-nums"> ×{c.qty}</span>}
           {c.detail && <span className="text-[var(--muted)]"> · {c.detail}</span>}

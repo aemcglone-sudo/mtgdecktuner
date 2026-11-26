@@ -64,6 +64,9 @@ export function normalizeScryfallCard(j: ScryfallCardJson, fetchedAt = new Date(
     gameChanger: j.game_changer === true,
     scryfallUri: j.scryfall_uri,
     imageUri: j.image_uris?.normal ?? j.card_faces?.[0]?.image_uris?.normal,
+    faceImageUris: j.image_uris
+      ? undefined
+      : (j.card_faces ?? []).map((f) => f.image_uris?.normal).filter((u): u is string => !!u),
     fetchedAt,
   };
 }
