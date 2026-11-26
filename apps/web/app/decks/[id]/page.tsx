@@ -11,6 +11,9 @@ import { CurveChart } from "@/components/CurveChart";
 import { ProgressBar } from "@/components/ProgressBar";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 import { CombosPanel } from "@/components/CombosPanel";
+import { SuggestionsPanel } from "@/components/SuggestionsPanel";
+import { readNdjson } from "@/components/ndjson";
+import type { Suggestion, StoredSwap } from "@/lib/tune";
 
 interface DeckResponse {
   deck: DeckRow;
@@ -85,6 +88,57 @@ export default function DeckReportPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Tuning suggestions
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [sgProgress, setSgProgress] = useState({ pct: 0, stage: "Starting" });
+  const [sgError, setSgError] = useState<string | null>(null);
+  const [busySwap, setBusySwap] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(`/api/decks/${id}/suggest`)
+      .then((r) => r.json())
+      .then((j: { suggestion: Suggestion | null }) => setSuggestion(j.suggestion))
+      .catch(() => {});
+  }, [id]);
+  const generate = useCallback(async () => {
+    setGenerating(true);
+    setSgError(null);
+    setSgProgress({ pct: 0, stage: "Starting" });
+    try {
+      const res = await fetch(`/api/decks/${id}/suggest`, { method: "POST" });
+      const out = await readNdjson<{ suggestion?: Suggestion }>(res, setSgProgress);
+      if (out.error || !out.suggestion) throw new Error(out.error ?? "No suggestion returned");
+      setSuggestion(out.suggestion);
+    } catch (e) {
+      setSgError((e as Error).message);
+    } finally {
+      setGenerating(false);
+    }
+  }, [id]);
+  const decide = useCallback(
+    async (swap: StoredSwap, action: "accept" | "reject" | "undo") => {
+      if (!suggestion) return;
+      setBusySwap(swap.id);
+      setSgError(null);
+      try {
+        const res = await fetch(`/api/decks/${id}/suggest/decide`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ suggestionId: suggestion.id, swapId: swap.id, action }),
+        });
+        const j = (await res.json()) as { suggestion?: Suggestion; error?: string };
+        if (!res.ok || !j.suggestion) throw new Error(j.error ?? `HTTP ${res.status}`);
+        setSuggestion(j.suggestion);
+        if (action !== "reject") await load(); // the list changed: re-audit
+      } catch (e) {
+        setSgError((e as Error).message);
+      } finally {
+        setBusySwap(null);
+      }
+    },
+    [id, suggestion, load],
+  );
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (data) return;
@@ -119,7 +173,7 @@ export default function DeckReportPage() {
   };
 
   return (
-    <CardPreviewProvider entries={a.entries}>
+    <CardPreviewProvider entries={a.entries} extra={suggestion?.swaps.map((s) => ({ name: s.addName ?? s.add, images: s.addImages }))}>
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← Decks</Link>
@@ -195,6 +249,19 @@ export default function DeckReportPage() {
           </tbody>
         </table>
       </section>
+
+      <SuggestionsPanel
+        suggestion={suggestion}
+        checks={r.checks}
+        gate={a.gate}
+        generating={generating}
+        progress={sgProgress}
+        error={sgError}
+        onGenerate={generate}
+        onDecide={decide}
+        busySwap={busySwap}
+        auditing={busy}
+      />
 
       <CombosPanel
         combos={r.combos}

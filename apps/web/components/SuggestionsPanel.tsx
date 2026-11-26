@@ -1,0 +1,227 @@
+"use client";
+
+import { useState } from "react";
+import type { Check, FinalGate } from "@commander-tuner/core";
+import type { Suggestion, StoredSwap } from "@/lib/tune";
+import { Badge, StatusPill, panel } from "./ui";
+import { CardName } from "./CardPreview";
+import { ProgressBar } from "./ProgressBar";
+
+export function SuggestionsPanel({
+  suggestion,
+  checks,
+  gate,
+  generating,
+  progress,
+  error,
+  onGenerate,
+  onDecide,
+  busySwap,
+  auditing,
+}: {
+  suggestion: Suggestion | null;
+  checks: Check[];
+  gate: FinalGate;
+  generating: boolean;
+  progress: { pct: number; stage: string };
+  error: string | null;
+  onGenerate: () => void;
+  onDecide: (swap: StoredSwap, action: "accept" | "reject" | "undo") => void;
+  busySwap: string | null;
+  /** True while the report re-audits after a change. */
+  auditing: boolean;
+}) {
+  const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
+  const blocked = suggestion?.swaps.filter((s) => s.status === "rejected") ?? [];
+  const anyAccepted = ok.some((s) => s.decision === "accepted");
+
+  return (
+    <section className={`${panel} p-4 space-y-4`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Tuning suggestions</h2>
+          <p className="text-sm text-[var(--muted)] max-w-2xl">
+            The app searches Scryfall for cards that fit your colors, legality and bracket, and fill the roles where checks fail.
+            Claude chooses swaps only from that list; anything else is rejected automatically. Accept or reject each swap; the
+            audit re-runs after every change.
+          </p>
+        </div>
+        <button
+          onClick={onGenerate}
+          disabled={generating}
+          className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50 shrink-0"
+        >
+          {generating ? "Working…" : suggestion ? "Suggest again" : "Suggest swaps with Claude"}
+        </button>
+      </div>
+
+      {generating && <ProgressBar pct={progress.pct} stage={progress.stage} />}
+      {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
+
+      <GateBanner gate={gate} />
+
+      {suggestion && (
+        <>
+          <div className="rounded bg-[var(--bg)] p-3 text-sm">
+            <span className="font-medium">Claude&apos;s summary: </span>
+            {suggestion.summary}
+          </div>
+
+          <ul className="space-y-3">
+            {ok.map((s) => (
+              <SwapRow key={s.id} swap={s} busy={busySwap === s.id} onDecide={onDecide} />
+            ))}
+          </ul>
+          {!ok.length && <p className="text-sm text-[var(--muted)]">No usable swaps this time. Try “Suggest again”.</p>}
+
+          {blocked.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold mb-1">Rejected automatically ({blocked.length})</h3>
+              <ul className="text-sm space-y-1">
+                {blocked.map((s) => (
+                  <li key={s.id} className="text-[var(--muted)]">
+                    <span className="line-through">
+                      Cut {s.cut} → Add {s.add}
+                    </span>{" "}
+                    <span className="text-[var(--bad)]">{s.problems.join("; ")}.</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {anyAccepted && <BeforeAfter baseline={suggestion.baseline} checks={checks} auditing={auditing} />}
+
+          <details className="text-xs text-[var(--muted)]">
+            <summary className="cursor-pointer">How these were made</summary>
+            <p className="mt-1">
+              {suggestion.candidateCount} candidates from {suggestion.queries.length} Scryfall searches · model {suggestion.model} ·{" "}
+              {suggestion.usage.inputTokens.toLocaleString()} input / {suggestion.usage.outputTokens.toLocaleString()} output tokens ·{" "}
+              {new Date(suggestion.createdAt).toLocaleString()}
+            </p>
+            <ul className="mt-1 font-mono">
+              {suggestion.queries.map((q) => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
+function SwapRow({ swap: s, busy, onDecide }: { swap: StoredSwap; busy: boolean; onDecide: (s: StoredSwap, a: "accept" | "reject" | "undo") => void }) {
+  const [showText, setShowText] = useState(false);
+  return (
+    <li className={`rounded border border-[var(--line)] p-3 ${s.decision === "rejected" ? "opacity-60" : ""}`}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-sm">
+          <span className="text-[var(--muted)]">Cut</span> <CardName name={s.cutName ?? s.cut} />
+          <span className="text-[var(--muted)]"> → Add </span>
+          <CardName name={s.addName ?? s.add} className="font-medium" />
+        </span>
+        <Badge tone="muted">{s.role}</Badge>
+        {s.decision === "accepted" && <Badge tone="ok">applied</Badge>}
+        {s.decision === "rejected" && <Badge tone="muted">rejected by you</Badge>}
+        <span className="ml-auto flex gap-2 text-sm">
+          {s.decision === "pending" ? (
+            <>
+              <button disabled={busy} onClick={() => onDecide(s, "accept")} className="rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-50">
+                {busy ? "Applying…" : "Accept"}
+              </button>
+              <button disabled={busy} onClick={() => onDecide(s, "reject")} className="rounded border border-[var(--line)] px-3 py-1 disabled:opacity-50">
+                Reject
+              </button>
+            </>
+          ) : (
+            <button disabled={busy} onClick={() => onDecide(s, "undo")} className="text-[var(--accent)] hover:underline disabled:opacity-50">
+              {busy ? "Working…" : "Undo"}
+            </button>
+          )}
+        </span>
+      </div>
+      <p className="mt-1 text-sm">{s.reason}</p>
+      <div className="mt-1 text-sm">
+        <span className="text-[var(--muted)]">Why this card: </span>
+        {s.verifiedQuote ? (
+          <>
+            <q className="italic">{s.verifiedQuote}</q> <span className="text-xs text-[var(--muted)]">(Scryfall text)</span>
+          </>
+        ) : (
+          <span className="text-[var(--muted)]">{s.quoteRejected ? "Claude's quote did not match the card, so it is not shown." : "No quote given."}</span>
+        )}{" "}
+        <button className="text-xs text-[var(--accent)] hover:underline" onClick={() => setShowText(!showText)}>
+          {showText ? "hide card text" : "show full card text"}
+        </button>
+      </div>
+      {showText && s.addOracleText && (
+        <p className="mt-1 whitespace-pre-line rounded bg-[var(--bg)] p-2 text-xs">
+          {s.addManaCost && <span className="font-mono">{s.addManaCost} · </span>}
+          {s.addTypeLine && <span>{s.addTypeLine}{"\n"}</span>}
+          {s.addOracleText}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function GateBanner({ gate }: { gate: FinalGate }) {
+  if (gate.ready) {
+    return (
+      <p className="text-sm" style={{ color: "var(--ok)" }}>
+        ✓ Ready as a final list: 100 cards, legal, inside color identity, Game Changers within the cap.
+      </p>
+    );
+  }
+  return (
+    <div className="text-sm" style={{ color: "var(--bad)" }}>
+      ✕ Not final yet:
+      <ul className="list-disc pl-5">
+        {gate.problems.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function BeforeAfter({ baseline, checks, auditing }: { baseline: Suggestion["baseline"]; checks: Check[]; auditing: boolean }) {
+  const now = new Map(checks.map((c) => [c.id, c]));
+  const rows = baseline.filter((b) => now.has(b.id));
+  return (
+    <div>
+      <h3 className="text-sm font-semibold mb-1">
+        Before → after {auditing && <span className="font-normal text-[var(--muted)]">· re-auditing, “Now” is updating…</span>}
+      </h3>
+      <table className={`w-full text-sm tabular-nums ${auditing ? "opacity-50" : ""}`}>
+        <thead className="text-left text-[var(--muted)]">
+          <tr className="border-b border-[var(--line)]">
+            <th className="py-1">Check</th>
+            <th className="py-1">Before</th>
+            <th className="py-1">Now</th>
+            <th className="py-1">Target</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((b) => {
+            const c = now.get(b.id)!;
+            const changed = c.value !== b.value || c.status !== b.status;
+            return (
+              <tr key={b.id} className={`border-b border-[var(--line)] last:border-0 ${changed ? "font-medium" : "text-[var(--muted)]"}`}>
+                <td className="py-1">{b.label}</td>
+                <td className="py-1">
+                  <span className="inline-flex items-center gap-2">{b.value} <StatusPill status={b.status} /></span>
+                </td>
+                <td className="py-1">
+                  <span className="inline-flex items-center gap-2">{c.value} <StatusPill status={c.status} /></span>
+                </td>
+                <td className="py-1">{c.target}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

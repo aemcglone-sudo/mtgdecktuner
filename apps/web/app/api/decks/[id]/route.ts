@@ -1,39 +1,13 @@
 import { NextResponse } from "next/server";
 import { BRACKET_PRESETS } from "@commander-tuner/core";
 import { getDb } from "@/lib/db";
-import { type DeckRow, type StoredSettings, deleteDeck, getDeck, updateDeck } from "@/lib/decks";
-import { type Analysis, type Progress, analyze } from "@/lib/analyze";
+import { type StoredSettings, deleteDeck, getDeck, updateDeck } from "@/lib/decks";
+import type { Progress } from "@/lib/analyze";
+import { analysisJob } from "@/lib/jobs";
 
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
-
-/**
- * One running analysis per deck version, shared by every request for it
- * (dev mode renders twice; users double-click). Late joiners get the latest progress.
- */
-interface Job {
-  promise: Promise<Analysis>;
-  last: Progress;
-  listeners: Set<(p: Progress) => void>;
-}
-const g = globalThis as unknown as { __ctJobs?: Map<string, Job> };
-const jobs = (g.__ctJobs ??= new Map());
-
-function analysisJob(deck: DeckRow): Job {
-  const key = `${deck.id}:${deck.updatedAt}`;
-  let job = jobs.get(key);
-  if (!job) {
-    const j: Job = { last: { pct: 0, stage: "Starting" }, listeners: new Set(), promise: undefined as unknown as Promise<Analysis> };
-    j.promise = analyze(deck.text, deck.settings, (p) => {
-      j.last = p;
-      for (const l of j.listeners) l(p);
-    }).finally(() => jobs.delete(key));
-    jobs.set(key, j);
-    job = j;
-  }
-  return job;
-}
 
 const presets = () => BRACKET_PRESETS.map((p) => ({ id: p.id, name: p.name, description: p.description }));
 

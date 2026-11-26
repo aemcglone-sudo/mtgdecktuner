@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+import {
+  type AuditReport,
+  type Candidate,
+  type Card,
+  addProblem,
+  applySwapToText,
+  auditDeck,
+  buildCandidates,
+  buildTuningPrompt,
+  checkSwaps,
+  detectCustomRules,
+  finalListGate,
+  getPreset,
+  identityClause,
+  parseDecklist,
+  planCandidateQueries,
+  quoteIsVerbatim,
+  roleGaps,
+  validateDeck,
+} from "../src/index";
+import { card, fixtureGameChangers, resolveText, sampleDeck, swap, tagsFor } from "./helpers";
+
+const preset = getPreset("bracket-3");
+const seluma = card("Seluma, Light of Aysen");
+const rules = detectCustomRules([seluma]);
+
+async function setup(text = sampleDeck()) {
+  const entries = await resolveText(text);
+  const validation = validateDeck(entries, { customRules: rules });
+  const audit = auditDeck({ entries, preset, tags: tagsFor(entries), gameChangerNames: fixtureGameChangers, validation });
+  const ctx = { deck: entries, preset, identity: validation.commanderIdentity, rules, gameChangers: audit.metrics.gameChangers!.value };
+  return { entries, validation, audit, ctx };
+}
+const cand = (name: string, roles: Candidate["roles"] = ["removal"]): Candidate => ({ card: card(name), roles });
+
+describe("role gaps (computed in code)", () => {
+  it("reports surpluses for the sample deck", async () => {
+    const { audit } = await setup();
+    const { needs, surpluses } = roleGaps(audit, preset);
+    expect(needs).toEqual([]);
+    expect(surpluses.map((s) => [s.checkId, s.over])).toEqual([
+      ["interaction", 5],
+      ["wipes", 1],
+    ]);
+  });
+  it("reports how many cards a role is short", async () => {
+    // Cut three ramp cards (12 -> 9) for non-ramp fixture cards.
+    const text = swap(swap(swap(sampleDeck(), "Sol Ring", "Swords to Plowshares"), "Arcane Signet", "Changeling Outcast"), "Mind Stone", "Snow-Covered Plains");
+    const { audit } = await setup(text);
+    const ramp = roleGaps(audit, preset).needs.find((n) => n.checkId === "ramp")!;
+    expect(ramp.current).toBe(9);
+    expect(ramp.short).toBe(1);
+  });
+});
+
+describe("candidate queries", () => {
+  it("widens the identity for Rulebreaker", () => {
+    expect(identityClause(["W"], rules)).toBe("(id<=w or t:angel)");
+    expect(identityClause([], [])).toBe("id<=c");
+    expect(identityClause(["W", "U"], [])).toBe("id<=wu");
+  });
+  it("searches cheap ramp/draw/removal when the curve is high, excluding Game Changers at the cap", async () => {
+    const { audit, validation } = await setup();
+    const qs = planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules });
+    expect(qs.map((q) => q.role)).toEqual(["ramp", "draw", "removal"]);
+    for (const q of qs) {
+      expect(q.query).toContain("legal:commander");
+      expect(q.query).toContain("(id<=w or t:angel)");
+      expect(q.query).toContain("-is:gamechanger");
+      expect(q.query).toContain("mv<=3");
+    }
+  });
+});
+
+describe("candidate filtering", () => {
+  it("explains why a card cannot be added", async () => {
+    const { ctx } = await setup();
+    expect(addProblem(card("Dockside Extortionist"), ctx)).toBe("Banned in Commander");
+    expect(addProblem(card("Mana Crypt"), ctx)).toBe("Banned in Commander");
+    expect(addProblem(card("Counterspell"), ctx)).toMatch(/Outside the commander's color identity \{W\}/);
+    expect(addProblem(card("Sol Ring"), ctx)).toBe("Already in the deck");
+    expect(addProblem(card("Enlightened Tutor"), ctx)).toMatch(/Game Changer.*cap of 3/);
+    expect(addProblem(card("Armageddon"), ctx)).toMatch(/Mass land denial/);
+    expect(addProblem(card("Changeling Outcast"), ctx)).toBeUndefined(); // off-color Angel via Rulebreaker
+  });
+  it("drops illegal results and merges roles across searches", async () => {
+    const { ctx } = await setup();
+    const q = (role: Candidate["roles"][number]) => ({ role, tag: role, query: "" });
+    const list = buildCandidates(
+      [
+        { query: q("removal"), cards: [card("Dockside Extortionist"), card("Changeling Outcast"), card("Counterspell")] },
+        { query: q("draw"), cards: [card("Changeling Outcast"), card("Sol Ring")] },
+      ],
+      ctx,
+    );
+    expect(list.map((c) => c.card.name)).toEqual(["Changeling Outcast"]);
+    expect(list[0]!.roles).toEqual(expect.arrayContaining(["removal", "draw"]));
+  });
+});
+
+describe("checkSwaps", () => {
+  const candidates = [cand("Changeling Outcast", ["removal"])];
+  it("rejects a banned card and an off-color card the model suggests, with reasons", async () => {
+    const { ctx } = await setup();
+    const out = checkSwaps(
+      [
+        { cut: "Serra Angel", add: "Dockside Extortionist", role: "ramp", reason: "treasure" },
+        { cut: "Bishop of Wings", add: "Counterspell", role: "removal", reason: "interaction" },
+      ],
+      { ...ctx, candidates, lookup: (n) => { try { return card(n); } catch { return undefined; } } },
+    );
+    expect(out.every((s) => s.status === "rejected")).toBe(true);
+    expect(out[0]!.problems).toEqual(["Not in the candidate list the app searched on Scryfall", "Banned in Commander"]);
+    expect(out[1]!.problems[0]).toMatch(/candidate list/);
+    expect(out[1]!.problems[1]).toMatch(/Outside the commander's color identity/);
+  });
+  it("accepts a valid swap and verifies its quote", async () => {
+    const { ctx } = await setup();
+    const quote = card("Changeling Outcast").oracleText.split("\n")[0]!.slice(0, 30);
+    const [s] = checkSwaps([{ cut: "Serra Angel", add: "Changeling Outcast", role: "removal", reason: "cheap", quote }], { ...ctx, candidates });
+    expect(s!.status).toBe("ok");
+    expect(s!.addName).toBe("Changeling Outcast");
+    expect(s!.verifiedQuote).toBe(quote);
+    expect(s!.quoteRejected).toBe(false);
+  });
+  it("drops an invented quote but keeps the swap", async () => {
+    const { ctx } = await setup();
+    const [s] = checkSwaps([{ cut: "Serra Angel", add: "Changeling Outcast", role: "removal", reason: "x", quote: "Destroy target creature. Draw a card." }], { ...ctx, candidates });
+    expect(s!.status).toBe("ok");
+    expect(s!.verifiedQuote).toBeUndefined();
+    expect(s!.quoteRejected).toBe(true);
+    expect(s!.addOracleText).toBe(card("Changeling Outcast").oracleText);
+  });
+  it("rejects cutting the commander, a card not in the deck, and duplicate adds", async () => {
+    const { ctx } = await setup();
+    const out = checkSwaps(
+      [
+        { cut: "Seluma, Light of Aysen", add: "Changeling Outcast", role: "x", reason: "" },
+        { cut: "Black Lotus", add: "Changeling Outcast", role: "x", reason: "" },
+        { cut: "Serra Angel", add: "Changeling Outcast", role: "x", reason: "" },
+        { cut: "Bishop of Wings", add: "Changeling Outcast", role: "x", reason: "" },
+      ],
+      { ...ctx, candidates },
+    );
+    expect(out[0]!.problems).toContain("Cannot cut the commander");
+    expect(out[1]!.problems).toContain('"Black Lotus" is not in the deck');
+    expect(out[2]!.status).toBe("ok");
+    expect(out[3]!.problems).toContain("Same card suggested twice");
+  });
+});
+
+describe("quoteIsVerbatim", () => {
+  it("ignores case, whitespace and curly quotes but not invented words", () => {
+    const sw = card("Swords to Plowshares");
+    expect(quoteIsVerbatim("exile target creature", sw)).toBe(true);
+    expect(quoteIsVerbatim("“Exile   target creature.”", sw)).toBe(true);
+    expect(quoteIsVerbatim("exile target permanent", sw)).toBe(false);
+    expect(quoteIsVerbatim("exile", sw)).toBe(false); // too short to be meaningful
+  });
+});
+
+describe("applySwapToText", () => {
+  it("replaces a single card and leaves the commander alone", () => {
+    const out = applySwapToText(sampleDeck(), "Serra Angel", "Changeling Outcast");
+    const p = parseDecklist(out);
+    expect(p.commanders).toEqual(["Seluma, Light of Aysen"]);
+    expect(p.cards.some((c) => c.name === "Serra Angel")).toBe(false);
+    expect(p.cards.some((c) => c.name === "Changeling Outcast")).toBe(true);
+    expect(p.cards.reduce((s, c) => s + c.quantity, 0)).toBe(100);
+  });
+  it("decrements a basic land stack", () => {
+    const p = parseDecklist(applySwapToText(sampleDeck(), "Plains", "Emeria Shepherd"));
+    expect(p.cards.find((c) => c.name === "Plains")!.quantity).toBe(27);
+    expect(p.cards.reduce((s, c) => s + c.quantity, 0)).toBe(100);
+  });
+  it("refuses to cut the commander or a missing card", () => {
+    expect(() => applySwapToText(sampleDeck(), "Seluma, Light of Aysen", "Sol Ring")).toThrow(/not in the deck/);
+    expect(() => applySwapToText(sampleDeck(), "Black Lotus", "Sol Ring")).toThrow();
+  });
+});
+
+describe("prompt and final gate", () => {
+  it("prompt carries code-computed gaps, the deck and only the candidates", async () => {
+    const { entries, audit } = await setup();
+    const { system, user } = buildTuningPrompt({ commanders: [seluma], entries, audit, preset, candidates: [cand("Changeling Outcast")] });
+    expect(system).toMatch(/must be copied exactly from the CANDIDATES list/);
+    expect(user).toMatch(/Removal \/ interaction: 15 now, target 8–10 \(over by 5\)/);
+    expect(user).toContain("CANDIDATES (the only cards you may add)\nChangeling Outcast");
+    expect(user).toContain(seluma.oracleText.replace(/\n/g, " / "));
+  });
+  it("final gate passes the sample deck and blocks a 101-card list", async () => {
+    const ok = await setup();
+    expect(finalListGate(ok.validation, ok.audit)).toEqual({ ready: true, problems: [] });
+    const bad = await setup(sampleDeck() + "1 Snow-Covered Plains\n");
+    const g = finalListGate(bad.validation, bad.audit);
+    expect(g.ready).toBe(false);
+    expect(g.problems[0]).toMatch(/101 cards/);
+  });
+});
+
+describe("review fixes", () => {
+  it("role searches exclude lands; only basic lands may be added again", async () => {
+    const { audit, validation, ctx } = await setup();
+    for (const q of planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules })) expect(q.query).toContain("-t:land");
+    expect(addProblem(card("Myriad Landscape"), ctx)).toBe("Already in the deck");
+    expect(addProblem(card("Plains"), ctx)).toBeUndefined();
+  });
+  it("accepts a quote that spans a line break shown as ' / '", () => {
+    const c = { ...card("Swords to Plowshares"), oracleText: "Flying\nWhen this enters, draw a card." } as Card;
+    expect(quoteIsVerbatim("Flying / When this enters, draw a card.", c)).toBe(true);
+  });
+});

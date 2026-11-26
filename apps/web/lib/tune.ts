@@ -1,0 +1,148 @@
+import {
+  type Card,
+  type CheckStatus,
+  type CheckedSwap,
+  applySwapToText,
+  buildCandidates,
+  buildTuningPrompt,
+  checkSwaps,
+  getPreset,
+  isVerified,
+  planCandidateQueries,
+} from "@commander-tuner/core";
+import type Anthropic from "@anthropic-ai/sdk";
+import { getDb } from "./db";
+import { type DeckRow, getDeck, updateDeck } from "./decks";
+import { getScryfall } from "./scryfall";
+import { analysisJob } from "./jobs";
+import type { Progress } from "./analyze";
+import { askForSwapPlan } from "./claude";
+
+export type Decision = "pending" | "accepted" | "rejected";
+
+export interface StoredSwap extends CheckedSwap {
+  decision: Decision;
+  /** Image URLs of the added card, for hover previews (it is not in the deck yet). */
+  addImages?: string[];
+  addManaCost?: string;
+  addTypeLine?: string;
+}
+
+export interface Suggestion {
+  id: number;
+  deckId: number;
+  createdAt: string;
+  summary: string;
+  swaps: StoredSwap[];
+  /** Check values when the suggestion was made, for before/after comparison. */
+  baseline: Array<{ id: string; label: string; value: string; status: CheckStatus; target: string }>;
+  candidateCount: number;
+  queries: string[];
+  model: string;
+  usage: { inputTokens: number; outputTokens: number };
+}
+
+const imagesOf = (c: Card) => (c.faceImageUris?.length ? c.faceImageUris : c.imageUri ? [c.imageUri] : []);
+
+/**
+ * Candidates from Scryfall → Claude picks swaps from them → code checks every swap.
+ * Nothing here asks the model for numbers or card text.
+ */
+export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress) => void, client?: Anthropic): Promise<Suggestion> {
+  const job = analysisJob(deck);
+  const relay = (p: Progress) => onProgress({ pct: Math.round(p.pct * 0.2), stage: `Auditing: ${p.stage}` });
+  job.listeners.add(relay);
+  let a;
+  try {
+    a = await job.promise;
+  } finally {
+    job.listeners.delete(relay);
+  }
+  const preset = getPreset(deck.settings.bracketId);
+  const identity = a.validation.commanderIdentity;
+  const ctx = { deck: a.entries, preset, identity, rules: a.rules, gameChangers: a.audit.metrics.gameChangers!.value };
+
+  const queries = planCandidateQueries({ audit: a.audit, preset, identity, rules: a.rules });
+  const scryfall = getScryfall();
+  const results = [];
+  for (const [i, q] of queries.entries()) {
+    onProgress({ pct: 20 + Math.round((i / queries.length) * 25), stage: `Searching Scryfall for ${q.role} candidates (${i + 1} of ${queries.length})` });
+    results.push({ query: q, cards: await scryfall.search(q.query, { maxResults: 60 }) });
+  }
+  const candidates = buildCandidates(results, ctx);
+  if (!candidates.length) throw new Error("Scryfall returned no candidate cards for this deck's needs.");
+
+  const commanders = a.entries.filter((e) => e.isCommander).filter(isVerified).map((e) => e.card);
+  const prompt = buildTuningPrompt({ commanders, entries: a.entries, audit: a.audit, preset, candidates });
+  onProgress({ pct: 50, stage: `Asking Claude to choose from ${candidates.length} candidates (this can take a minute)` });
+  const ticker = setInterval(() => onProgress({ pct: 50, stage: `Asking Claude to choose from ${candidates.length} candidates (this can take a minute)` }), 15000);
+  let plan;
+  try {
+    plan = await askForSwapPlan(prompt, client);
+  } finally {
+    clearInterval(ticker);
+  }
+
+  onProgress({ pct: 92, stage: "Checking every suggested card against Scryfall data" });
+  // Look up any card Claude named outside the candidate list, so the rejection can say why.
+  const outside = plan.swaps.map((s) => s.add).filter((n) => !candidates.some((c) => c.card.name.toLowerCase() === n.toLowerCase()));
+  const extra = outside.length ? (await scryfall.resolveNames(outside)).found : new Map<string, Card>();
+  const lookup = (n: string) => extra.get(n) ?? (scryfall.cache.getByName(n) as Card | undefined);
+  const checked = checkSwaps(plan.swaps, { ...ctx, candidates, lookup });
+  const byName = new Map(candidates.map((c) => [c.card.name, c.card]));
+  const swaps: StoredSwap[] = checked.map((s) => {
+    const card = s.addName ? byName.get(s.addName) : undefined;
+    return { ...s, decision: "pending", addImages: card ? imagesOf(card) : undefined, addManaCost: card?.manaCost, addTypeLine: card?.typeLine };
+  });
+
+  const createdAt = new Date().toISOString();
+  const data = {
+    summary: plan.summary,
+    swaps,
+    baseline: a.audit.checks.map((c) => ({ id: c.id, label: c.label, value: c.value, status: c.status, target: c.target })),
+    candidateCount: candidates.length,
+    queries: queries.map((q) => q.query),
+    model: plan.model,
+    usage: plan.usage,
+  };
+  const info = getDb().prepare("INSERT INTO suggestions (deck_id, json, created_at) VALUES (?, ?, ?)").run(deck.id, JSON.stringify(data), createdAt);
+  return { id: Number(info.lastInsertRowid), deckId: deck.id, createdAt, ...data };
+}
+
+type Row = { id: number; deck_id: number; json: string; created_at: string };
+const fromRow = (r: Row): Suggestion => ({ id: r.id, deckId: r.deck_id, createdAt: r.created_at, ...JSON.parse(r.json) });
+
+export function latestSuggestion(deckId: number): Suggestion | undefined {
+  const r = getDb().prepare("SELECT * FROM suggestions WHERE deck_id = ? ORDER BY id DESC LIMIT 1").get(deckId) as Row | undefined;
+  return r ? fromRow(r) : undefined;
+}
+
+/**
+ * Accept (apply to the list), reject, or undo a swap. Accepting edits the deck text one-for-one;
+ * undo reverses it. The caller re-runs the audit afterwards.
+ */
+export function decideSwap(deckId: number, suggestionId: number, swapId: string, action: "accept" | "reject" | "undo"): Suggestion {
+  const db = getDb();
+  const r = db.prepare("SELECT * FROM suggestions WHERE id = ? AND deck_id = ?").get(suggestionId, deckId) as Row | undefined;
+  if (!r) throw new Error("Suggestion not found");
+  const sug = fromRow(r);
+  const swap = sug.swaps.find((s) => s.id === swapId);
+  if (!swap) throw new Error("Swap not found");
+  if (swap.status !== "ok") throw new Error("This swap was rejected by the app's checks and cannot be applied.");
+  const deck = getDeck(db, deckId)!;
+
+  if (action === "accept" && swap.decision !== "accepted") {
+    updateDeck(db, deckId, { text: applySwapToText(deck.text, swap.cutName!, swap.addName!) });
+    swap.decision = "accepted";
+  } else if (action === "undo" && swap.decision === "accepted") {
+    updateDeck(db, deckId, { text: applySwapToText(deck.text, swap.addName!, swap.cutName!) });
+    swap.decision = "pending";
+  } else if (action === "reject") {
+    swap.decision = "rejected";
+  } else if (action === "undo" && swap.decision === "rejected") {
+    swap.decision = "pending";
+  }
+  const { id: _id, deckId: _d, createdAt: _c, ...data } = sug;
+  db.prepare("UPDATE suggestions SET json = ? WHERE id = ?").run(JSON.stringify(data), suggestionId);
+  return sug;
+}

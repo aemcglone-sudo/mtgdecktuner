@@ -17,4 +17,7 @@ export * from "./audit/roles";
 export * from "./audit/mana";
 export * from "./audit/audit";
 export * from "./audit/flags";
+export * from "./tuning/candidates";
+export * from "./tuning/swaps";
+export * from "./tuning/prompt";
 export * from "./brackets/presets";

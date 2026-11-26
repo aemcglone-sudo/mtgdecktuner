@@ -1,6 +1,8 @@
 import {
   type AuditReport,
+  type FinalGate,
   type SpellbookEstimate,
+  finalListGate,
   type CustomRule,
   type ParsedDecklist,
   type ResolvedEntry,
@@ -25,6 +27,8 @@ export interface Analysis {
   rules: CustomRule[];
   validation: ValidationResult;
   audit: AuditReport;
+  /** Whether the list can be presented as final (size, legality, identity, Game Changer cap). */
+  gate: FinalGate;
   warnings: string[];
 }
 
@@ -107,6 +111,7 @@ export async function analyze(text: string, settings: StoredSettings = {}, onPro
     rules,
     validation,
     audit,
+    gate: finalListGate(validation, audit),
     warnings,
   };
 }

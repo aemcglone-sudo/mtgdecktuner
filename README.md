@@ -81,12 +81,30 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 - Tutors are listed; Spellbook's own estimate for the deck is shown as information, not as a Bracket number.
 - If Spellbook is unreachable, land-denial and extra-turn checks still run from card text.
 
+## Tuning suggestions with Claude (Milestone 4)
+
+1. **Candidates (code):** from the failing checks the app computes which roles are short and runs Scryfall
+   searches per role (`otag:ramp -t:land id<=w legal:commander …`), widened by custom rules (e.g.
+   `or t:angel` for Rulebreaker), excluding Game Changers once at the cap and restricted to MV ≤ 3 when the
+   curve is high. Results are filtered again in code: legality, color identity, already in the deck, Game
+   Changer cap, land denial and extra turns per bracket.
+2. **Claude (`claude-opus-5-5`, structured output):** gets the commander's text, the code-computed gaps
+   and surpluses, the deck by role, and the candidates with their Scryfall text. It returns
+   `{summary, swaps: [{cut, add, role, reason, quote}]}` validated against a strict JSON schema. It is told
+   not to state numbers. Server-side refusal fallback (`fallbacks: "default"`) is enabled.
+3. **Checks (code):** a swap is rejected automatically if the add is not in the candidate list (with the
+   specific reason when known: banned, off-color, …), the cut is not in the 99 or is the commander, or it
+   repeats. "Why this card" shows the model's quote only if it appears verbatim in the card's Scryfall text.
+4. **You decide:** accept (applies one-for-one to the list and re-audits), reject, or undo each swap, with a
+   before/after table. A list is shown as final only when it passes size, legality, color identity and the
+   Game Changer cap.
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests
 2. ✅ Audit engine + Bracket presets, report page
 3. ✅ Commander Spellbook combos, extra-turn and land-denial flags
-4. ⬜ Candidate search + Claude suggestion flow with automatic rejection
+4. ✅ Candidate search + Claude suggestion flow with automatic rejection
 5. ⬜ Export, primer generator, deck versions
 
 Next after the milestones: deck intent detection (how it wins, why it struggles, what to change,

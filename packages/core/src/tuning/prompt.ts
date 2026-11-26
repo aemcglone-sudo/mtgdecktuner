@@ -1,0 +1,101 @@
+import type { Card, ResolvedEntry } from "../types";
+import type { AuditReport } from "../audit/audit";
+import type { BracketPreset } from "../brackets/presets";
+import { ROLE_LABELS } from "../audit/roles";
+import type { ValidationResult } from "../validate/validate";
+import { type Candidate, roleGaps } from "./candidates";
+
+export const SWAP_ROLES = ["land", "ramp", "draw", "removal", "wipe", "protection", "tutor", "wincon", "curve", "synergy"] as const;
+
+export interface TuningPromptInput {
+  commanders: Card[];
+  entries: ResolvedEntry[];
+  audit: AuditReport;
+  preset: BracketPreset;
+  candidates: Candidate[];
+  maxSwaps?: number;
+}
+
+const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.cmc} | ${c.typeLine}\n  ${c.oracleText.replace(/\n/g, " / ")}`;
+
+/**
+ * Build the system and user prompts. Every number in them is computed by the app; card text is the
+ * Scryfall oracle text already fetched. The model is asked only to choose and explain.
+ */
+export function buildTuningPrompt(input: TuningPromptInput): { system: string; user: string } {
+  const maxSwaps = input.maxSwaps ?? 8;
+  const { needs, surpluses } = roleGaps(input.audit, input.preset);
+
+  const system = `You help tune a Magic: The Gathering Commander deck for ${input.preset.name}.
+
+Hard rules:
+- Every "add" must be copied exactly from the CANDIDATES list. Never suggest a card that is not in that list, even if you know a better one. The app rejects anything else.
+- Every "cut" must be copied exactly from the DECK list. Never cut a commander.
+- Each swap is one card out, one card in.
+- Use only the card text provided here. Do not rely on memory for what a card does.
+- "quote" must be a phrase copied word for word from the added card's text in CANDIDATES that shows why it fits (or an empty string).
+- Do not state counts, totals, percentages or averages. The app computes and shows all numbers.
+- Respect the bracket: no mass land denial, no extra-turn chains, no new two-card infinite combos, and stay within the Game Changer cap (candidates have already been filtered for this).
+
+What to aim for, in order:
+1. Close the role gaps listed under GAPS.
+2. Cut from roles listed under SURPLUS, and cut cards that do little for the deck's plan.
+3. Prefer adds that fill more than one role, especially ramp or removal on creatures or enchantments that work with the commander.
+4. Keep the mana curve low; prefer cheaper options when they do the same job.
+Propose at most ${maxSwaps} swaps, best first. Give each a short, specific reason.`;
+
+  const gapLines = needs.length
+    ? needs.map((n) => `- ${n.label}: ${n.current} now, target ${n.target}${n.short ? ` (short by ${n.short})` : ""}`).join("\n")
+    : "- No role is below its minimum. Suggest efficiency upgrades only where clearly better.";
+  const surplusLines = surpluses.length ? surpluses.map((s) => `- ${s.label}: ${s.current} now, target ${s.target} (over by ${s.over})`).join("\n") : "- None";
+  const otherChecks = input.audit.checks
+    .filter((c) => c.status === "fail" || c.status === "warn")
+    .map((c) => `- ${c.label}: ${c.value} (target ${c.target})${c.note ? ` — ${c.note}` : ""}`)
+    .join("\n");
+
+  const roleOf = new Map(input.audit.cards.map((c) => [c.name, c.classification.roles]));
+  const deck = input.entries
+    .filter((e) => !e.isCommander && e.card)
+    .map((e) => {
+      const roles = (roleOf.get(e.card!.name) ?? []).map((r) => ROLE_LABELS[r]).join(", ") || "Other";
+      return `${e.quantity > 1 ? `${e.quantity}x ` : ""}${cardLine(e.card!)}\n  roles: ${roles}`;
+    })
+    .join("\n");
+  const cands = input.candidates
+    .map((c) => `${cardLine(c.card)}\n  found for: ${c.roles.map((r) => ROLE_LABELS[r]).join(", ")}${c.card.gameChanger ? " | Game Changer" : ""}`)
+    .join("\n");
+
+  const user = `COMMANDER
+${input.commanders.map(cardLine).join("\n")}
+
+GAPS (computed by the app)
+${gapLines}
+
+SURPLUS (computed by the app)
+${surplusLines}
+
+OTHER FAILING OR FLAGGED CHECKS
+${otherChecks || "- None"}
+
+DECK (the 99, with the roles the app assigned)
+${deck}
+
+CANDIDATES (the only cards you may add)
+${cands}`;
+  return { system, user };
+}
+
+export interface FinalGate {
+  ready: boolean;
+  problems: string[];
+}
+
+/** A list is presented as final only if it passes size, legality/identity and the Game Changer cap. */
+export function finalListGate(validation: ValidationResult, audit: AuditReport): FinalGate {
+  const problems: string[] = [];
+  if (validation.sizeDelta !== 0) problems.push(`${validation.totalCards} cards (needs ${validation.expectedSize})`);
+  for (const i of validation.issues) if (i.severity === "error" && i.code !== "deck-size") problems.push(i.message);
+  const gc = audit.checks.find((c) => c.id === "gameChangers");
+  if (gc?.status === "fail") problems.push(`Game Changers ${gc.value} (cap ${gc.target})`);
+  return { ready: problems.length === 0, problems };
+}

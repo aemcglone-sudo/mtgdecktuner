@@ -37,8 +37,21 @@ const GAP = 18;
  * Hover previews for card names. Wrap a page in this provider, then use <CardName>.
  * One floating preview follows the pointer and flips sides near the viewport edge.
  */
-export function CardPreviewProvider({ entries, children }: { entries?: ResolvedEntry[]; children: React.ReactNode }) {
-  const images = useMemo(() => imagesFromEntries(entries), [entries]);
+export function CardPreviewProvider({
+  entries,
+  extra,
+  children,
+}: {
+  entries?: ResolvedEntry[];
+  /** Images for cards not in the deck (e.g. suggested adds), by name. */
+  extra?: Array<{ name: string; images?: string[] }>;
+  children: React.ReactNode;
+}) {
+  const images = useMemo(() => {
+    const m = imagesFromEntries(entries);
+    for (const x of extra ?? []) if (x.images?.length && !m.has(x.name)) m.set(x.name, x.images);
+    return m;
+  }, [entries, extra]);
   const [state, setState] = useState<{ urls: string[]; x: number; y: number } | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
