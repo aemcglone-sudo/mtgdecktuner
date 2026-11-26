@@ -25,6 +25,10 @@ npm run dev                           # http://localhost:3000
 npm run dev:sync                      # same, and pulls new commits from GitHub every 30 s
 ```
 
+On a Mac you can instead run `bash scripts/install-mac-autostart.sh` once: the app then starts at
+every login in the background, pulls updates from GitHub every 30 s, and opens at http://localhost:3000.
+Log: `~/Library/Logs/commander-tuner.log`. Remove with `bash scripts/uninstall-mac-autostart.sh`.
+
 Test fixtures in `packages/core/test/fixtures/cards.json` are real Scryfall data.
 Refresh them with `npm run fixtures -w @commander-tuner/core`.
 

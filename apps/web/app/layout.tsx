@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { currentVersion } from "@/lib/version";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Commander Tuner",
@@ -17,7 +20,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+        <Footer />
       </body>
     </html>
+  );
+}
+
+function Footer() {
+  const v = currentVersion();
+  if (!v) return null;
+  return (
+    <footer className="mx-auto max-w-6xl px-4 pb-6 text-xs text-[var(--muted)]">
+      Version {v.sha} · {v.subject} · {v.date}
+    </footer>
   );
 }
