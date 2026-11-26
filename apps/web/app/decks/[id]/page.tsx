@@ -57,14 +57,20 @@ export default function DeckReportPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (data) return;
+    const t = setInterval(() => setElapsed((e) => e + 1), 1000);
+    return () => clearInterval(t);
+  }, [data]);
 
   if (!data)
     return (
       <div className="text-sm text-[var(--muted)] space-y-1">
-        <p>Loading deck and checking every card with Scryfall…</p>
+        <p className="text-[var(--ink)] font-medium">Building the audit report… <span className="tabular-nums text-[var(--muted)]">{elapsed}s</span></p>
         <p>
-          The first audit of new cards also looks up Scryfall Tagger roles, one request at a time to respect their rate limit, so
-          it can take up to a minute. Results are cached for 7 days.
+          Checking every card with Scryfall and looking up each card&apos;s role (ramp, draw, removal…). For cards the app has
+          not seen before this takes about 10–20 seconds; after that they are cached for 7 days and reports open instantly.
         </p>
       </div>
     );

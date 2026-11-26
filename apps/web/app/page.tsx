@@ -182,7 +182,7 @@ export default function ImportPage() {
             disabled={loading || !text.trim()}
             className="rounded-md border border-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50"
           >
-            Save &amp; audit
+            {loading ? "Saving…" : "Save & audit"}
           </button>
           <label className="text-sm text-[var(--muted)] cursor-pointer">
             or upload a .txt
@@ -197,6 +197,10 @@ export default function ImportPage() {
             />
           </label>
         </div>
+        <p className="text-xs text-[var(--muted)]">
+          <strong>Check deck</strong> confirms the list is legal. <strong>Save &amp; audit</strong> saves the deck and opens its full
+          Bracket report: role counts, mana curve, color sources and pass/fail checks.
+        </p>
         {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
         {decks.length > 0 && (
           <div className="pt-4">

@@ -2,10 +2,16 @@ import { ScryfallClient } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { SqliteCardCache } from "./sqlite-cache";
 
-const g = globalThis as unknown as { __ctScryfall?: ScryfallClient };
+/** Bump when client behavior changes so a live-reloaded dev server builds a fresh client. */
+const CLIENT_VERSION = 2;
+const g = globalThis as unknown as { __ctScryfall?: ScryfallClient; __ctScryfallVersion?: number };
 
 /** Shared client so the 100 ms request spacing holds across concurrent API calls. */
 export function getScryfall(): ScryfallClient {
+  if (g.__ctScryfallVersion !== CLIENT_VERSION) {
+    g.__ctScryfall = undefined;
+    g.__ctScryfallVersion = CLIENT_VERSION;
+  }
   return (g.__ctScryfall ??= new ScryfallClient({
     userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
     cache: new SqliteCardCache(getDb()),

@@ -13,6 +13,11 @@ export interface ScryfallClientOptions {
   baseUrl?: string;
   /** Minimum gap between requests. Scryfall asks for 50-100 ms; we default to 100. */
   minIntervalMs?: number;
+  /**
+   * Minimum gap for Scryfall's more expensive endpoints (search, named, collection, random),
+   * which answer bursts with HTTP 429 and a 60 s Retry-After. Default 500 ms (2 per second).
+   */
+  slowIntervalMs?: number;
   maxAgeMs?: number;
   maxRetries?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -48,6 +53,8 @@ export class ScryfallClient {
   /** Serializes requests so the spacing rule holds even under concurrent callers. */
   private queue: Promise<unknown> = Promise.resolve();
   private lastRequestAt = 0;
+  private lastSlowRequestAt = 0;
+  private readonly slowIntervalMs: number;
 
   constructor(opts: ScryfallClientOptions) {
     if (!opts.userAgent?.trim()) throw new Error("ScryfallClient requires a descriptive userAgent");
@@ -56,6 +63,7 @@ export class ScryfallClient {
     this.fetchImpl = opts.fetch ?? ((u, i) => fetch(u, i));
     this.baseUrl = (opts.baseUrl ?? "https://api.scryfall.com").replace(/\/$/, "");
     this.minIntervalMs = Math.max(100, opts.minIntervalMs ?? 100);
+    this.slowIntervalMs = Math.max(this.minIntervalMs, opts.slowIntervalMs ?? 500);
     this.maxAgeMs = opts.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     this.maxRetries = opts.maxRetries ?? 3;
     this.sleep = opts.sleep ?? defaultSleep;
@@ -64,11 +72,14 @@ export class ScryfallClient {
   /** Low-level request with spacing, headers and retry on 429/5xx. */
   async request<T>(pathOrUrl: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
     const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${this.baseUrl}${pathOrUrl}`;
+    const slow = /\/cards\/(search|named|collection|random)\b/.test(url);
     const run = async (): Promise<T> => {
       for (let attempt = 0; ; attempt++) {
-        const wait = this.lastRequestAt + this.minIntervalMs - Date.now();
+        const due = Math.max(this.lastRequestAt + this.minIntervalMs, slow ? this.lastSlowRequestAt + this.slowIntervalMs : 0);
+        const wait = due - Date.now();
         if (wait > 0) await this.sleep(wait);
         this.lastRequestAt = Date.now();
+        if (slow) this.lastSlowRequestAt = this.lastRequestAt;
         let res: Response;
         try {
           res = await this.fetchImpl(url, {

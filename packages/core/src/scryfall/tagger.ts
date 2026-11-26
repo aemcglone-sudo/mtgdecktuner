@@ -37,12 +37,15 @@ const cacheKey = (oracleId: string) => `otags:v1:${oracleId}`;
 /** Scryfall truncates queries past ~1000 characters (measured), so chunk by length. */
 const MAX_QUERY_CHARS = 950;
 
+/** Exact-name clauses are ~3x shorter than oracle ids; fall back to the id for names with quotes. */
+const clause = (c: Card) => (c.name.includes('"') ? `oracleid:${c.oracleId}` : `!"${c.name}"`);
+
 function chunkByLength(cards: Card[], prefixLen: number): Card[][] {
   const chunks: Card[][] = [];
   let cur: Card[] = [];
   let len = prefixLen;
   for (const c of cards) {
-    const add = `oracleid:${c.oracleId}`.length + 4; // " or "
+    const add = clause(c).length + 4; // " or "
     if (cur.length && len + add > MAX_QUERY_CHARS) {
       chunks.push(cur);
       cur = [];
@@ -56,8 +59,11 @@ function chunkByLength(cards: Card[], prefixLen: number): Card[][] {
 }
 
 /**
- * Look up which of `tags` each card has, one `otag:X (oracleid:a or ...)` search
- * per tag per chunk. Results are cached per card for the client's refresh window.
+ * Look up which of `tags` each card has. Two passes keep the request count low
+ * (Scryfall rate-limits search bursts):
+ *  1. one `(otag:a or otag:b ...) (cards)` query per chunk finds cards with any tag;
+ *  2. one `otag:X (cards)` query per tag, only over the cards found in pass 1.
+ * Results are matched by oracle id and cached per card for the client's refresh window.
  */
 export async function fetchCardTags(
   client: ScryfallClient,
@@ -78,30 +84,48 @@ export async function fetchCardTags(
       result.set(c.oracleId, new Set(v.has.filter((t) => tags.includes(t))));
     } else need.push(c);
   }
+  if (!need.length) return { tags: result, unavailable, warnings };
 
+  const search = async (q: string, n: number) =>
+    client.search(q, { maxResults: n + 25, order: "name", noQueryCache: true });
+  const has = new Map<string, Set<string>>(need.map((c) => [c.oracleId, new Set()]));
+  const failed = new Set<string>();
+
+  // Pass 1: which cards have any of the tags?
+  const anyTag = `(${tags.map((t) => `otag:${t}`).join(" or ")})`;
+  const tagged: Card[] = [];
+  for (const chunk of chunkByLength(need, anyTag.length + 3)) {
+    try {
+      const hits = new Set((await search(`${anyTag} (${chunk.map(clause).join(" or ")})`, chunk.length)).map((h) => h.oracleId));
+      for (const c of chunk) if (hits.has(c.oracleId)) tagged.push(c);
+    } catch (err) {
+      for (const c of chunk) failed.add(c.oracleId);
+      warnings.push(`Tagger lookup failed for ${chunk.length} card(s): ${(err as Error).message}`);
+    }
+  }
+
+  // Pass 2: which tags exactly, only for cards that have some.
   const longestTag = Math.max(...tags.map((t) => t.length));
-  for (const chunk of chunkByLength(need, `otag:${"x".repeat(longestTag)} ()`.length)) {
-    const ids = chunk.map((c) => `oracleid:${c.oracleId}`).join(" or ");
-    const has = new Map<string, Set<string>>(chunk.map((c) => [c.oracleId, new Set()]));
-    let ok = true;
+  for (const chunk of chunkByLength(tagged, `otag:${"x".repeat(longestTag)} ()`.length)) {
+    const ids = chunk.map(clause).join(" or ");
     for (const tag of tags) {
       try {
-        const hits = await client.search(`otag:${tag} (${ids})`, { maxResults: chunk.length + 10, order: "name", noQueryCache: true });
-        for (const h of hits) has.get(h.oracleId)?.add(tag);
+        for (const h of await search(`otag:${tag} (${ids})`, chunk.length)) has.get(h.oracleId)?.add(tag);
       } catch (err) {
-        ok = false;
+        for (const c of chunk) failed.add(c.oracleId);
         warnings.push(`Tagger lookup otag:${tag} failed for ${chunk.length} card(s): ${(err as Error).message}`);
       }
     }
-    for (const c of chunk) {
-      if (!ok) {
-        unavailable.add(c.oracleId);
-        continue;
-      }
-      const set = has.get(c.oracleId)!;
-      result.set(c.oracleId, set);
-      await client.cache.putQuery?.(cacheKey(c.oracleId), { checked: [...tags], has: [...set] } satisfies CachedTags);
+  }
+
+  for (const c of need) {
+    if (failed.has(c.oracleId)) {
+      unavailable.add(c.oracleId);
+      continue;
     }
+    const set = has.get(c.oracleId)!;
+    result.set(c.oracleId, set);
+    await client.cache.putQuery?.(cacheKey(c.oracleId), { checked: [...tags], has: [...set] } satisfies CachedTags);
   }
   return { tags: result, unavailable, warnings };
 }

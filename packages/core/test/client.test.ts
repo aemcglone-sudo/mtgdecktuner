@@ -58,7 +58,7 @@ describe("ScryfallClient", () => {
     expect(() => new ScryfallClient({ userAgent: "" })).toThrow();
   });
 
-  it("batches 75 identifiers per POST /cards/collection and spaces requests >= 100ms", async () => {
+  it("batches 75 identifiers per POST /cards/collection and spaces those requests >= 500ms", async () => {
     const m = mockFetch((_u, b) => collection(b));
     const c = new ScryfallClient({ userAgent: "t", fetch: m.fetch, sleep: m.sleep });
     const names = Array.from({ length: 160 }, (_, i) => `Card ${i}`);
@@ -66,9 +66,17 @@ describe("ScryfallClient", () => {
     expect(m.calls.map((x) => x.body.identifiers.length)).toEqual([75, 75, 10]);
     expect(m.calls.every((x) => x.url.endsWith("/cards/collection") && x.init?.method === "POST")).toBe(true);
     expect(res.found.size).toBe(160);
-    // Each request after the first waited out the remainder of the 100ms window.
+    // Collection is a rate-limited endpoint: each later request waits out the 500 ms window.
     expect(m.sleeps.length).toBeGreaterThanOrEqual(2);
-    expect(m.sleeps.every((s) => s > 0 && s <= 100)).toBe(true);
+    expect(m.sleeps.every((s) => s > 100 && s <= 500)).toBe(true);
+  });
+
+  it("uses the shorter 100 ms spacing for other endpoints", async () => {
+    const m = mockFetch(() => ({ json: { data: ["Sol Ring"] } }));
+    const c = new ScryfallClient({ userAgent: "t", fetch: m.fetch, sleep: m.sleep });
+    await c.autocomplete("Sol");
+    await c.autocomplete("Sol R");
+    expect(m.sleeps.every((s) => s <= 100)).toBe(true);
   });
 
   it("matches double-faced cards by front-face or full name", async () => {
