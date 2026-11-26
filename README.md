@@ -66,11 +66,26 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
   are shown in the report.
 - Every figure in the report expands to the exact cards behind it.
 
+## Combos and Bracket restrictions (Milestone 3)
+
+- Commander Spellbook's public API (`POST /estimate-bracket`, which also powers EDHREC's combo pages)
+  returns the deck's combos, each with its pieces, results, steps, Spellbook's bracket tag
+  (Exhibition/Core/Oddball/Powerful/Spicy/Ruthless), and whether it is definitely or arguably two-card.
+  Results are cached for a day; the app sends canonical Scryfall names and a descriptive User-Agent.
+- **Mass land denial:** Spellbook's curated card flags plus a text check (destroy/exile/bounce all lands,
+  each player sacrifices lands, lands don't untap, nonbasics become basic types).
+- **Extra turns:** Bracket 1 allows none; Brackets 2–3 allow extra-turn cards but fail on a Spellbook
+  extra-turn loop and warn when several could chain; Brackets 4–5 allow them.
+- **Two-card combos:** forbidden in Brackets 1–2. In Bracket 3 each one is flagged for you to review and
+  **Mark as OK** (saved per deck) or cut. Allowed in Brackets 4–5.
+- Tutors are listed; Spellbook's own estimate for the deck is shown as information, not as a Bracket number.
+- If Spellbook is unreachable, land-denial and extra-turn checks still run from card text.
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests
 2. ✅ Audit engine + Bracket presets, report page
-3. ⬜ Commander Spellbook combos, extra-turn and land-denial flags
+3. ✅ Commander Spellbook combos, extra-turn and land-denial flags
 4. ⬜ Candidate search + Claude suggestion flow with automatic rejection
 5. ⬜ Export, primer generator, deck versions
 

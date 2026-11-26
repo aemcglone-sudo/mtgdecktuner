@@ -10,6 +10,7 @@ import { Badge, CardRefList, StatusPill, panel } from "@/components/ui";
 import { CurveChart } from "@/components/CurveChart";
 import { ProgressBar } from "@/components/ProgressBar";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
+import { CombosPanel } from "@/components/CombosPanel";
 
 interface DeckResponse {
   deck: DeckRow;
@@ -194,6 +195,18 @@ export default function DeckReportPage() {
           </tbody>
         </table>
       </section>
+
+      <CombosPanel
+        combos={r.combos}
+        spellbook={r.spellbook}
+        decide={r.checks.find((c) => c.id === "twoCardCombos")?.target === "you decide"}
+        onToggle={(comboId, accept) => {
+          const cur = new Set(settings.acceptedCombos ?? []);
+          if (accept) cur.add(comboId);
+          else cur.delete(comboId);
+          void load({ settings: { acceptedCombos: [...cur] } });
+        }}
+      />
 
       <section className={`${panel} p-4 space-y-2`}>
         <h2 className="font-semibold">Land target</h2>

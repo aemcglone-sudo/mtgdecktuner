@@ -8,6 +8,8 @@ export interface StoredSettings {
   overrides?: Record<string, Role[]>;
   bracketId?: string;
   deck?: DeckSettings;
+  /** Commander Spellbook combo ids you reviewed and accepted for this deck. */
+  acceptedCombos?: string[];
 }
 
 export interface DeckRow {

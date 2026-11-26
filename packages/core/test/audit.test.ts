@@ -185,6 +185,6 @@ describe("bracket presets", () => {
     expect(p.targets.wipes).toMatchObject({ min: 2, max: 4 });
     expect(p.targets.avgManaValue).toMatchObject({ min: 2.5, max: 3.5 });
     expect(p.gameChangers.max).toBe(3);
-    expect(p.restrictions).toEqual({ massLandDenial: "forbidden", extraTurns: "forbidden", twoCardCombos: "flag" });
+    expect(p.restrictions).toEqual({ massLandDenial: "forbidden", extraTurns: "noChaining", twoCardCombos: "flag" });
   });
 });

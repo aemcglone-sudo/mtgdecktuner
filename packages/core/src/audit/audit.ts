@@ -6,6 +6,8 @@ import type { ValidationResult } from "../validate/validate";
 import { type BracketPreset, type Range, type TargetId, formatRange, inRange } from "../brackets/presets";
 import { type Classification, type Role, ROLE_LABELS, classifyCard, isArtifactCard, isCreatureCard, isLandCard, wipeKind, type WipeKind } from "./roles";
 import { castableCost, countPips, emptyPips, producedColors } from "./mana";
+import { massLandDenialText } from "./flags";
+import type { SpellbookCombo, SpellbookEstimate } from "../spellbook/client";
 
 /** A card behind a number, so every figure can be traced. */
 export interface CardRef {
@@ -64,6 +66,16 @@ export interface AuditInput {
   gameChangerNames?: string[];
   settings?: DeckSettings;
   validation?: ValidationResult;
+  /** Commander Spellbook's classification of this deck (combos and per-card flags). */
+  spellbook?: SpellbookEstimate;
+  /** Why Spellbook data is missing, if the lookup failed. */
+  spellbookError?: string;
+  /** Combo ids the user has reviewed and accepted for this deck. */
+  acceptedCombos?: string[];
+}
+
+export interface AuditedCombo extends SpellbookCombo {
+  accepted: boolean;
 }
 
 export interface LandAdjustment {
@@ -86,6 +98,8 @@ export interface AuditReport {
   landAdjustment: LandAdjustment;
   checks: Check[];
   notes: string[];
+  combos: AuditedCombo[];
+  spellbook?: { bracketTag: string; bracketLabel: string; error?: string };
 }
 
 const COUNTED_ROLES: Role[] = ["ramp", "draw", "removal", "wipe", "protection", "tutor", "wincon", "extraTurn"];
@@ -279,6 +293,102 @@ export function auditDeck(input: AuditInput): AuditReport {
     });
   }
 
+  // Mass land denial, extra turns and combos: Commander Spellbook flags plus our own text checks.
+  const sb = input.spellbook;
+  const sbFlags = new Map((sb?.cards ?? []).map((c) => [normalizeName(c.name), c]));
+  const flagOf = (c: AuditedCard) => sbFlags.get(normalizeName(c.name));
+  const mld = cards.flatMap((c) => {
+    const sources: string[] = [];
+    if (flagOf(c)?.massLandDenial) sources.push("Commander Spellbook");
+    const t = massLandDenialText(cardOf.get(c.name)!);
+    if (t) sources.push(`text: “${t}”`);
+    return sources.length ? [ref(c, sources.join("; "))] : [];
+  });
+  m.massLandDenial = { id: "massLandDenial", label: "Mass land denial", value: sumQty(mld), cards: mld };
+  const extraTurnCards = cards.filter((c) => c.classification.roles.includes("extraTurn") || flagOf(c)?.extraTurn);
+  m.extraTurns = metric("extraTurns", "Extra-turn cards", extraTurnCards, (c) =>
+    [flagOf(c)?.extraTurn ? "Commander Spellbook" : "", c.classification.roles.includes("extraTurn") ? "oracle text / Tagger" : ""].filter(Boolean).join("; "),
+  );
+
+  const accepted = new Set(input.acceptedCombos ?? []);
+  const combos: AuditedCombo[] = (sb?.combos ?? []).map((c) => ({ ...c, accepted: accepted.has(c.id) }));
+  const comboRef = (c: AuditedCombo): CardRef => ({
+    name: c.cards.join(" + "),
+    qty: 1,
+    detail: [c.twoCard !== "no" ? `${c.twoCard} two-card` : `${c.cards.length} cards`, c.bracketLabel, c.accepted ? "accepted by you" : ""].filter(Boolean).join(" · "),
+  });
+  const r = preset.restrictions;
+  const sbNote = input.spellbookError ? `Commander Spellbook unavailable (${input.spellbookError}); only text checks ran.` : undefined;
+
+  checks.push({
+    id: "massLandDenial",
+    label: "Mass land denial",
+    status: !mld.length ? "pass" : r.massLandDenial === "forbidden" ? "fail" : r.massLandDenial === "flag" ? "warn" : "info",
+    value: `${m.massLandDenial.value}`,
+    target: r.massLandDenial === "allowed" ? "allowed" : "none",
+    cards: mld,
+    note: sbNote,
+  });
+
+  const chainCombos = combos.filter((c) => c.extraTurn);
+  const xt = m.extraTurns.value;
+  let xtStatus: CheckStatus = "pass";
+  let xtNote: string | undefined;
+  if (r.extraTurns === "forbidden") xtStatus = xt ? "fail" : "pass";
+  else if (r.extraTurns === "noChaining") {
+    if (chainCombos.length) {
+      xtStatus = "fail";
+      xtNote = `Commander Spellbook found an extra-turn loop: ${chainCombos.map((c) => c.cards.join(" + ")).join("; ")}.`;
+    } else if (xt >= 2) {
+      xtStatus = "warn";
+      xtNote = "Several extra-turn cards: make sure they can't be recurred or copied into a chain.";
+    }
+  } else xtStatus = xt ? "info" : "pass";
+  checks.push({
+    id: "extraTurns",
+    label: "Extra turns",
+    status: xtStatus,
+    value: `${xt}`,
+    target: r.extraTurns === "forbidden" ? "none" : r.extraTurns === "noChaining" ? "no chaining" : "allowed",
+    cards: [...m.extraTurns.cards, ...chainCombos.map((c) => comboRef(c))],
+    note: [xtNote, sbNote].filter(Boolean).join(" ") || undefined,
+  });
+
+  const twoCard = combos.filter((c) => c.twoCard !== "no");
+  const pending = twoCard.filter((c) => !c.accepted);
+  let tcStatus: CheckStatus;
+  if (!twoCard.length) tcStatus = sb ? "pass" : "info";
+  else if (r.twoCardCombos === "forbidden") tcStatus = "fail";
+  else if (r.twoCardCombos === "flag") tcStatus = pending.length ? "warn" : "pass";
+  else tcStatus = "info";
+  checks.push({
+    id: "twoCardCombos",
+    label: "Two-card combos",
+    status: tcStatus,
+    value: sb ? `${twoCard.length}` : "?",
+    target: r.twoCardCombos === "forbidden" ? "none" : r.twoCardCombos === "flag" ? "you decide" : "allowed",
+    cards: twoCard.map(comboRef),
+    note:
+      (r.twoCardCombos === "flag" && pending.length
+        ? `${pending.length} combo(s) to review: keep (mark as OK) or cut a piece. Bracket 3 allows them unless they consistently win before turn 7.`
+        : undefined) ?? sbNote,
+  });
+
+  if (!preset.targets.tutors) {
+    checks.push({ id: "tutors", label: "Tutors", status: "info", value: `${m.tutors.value}`, target: "—", cards: m.tutors.cards });
+  }
+  if (sb) {
+    checks.push({
+      id: "spellbookEstimate",
+      label: "Commander Spellbook's estimate",
+      status: "info",
+      value: sb.bracketLabel,
+      target: "—",
+      cards: combos.map(comboRef),
+      note: `Spellbook's own label for the deck (not a Bracket number), based on ${combos.length} combo(s) it found and its card lists.`,
+    });
+  }
+
   if (preset.preferMultiRole) {
     checks.push({ id: "multiRole", label: "Multi-role cards", status: "info", value: `${m.multiRole.value}`, target: "more is better", cards: m.multiRole.cards });
   }
@@ -298,6 +408,8 @@ export function auditDeck(input: AuditInput): AuditReport {
     landAdjustment,
     checks,
     notes,
+    combos,
+    spellbook: sb ? { bracketTag: sb.bracketTag, bracketLabel: sb.bracketLabel } : input.spellbookError ? { bracketTag: "", bracketLabel: "", error: input.spellbookError } : undefined,
   };
 }
 

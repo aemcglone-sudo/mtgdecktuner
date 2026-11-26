@@ -1,4 +1,4 @@
-import { ScryfallClient } from "@commander-tuner/core";
+import { ScryfallClient, SpellbookClient } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { SqliteCardCache } from "./sqlite-cache";
 
@@ -13,6 +13,16 @@ export function getScryfall(): ScryfallClient {
     g.__ctScryfallVersion = CLIENT_VERSION;
   }
   return (g.__ctScryfall ??= new ScryfallClient({
+    userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
+    cache: new SqliteCardCache(getDb()),
+  }));
+}
+
+const gs = globalThis as unknown as { __ctSpellbook?: SpellbookClient };
+
+/** Shared Commander Spellbook client (same User-Agent policy and SQLite cache). */
+export function getSpellbook(): SpellbookClient {
+  return (gs.__ctSpellbook ??= new SpellbookClient({
     userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
     cache: new SqliteCardCache(getDb()),
   }));

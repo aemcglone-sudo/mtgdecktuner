@@ -1,5 +1,6 @@
 import {
   type AuditReport,
+  type SpellbookEstimate,
   type CustomRule,
   type ParsedDecklist,
   type ResolvedEntry,
@@ -15,7 +16,7 @@ import {
   withCommanders,
   withFirstLineCommander,
 } from "@commander-tuner/core";
-import { getScryfall } from "./scryfall";
+import { getScryfall, getSpellbook } from "./scryfall";
 import type { StoredSettings } from "./decks";
 
 export interface Analysis {
@@ -56,11 +57,23 @@ export async function analyze(text: string, settings: StoredSettings = {}, onPro
   const verified = entries.filter(isVerified).map((e) => e.card);
   const tagResult = await fetchCardTags(client, verified, undefined, undefined, (done, total) =>
     onProgress({
-      pct: 15 + Math.round((total ? done / total : 1) * 75),
+      pct: 15 + Math.round((total ? done / total : 1) * 72),
       stage: total ? `Looking up card roles on Scryfall · ${done} of ${total}` : "Card roles cached",
     }),
   );
-  onProgress({ pct: 92, stage: "Fetching the current Game Changer list" });
+  onProgress({ pct: 88, stage: "Finding combos with Commander Spellbook" });
+  let spellbook: SpellbookEstimate | undefined;
+  let spellbookError: string | undefined;
+  try {
+    spellbook = await getSpellbook().estimateBracket(
+      entries.filter((e) => e.isCommander && e.card).map((e) => e.card!.name),
+      entries.filter((e) => !e.isCommander && e.card).map((e) => ({ name: e.card!.name, quantity: e.quantity })),
+    );
+  } catch (err) {
+    spellbookError = (err as Error).message;
+    warnings.push(`Combo check unavailable: ${spellbookError}. Land-denial and extra-turn checks used card text only.`);
+  }
+  onProgress({ pct: 94, stage: "Fetching the current Game Changer list" });
   warnings.push(...tagResult.warnings);
   let gameChangerNames: string[] | undefined;
   try {
@@ -79,6 +92,9 @@ export async function analyze(text: string, settings: StoredSettings = {}, onPro
     gameChangerNames,
     settings: settings.deck,
     validation,
+    spellbook,
+    spellbookError,
+    acceptedCombos: settings.acceptedCombos,
   });
   return {
     parse: {

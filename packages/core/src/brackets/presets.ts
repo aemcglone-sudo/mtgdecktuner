@@ -28,7 +28,9 @@ export interface BracketPreset {
   wipes: { flagSymmetricWhenCreaturesAtLeast: number };
   restrictions: {
     massLandDenial: "forbidden" | "flag" | "allowed";
-    extraTurns: "forbidden" | "flag" | "allowed";
+    /** forbidden: no extra-turn cards. noChaining: extra-turn cards are fine, loops/chains are not. */
+    extraTurns: "forbidden" | "noChaining" | "allowed";
+    /** flag: each two-card combo is listed for the user to accept or cut. */
     twoCardCombos: "forbidden" | "flag" | "allowed";
   };
   preferMultiRole?: boolean;
