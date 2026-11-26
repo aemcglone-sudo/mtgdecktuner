@@ -37,9 +37,28 @@ cat > "$PLIST" <<EOF
 </plist>
 EOF
 
-# Replace any running copy, then start it now.
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+# Replace any running copy, then start it now. bootout finishes asynchronously, so wait for the
+# old copy to unload before loading the new one (otherwise bootstrap fails with "5: Input/output error").
+DOMAIN="gui/$(id -u)"
+launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+for _ in $(seq 1 30); do
+  launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
+loaded=""
+for _ in 1 2 3 4 5; do
+  if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then loaded=1; break; fi
+  sleep 1
+done
+if [ -z "$loaded" ]; then
+  if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+    # Still loaded from before: restart it in place (same script path, so it runs the new code).
+    launchctl kickstart -k "$DOMAIN/$LABEL"
+  else
+    echo "Could not start the background service. Try again in a few seconds."
+    exit 1
+  fi
+fi
 
 echo "Starting Commander Tuner in the background (log: $LOG)…"
 for _ in $(seq 1 90); do
