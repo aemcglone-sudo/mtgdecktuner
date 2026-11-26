@@ -182,3 +182,14 @@ export function decideSwap(deckId: number, suggestionId: number, swapId: string,
   db.prepare("UPDATE suggestions SET json = ? WHERE id = ?").run(JSON.stringify(data), suggestionId);
   return sug;
 }
+
+/** Every swap you accepted for this deck, oldest first (across all suggestion runs). */
+export function acceptedChanges(deckId: number): Array<{ cut: string; add: string; reason: string; role: string; at: string }> {
+  const rows = getDb().prepare("SELECT * FROM suggestions WHERE deck_id = ? ORDER BY id").all(deckId) as Row[];
+  return rows.flatMap((r) => {
+    const sug = fromRow(r);
+    return sug.swaps
+      .filter((s) => s.decision === "accepted")
+      .map((s) => ({ cut: s.cutName ?? s.cut, add: s.addName ?? s.add, reason: s.reason, role: s.role, at: sug.createdAt }));
+  });
+}

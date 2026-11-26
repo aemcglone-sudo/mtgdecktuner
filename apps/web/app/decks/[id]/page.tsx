@@ -13,6 +13,7 @@ import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 import { CombosPanel } from "@/components/CombosPanel";
 import { SuggestionsPanel } from "@/components/SuggestionsPanel";
 import { TuningSettings } from "@/components/TuningSettings";
+import { ExportPanel } from "@/components/ExportPanel";
 import { readNdjson } from "@/components/ndjson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { DEFAULT_NEVER_CUT } from "@commander-tuner/core";
@@ -306,6 +307,8 @@ export default function DeckReportPage() {
           />
         }
       />
+
+      <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
 
       <CombosPanel
         combos={r.combos}
