@@ -1,12 +1,18 @@
 {
   "name": "commander-tuner",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w @commander-tuner/web",
+    "dev:sync": "bash scripts/dev-sync.sh",
     "build": "npm run build -w @commander-tuner/web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
-  "engines": { "node": ">=22.12" }
+  "engines": {
+    "node": ">=22.12"
+  }
 }

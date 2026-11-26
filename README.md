@@ -22,6 +22,7 @@ npm install
 cp .env.example apps/web/.env.local   # fill in values; never commit .env.local
 npm test                              # core + web unit tests (offline, fixture data)
 npm run dev                           # http://localhost:3000
+npm run dev:sync                      # same, and pulls new commits from GitHub every 30 s
 ```
 
 Test fixtures in `packages/core/test/fixtures/cards.json` are real Scryfall data.
