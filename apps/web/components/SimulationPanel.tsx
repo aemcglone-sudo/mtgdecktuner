@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { winRateInterval } from "@commander-tuner/core";
 import type { ForgeStatus, SimRecord } from "@/lib/forge";
 import { panel } from "./ui";
-import { ProgressBar } from "./ProgressBar";
+import { SimLiveStatus } from "./SimLiveStatus";
 import { fetchJson } from "./fetchJson";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -193,7 +193,7 @@ function SimResult({ sim, onCancel }: { sim: SimRecord; onCancel: () => void }) 
           </button>
         )}
       </div>
-      {sim.status === "running" && <ProgressBar pct={(n / sim.request.games) * 100} stage={n ? `Game ${n + 1} of ${sim.request.games} in progress` : "Starting Forge and the first game"} />}
+      <SimLiveStatus sim={sim} />
       {sim.errors.length > 0 && <ul className="text-sm text-[var(--bad)]">{sim.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
       {n > 0 && (
         <>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { GameLog, SeatInsights, SimEvent, SimFinding } from "@commander-tuner/core";
 import type { SimReport } from "@/lib/simReport";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
-import { ProgressBar } from "@/components/ProgressBar";
+import { SimLiveStatus } from "@/components/SimLiveStatus";
 import { fetchJson } from "@/components/fetchJson";
 import { Badge, panel } from "@/components/ui";
 
@@ -61,14 +61,12 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
             started {new Date(sim.startedAt).toLocaleString()}
             {sim.draws ? ` · ${sim.draws} draw${sim.draws === 1 ? "" : "s"}${sim.timeouts ? ` (${sim.timeouts} hit the time limit)` : ""}` : ""}
           </p>
-          {running && (
-            <div className="mt-2 flex items-center gap-3">
-              <div className="grow">
-                <ProgressBar pct={(n / sim.request.games) * 100} stage={n ? `Game ${n + 1} of ${sim.request.games} in progress` : "Starting Forge and the first game"} />
-              </div>
-              <button onClick={() => void fetchJson(`/api/sims/${sim.id}/cancel`, { method: "POST" }).then(load)} className="text-xs text-[var(--muted)] hover:underline">Cancel</button>
-            </div>
-          )}
+          <div className="mt-2 flex items-start gap-3">
+            <div className="grow"><SimLiveStatus sim={sim} /></div>
+            {running && (
+              <button onClick={() => void fetchJson(`/api/sims/${sim.id}/cancel`, { method: "POST" }).then(load)} className="mt-0.5 text-xs text-[var(--muted)] hover:underline">Cancel</button>
+            )}
+          </div>
           {sim.errors.length > 0 && <ul className="mt-2 text-sm text-[var(--bad)]">{sim.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
         </div>
 

@@ -73,6 +73,13 @@ export interface SimRecord {
   finishedAt?: string;
   /** Each seat's Forge label and cards, kept so game logs can be read later even if the decks change. */
   seatInfo?: SimSeatInfo[];
+  /** Live status while running: which game is being played and since when. */
+  live?: { game: number; startedAt: string } | { game: 0; startedAt: string };
+  /** Forge's most recent output lines (noise removed), for diagnosing a stalled run. */
+  tail?: string[];
+  lastOutputAt?: string;
+  /** Cards Forge doesn't know (left out of the decks it played). */
+  unsupported?: Array<{ card: string; deck?: string }>;
 }
 
 const g = globalThis as unknown as { __ctSims?: Map<number, ChildProcess> };
@@ -221,17 +228,75 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     Object.assign(cur, parsed);
     save(cur);
   };
+  // Live status: Forge prints the player lineup when each game starts, and warns about unknown cards.
+  const launchedAt = Date.now();
+  let gameNo = 0;
+  let gameStartedAt = launchedAt;
+  let tail: string[] = [];
+  let lastOutputAt = launchedAt;
+  const unsupported = new Map<string, string | undefined>();
+  const NOISE = /^(SVar |The card .* not assigned to any set|Phase:|Mana:|Resolve Stack:|Add To Stack:|Zone Change:|Damage:|Life:|Combat:|Land:|Replacement Effect:|Player Control:|Turn:|Discard:|Ai\\(\\d+\\)-.* (?:didn't block|assigned) |\s*at |Picked up )/;
+  const watch = (text: string) => {
+    lastOutputAt = Date.now();
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (/^Ai\(\d+\)-.* vs Ai\(\d+\)-/.test(line)) {
+        gameNo = results.length + 1;
+        gameStartedAt = Date.now();
+      }
+      const u = /An unsupported card was requested: "([^"]+)"/.exec(line);
+      if (u && !unsupported.has(u[1]!)) {
+        const deck = seatInfo.findIndex((si) => si.cards.some((c) => c.name === u[1]) || si.commanders.includes(u[1]!));
+        unsupported.set(u[1]!, deck >= 0 ? seats[deck]!.name : undefined);
+      }
+      if (!NOISE.test(line)) tail = [...tail, line.slice(0, 300)].slice(-25);
+    }
+  };
+  const publish = () => {
+    const cur = load(record.id);
+    if (!cur || cur.status !== "running") return;
+    Object.assign(cur, {
+      live: { game: gameNo, startedAt: new Date(gameStartedAt).toISOString() },
+      tail,
+      lastOutputAt: new Date(lastOutputAt).toISOString(),
+      unsupported: [...unsupported].map(([card, deck]) => ({ card, deck })),
+    });
+    save(cur);
+  };
+  // Watchdog: Forge ends a game at the time limit itself; if a game runs far past it, or no game
+  // starts at all, Forge is stuck, so stop it rather than spin forever.
+  const ticker = setInterval(() => {
+    publish();
+    const now = Date.now();
+    if (gameNo === 0 && now - launchedAt > 5 * 60_000) {
+      child.kill("SIGKILL");
+      finish("failed", "Forge didn't start a game within 5 minutes. See its last output below.");
+    } else if (gameNo > 0 && now - gameStartedAt > (req.clock + 180) * 1000) {
+      child.kill("SIGKILL");
+      finish("failed", `Forge stopped responding: game ${gameNo} ran ${Math.round((now - gameStartedAt) / 60000)} minutes, past its ${Math.round(req.clock / 60)}-minute limit. Games finished before it are kept.`);
+    }
+  }, 5000);
   child.stdout!.on("data", (chunk: Buffer) => {
-    buffer += chunk.toString();
-    if (buffer.includes("Game Result:")) takeGames();
+    const text = chunk.toString();
+    buffer += text;
+    watch(text);
+    if (buffer.includes("Game Result:")) {
+      takeGames();
+      gameStartedAt = Date.now(); // the next game starts right away
+      gameNo = results.length + 1;
+    }
   });
   child.stderr!.on("data", (chunk: Buffer) => {
-    errText = (errText + chunk.toString()).slice(-4000);
+    const text = chunk.toString();
+    errText = (errText + text).slice(-4000);
+    watch(text);
   });
   child.on("error", (err) => finish("failed", `Could not start Java (${java}): ${err.message}`));
   child.on("close", (code) => finish(code === 0 ? "done" : "failed", code === 0 ? undefined : `Forge exited with code ${code}. ${errText.split("\n").filter((l) => /error|exception/i.test(l)).slice(-2).join(" ")}`));
 
   function finish(status: SimRecord["status"], error?: string) {
+    clearInterval(ticker);
     running.delete(record.id);
     rmSync(dir, { recursive: true, force: true });
     buffer += "\n";
@@ -243,6 +308,8 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     Object.assign(cur, {
       status: parsed.errors.some((e) => /Could not load deck/.test(e)) ? "failed" : status,
       ...parsed,
+      tail,
+      unsupported: [...unsupported].map(([card, deck]) => ({ card, deck })),
       errors: [...parsed.errors, ...(error ? [error] : [])],
       finishedAt: new Date().toISOString(),
     });
