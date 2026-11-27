@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Comparison, DeckVersion } from "@/lib/versions";
 import { StatusPill, panel } from "./ui";
+import { fetchJson } from "./fetchJson";
 import { CardName, CardPreviewProvider } from "./CardPreview";
 
 /** Save, compare and restore versions of a deck. */
@@ -16,9 +17,13 @@ export function VersionsPanel({ deckId, deckVersion, onRestored }: { deckId: str
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const j = (await (await fetch(`/api/decks/${deckId}/versions`)).json()) as { versions: DeckVersion[] };
-    setVersions(j.versions);
-    setA((cur) => cur || (j.versions.length ? String(j.versions[j.versions.length - 1]!.id) : ""));
+    try {
+      const j = await fetchJson<{ versions: DeckVersion[] }>(`/api/decks/${deckId}/versions`);
+      setVersions(j.versions);
+      setA((cur) => cur || (j.versions.length ? String(j.versions[j.versions.length - 1]!.id) : ""));
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }, [deckId]);
   useEffect(() => {
     void refresh();
@@ -26,18 +31,23 @@ export function VersionsPanel({ deckId, deckVersion, onRestored }: { deckId: str
 
   const save = async () => {
     setBusy("save");
-    await fetch(`/api/decks/${deckId}/versions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label }) });
-    setLabel("");
-    await refresh();
-    setBusy(null);
+    setError(null);
+    try {
+      await fetchJson(`/api/decks/${deckId}/versions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label }) });
+      setLabel("");
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
   };
   const runCompare = async (va = a, vb = b) => {
     if (!va) return;
     setBusy("compare");
     setError(null);
     try {
-      const j = (await (await fetch(`/api/decks/${deckId}/versions/compare?a=${va}&b=${vb}`)).json()) as { comparison?: Comparison; error?: string };
-      if (!j.comparison) throw new Error(j.error ?? "Compare failed");
+      const j = await fetchJson<{ comparison: Comparison }>(`/api/decks/${deckId}/versions/compare?a=${va}&b=${vb}`);
       setCmp(j.comparison);
     } catch (e) {
       setError((e as Error).message);
@@ -48,11 +58,17 @@ export function VersionsPanel({ deckId, deckVersion, onRestored }: { deckId: str
   const restore = async (v: DeckVersion) => {
     if (!window.confirm(`Restore v${v.number} (“${v.label}”)? Your current list is saved as a new version first.`)) return;
     setBusy(`restore-${v.id}`);
-    await fetch(`/api/decks/${deckId}/versions/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ versionId: v.id }) });
-    setCmp(null);
-    await refresh();
-    setBusy(null);
-    onRestored();
+    setError(null);
+    try {
+      await fetchJson(`/api/decks/${deckId}/versions/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ versionId: v.id }) });
+      setCmp(null);
+      await refresh();
+      onRestored();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
   };
   const opt = (v: DeckVersion) => `v${v.number} · ${v.label}`;
 

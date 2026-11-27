@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { panel } from "./ui";
 import { CardName, CardPreviewProvider } from "./CardPreview";
+import { fetchJson } from "./fetchJson";
 
 interface ExportData {
   name: string;
@@ -17,10 +18,9 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
   const [data, setData] = useState<ExportData | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
-    fetch(`/api/decks/${deckId}/export`)
-      .then((r) => r.json())
+    fetchJson<ExportData>(`/api/decks/${deckId}/export`)
       .then(setData)
-      .catch(() => {});
+      .catch((e: Error) => setCopied(e.message));
   }, [deckId, version]);
 
   const copy = async (what: string, text: string) => {

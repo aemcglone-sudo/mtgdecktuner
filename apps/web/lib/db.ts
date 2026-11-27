@@ -87,9 +87,24 @@ export function rebuildNameIndex(db: DB) {
   })();
 }
 
-/** Bump when the schema or migrations change, so a live-reloaded dev server reopens (and migrates). */
-export const DB_VERSION = 2;
-const g = globalThis as unknown as { __ctDb?: DB; __ctDbVersion?: number };
+/** Bump when migrate() changes. Schema changes are detected automatically (see SCHEMA_KEY). */
+const MIGRATIONS_VERSION = 2;
+
+/**
+ * Identifies the schema + migrations this code expects. A live-reloaded dev server keeps its old
+ * connection; when this key changes, getDb() reopens it so new tables are created and migrations run.
+ */
+export const DB_VERSION = `${MIGRATIONS_VERSION}:${hashString(SCHEMA)}`;
+
+function hashString(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+const g = globalThis as unknown as { __ctDb?: DB; __ctDbVersion?: string | number };
 /** One connection per server process (survives Next dev hot reloads). */
 export function getDb(): DB {
   if (g.__ctDb && g.__ctDbVersion !== DB_VERSION) {

@@ -4,8 +4,8 @@ import { SqliteCardCache } from "./sqlite-cache";
 
 /** Bump when client behavior changes so a live-reloaded dev server builds a fresh client. */
 /** Includes the DB version: clients hold a cache bound to the current connection. */
-const CLIENT_VERSION = 3 * 1000 + DB_VERSION;
-const g = globalThis as unknown as { __ctScryfall?: ScryfallClient; __ctScryfallVersion?: number };
+const CLIENT_VERSION = `3:${DB_VERSION}`;
+const g = globalThis as unknown as { __ctScryfall?: ScryfallClient; __ctScryfallVersion?: string | number };
 
 /** Shared client so the 100 ms request spacing holds across concurrent API calls. */
 export function getScryfall(): ScryfallClient {
@@ -19,7 +19,7 @@ export function getScryfall(): ScryfallClient {
   }));
 }
 
-const gs = globalThis as unknown as { __ctSpellbook?: SpellbookClient; __ctSpellbookVersion?: number };
+const gs = globalThis as unknown as { __ctSpellbook?: SpellbookClient; __ctSpellbookVersion?: string | number };
 
 /** Shared Commander Spellbook client (same User-Agent policy and SQLite cache). */
 export function getSpellbook(): SpellbookClient {

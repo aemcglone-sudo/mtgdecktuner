@@ -6,6 +6,7 @@ import { TUNING_MODELS, formatUsd, getTuningModel, runCost } from "@/lib/models"
 import { panel } from "./ui";
 import { ProgressBar } from "./ProgressBar";
 import { readNdjson } from "./ndjson";
+import { fetchJson } from "./fetchJson";
 
 /** Generate and export a Moxfield primer (markdown with [[Card]] links). */
 export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckName: string; model: string }) {
@@ -16,10 +17,9 @@ export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckN
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/decks/${deckId}/primer`)
-      .then((r) => r.json())
-      .then((j: { primer: Primer | null }) => setPrimer(j.primer))
-      .catch(() => {});
+    fetchJson<{ primer: Primer | null }>(`/api/decks/${deckId}/primer`)
+      .then((j) => setPrimer(j.primer))
+      .catch((e: Error) => setError(e.message));
   }, [deckId]);
 
   const generate = async (withModel: string | null) => {

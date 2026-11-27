@@ -17,6 +17,7 @@ import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { readNdjson } from "@/components/ndjson";
+import { fetchJson } from "@/components/fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { DEFAULT_NEVER_CUT } from "@commander-tuner/core";
 import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
@@ -116,10 +117,9 @@ export default function DeckReportPage() {
     } catch {}
   };
   useEffect(() => {
-    fetch(`/api/decks/${id}/suggest`)
-      .then((r) => r.json())
-      .then((j: { suggestion: Suggestion | null }) => setSuggestion(j.suggestion))
-      .catch(() => {});
+    fetchJson<{ suggestion: Suggestion | null }>(`/api/decks/${id}/suggest`)
+      .then((j) => setSuggestion(j.suggestion))
+      .catch((e: Error) => setSgError(e.message));
   }, [id]);
   const generate = useCallback(async () => {
     setGenerating(true);
