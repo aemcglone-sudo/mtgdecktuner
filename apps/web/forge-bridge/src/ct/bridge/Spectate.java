@@ -4,6 +4,7 @@ import com.google.common.eventbus.Subscribe;
 import forge.deck.Deck;
 import forge.deck.io.DeckSerializer;
 import forge.game.Game;
+import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 import forge.game.GameRules;
 import forge.game.GameType;
@@ -56,7 +57,6 @@ public final class Spectate {
     private static volatile boolean stopped = false;
     private static final PrintStream OUT = System.out;
     private static final Object LOCK = new Object();
-    private static final Deque<String> LOG = new ArrayDeque<>();
     private static long lastEmit = 0;
 
     public static void main(String[] args) throws Exception {
@@ -160,16 +160,7 @@ public final class Spectate {
         @Subscribe
         public void on(GameEvent ev) {
             try {
-                if (ev instanceof GameEventAddLog log) {
-                    // Mana taps and phase steps drown out the story; card ids mean nothing to people.
-                    var t = log.type();
-                    if (t == GameLogEntryType.MANA || t == GameLogEntryType.PHASE || t == GameLogEntryType.STACK_RESOLVE || t == GameLogEntryType.EFFECT_REPLACED) return;
-                    synchronized (LOCK) {
-                        LOG.addLast(log.message().replaceAll(" \\(\\d+\\)", ""));
-                        while (LOG.size() > 60) LOG.removeFirst();
-                    }
-                    return;
-                }
+                if (ev instanceof GameEventAddLog) return; // the log is read from the game itself in snapshot()
                 int factor = ev instanceof GameEventSpellAbilityCast || ev instanceof GameEventAttackersDeclared ? 2
                         : ev instanceof GameEventTurnPhase || ev instanceof GameEventSpellResolved || ev instanceof GameEventBlockersDeclared
                         || ev instanceof GameEventTurnBegan ? 1 : 0;
@@ -234,10 +225,25 @@ public final class Spectate {
             stack.add(m);
         }
         s.put("stack", stack);
-        synchronized (LOCK) {
-            s.put("log", new ArrayList<>(LOG));
-        }
+        s.put("log", recentLog(game));
         emit(s);
+    }
+
+    /**
+     * The last 60 meaningful lines of Forge's game log, oldest first. Mana taps, phase steps, stack
+     * resolutions and rules reminders are left out; card ids like "(123)" are removed.
+     */
+    static List<String> recentLog(Game game) {
+        List<String> lines = new ArrayList<>();
+        for (GameLogEntry e : game.getGameLog().getLogEntries(null)) { // newest first
+            GameLogEntryType t = e.type();
+            if (t == GameLogEntryType.MANA || t == GameLogEntryType.PHASE || t == GameLogEntryType.STACK_RESOLVE
+                    || t == GameLogEntryType.EFFECT_REPLACED || t == GameLogEntryType.PLAYER_CONTROL || t == GameLogEntryType.TURN) continue;
+            lines.add(e.message().replaceAll(" \\(\\d+\\)", ""));
+            if (lines.size() >= 60) break;
+        }
+        java.util.Collections.reverse(lines);
+        return lines;
     }
 
     static List<Object> cards(Iterable<Card> cs) {
