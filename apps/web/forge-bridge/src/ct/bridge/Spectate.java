@@ -221,7 +221,7 @@ public final class Spectate {
             m.put("card", si.getSourceCard() == null ? null : si.getSourceCard().getName());
             m.put("id", si.getSourceCard() == null ? null : si.getSourceCard().getId());
             m.put("player", si.getActivatingPlayer() == null ? null : si.getActivatingPlayer().getId());
-            m.put("text", si.getStackDescription());
+            m.put("text", si.getStackDescription() == null ? null : si.getStackDescription().replaceAll(" \\(\\d+\\)", ""));
             stack.add(m);
         }
         s.put("stack", stack);

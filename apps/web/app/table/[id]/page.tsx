@@ -28,6 +28,79 @@ const PHASES: Array<{ key: RegExp; label: string }> = [
 ];
 /** How long a change stays highlighted. */
 const FRESH_MS = 2500;
+/** How long a life-change pop stays on screen. */
+const POP_MS = 3500;
+
+interface LifeEvent {
+  pid: number;
+  from: number;
+  to: number;
+  cause?: string;
+  turn: number;
+  at: number;
+}
+
+const LIFE_LINE = /^Life: (.+) (-?\d+) > (-?\d+)\.?$/;
+
+/** The log line that most likely changed this player's life: damage to them, or them losing/gaining/paying life. */
+function findCause(log: string[], name: string): string | undefined {
+  const recent = log.slice(-14).reverse().filter((l) => !LIFE_LINE.test(l));
+  const mentions = (l: string) => l.includes(name);
+  return (
+    recent.find((l) => /damage to/i.test(l) && mentions(l)) ??
+    recent.find((l) => mentions(l) && /\b(lose|loses|gain|gains|pay|pays|drain)\b/i.test(l)) ??
+    // Otherwise the most recent spell or ability (e.g. Swords to Plowshares gives life to the exiled creature's controller).
+    recent.find((l) => /\b(cast|activated|triggered)\b/.test(l)) ??
+    recent[0]
+  );
+}
+
+/** A log line with life changes in bold color and damage emphasized. */
+function LogText({ line }: { line: string }) {
+  const m = LIFE_LINE.exec(line);
+  if (m) {
+    const d = Number(m[3]) - Number(m[2]);
+    return (
+      <span className="font-bold" style={{ color: d < 0 ? "var(--bad)" : "var(--ok)" }}>
+        ♥ {m[1]}: {m[2]} → {m[3]} ({d > 0 ? `+${d}` : d})
+      </span>
+    );
+  }
+  if (/deals \d+ .*damage/i.test(line)) return <span className="font-semibold">{line}</span>;
+  return <>{line}</>;
+}
+
+function GameLog({ log, highlight, onClear }: { log: string[]; highlight: string | null; onClear: () => void }) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (!highlight) return;
+    ref.current?.querySelector("[data-hl='1']")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [highlight]);
+  let marked = false;
+  return (
+    <>
+      <div className="mb-1 flex items-baseline justify-between">
+        <h2 className="text-sm font-semibold">Game log</h2>
+        {highlight && <button onClick={onClear} className="text-xs text-[var(--muted)] hover:underline">clear highlight</button>}
+      </div>
+      <ol ref={ref} className="min-h-0 flex-1 space-y-1 overflow-y-auto text-xs">
+        {[...log].reverse().map((l, i) => {
+          const hl = !marked && highlight === l;
+          if (hl) marked = true;
+          return (
+            <li
+              key={`${log.length - i}`}
+              data-hl={hl ? "1" : undefined}
+              className={`${i === 0 ? "text-[var(--ink)]" : "text-[var(--muted)]"} ${hl ? "rounded bg-yellow-200 px-1 text-black" : ""}`}
+            >
+              <LogText line={l} />
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
 
 /** Card ids that just arrived on the battlefield, so they can glow briefly. */
 const FreshCtx = createContext<Set<number>>(new Set());
@@ -41,7 +114,14 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [top, setTop] = useState(48);
   const [now, setNow] = useState(() => Date.now());
   const seen = useRef(new Map<number, number>()); // card id -> when it arrived on the battlefield
-  const lifeFx = useRef(new Map<number, { delta: number; at: number; last: number }>());
+  const lifeFx = useRef(new Map<number, { delta: number; at: number; last: number; cause?: string }>());
+  /** Every life change seen, with the log line that most likely caused it. */
+  const lifeEvents = useRef<LifeEvent[]>([]);
+  const [pauseOnLife, setPauseOnLife] = useState(false);
+  const pauseOnLifeRef = useRef(false);
+  pauseOnLifeRef.current = pauseOnLife;
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
 
   useEffect(() => {
     const h = document.querySelector("body > header")?.getBoundingClientRect().bottom;
@@ -66,8 +146,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         const fx = lifeFx.current.get(p.id);
         if (!fx) lifeFx.current.set(p.id, { delta: 0, at: 0, last: p.life });
         else if (fx.last !== p.life) {
-          const keep = t - fx.at < FRESH_MS ? fx.delta : 0;
-          lifeFx.current.set(p.id, { delta: keep + p.life - fx.last, at: t, last: p.life });
+          const keep = t - fx.at < POP_MS ? fx.delta : 0;
+          const cause = findCause(s.log, p.name);
+          lifeFx.current.set(p.id, { delta: keep + p.life - fx.last, at: t, last: p.life, cause });
+          lifeEvents.current = [...lifeEvents.current, { pid: p.id, from: fx.last, to: p.life, cause, turn: s.turn, at: t }].slice(-200);
+          if (pauseOnLifeRef.current) pauseNow();
         }
       }
       for (const cid of [...seen.current.keys()]) if (!onField.has(cid)) seen.current.delete(cid);
@@ -78,6 +161,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return () => es.close();
   }, [id]);
 
+  // Pause from inside the stream handler (the "pause on life change" option).
+  function pauseNow() {
+    void fetch(`/api/table/${id}/control`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "pause" }) })
+      .then((r) => r.json())
+      .then((j: { table?: TableInfo }) => j.table && setInfo(j.table));
+  }
   const control = (body: Record<string, unknown>) =>
     fetch(`/api/table/${id}/control`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then((r) => r.json())
@@ -89,6 +178,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const live = info?.status === "running" || info?.status === "starting";
   const n = state?.players.length ?? 0;
   const recent = state ? state.log.slice(-3).reverse() : [];
+  // While paused, the latest life change stays on screen so you can look at it.
+  const lastLifeAt = lifeEvents.current.at(-1)?.at;
 
   return (
     <CardPreviewProvider extra={extra}>
@@ -123,6 +214,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     {SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}
                     {!SPEEDS.some((s) => s.ms === info.delayMs) && <option value={info.delayMs}>{info.delayMs} ms</option>}
                   </select>
+                  <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Stop the game each time a life total changes, so you can see why">
+                    <input type="checkbox" checked={pauseOnLife} onChange={(e) => setPauseOnLife(e.target.checked)} /> Pause on life change
+                  </label>
                   <button onClick={() => void control({ action: "stop" })} className="text-[var(--muted)] hover:underline">Stop</button>
                 </>
               )}
@@ -135,8 +229,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             <div className="min-w-0 flex-1">
               {recent.length ? (
                 <>
-                  <div key={state!.log.length} className="truncate text-sm font-medium animate-[ctfade_0.4s_ease-out]">{recent[0]}</div>
-                  <div className="truncate text-xs text-[var(--muted)]">{recent.slice(1).join("  ·  ")}</div>
+                  <div key={state!.log.length} className="truncate text-sm font-medium animate-[ctfade_0.4s_ease-out]"><LogText line={recent[0]!} /></div>
+                  <div className="truncate text-xs text-[var(--muted)]">{recent.slice(1).map((l, i) => <span key={i}>{i > 0 && "  ·  "}<LogText line={l} /></span>)}</div>
                 </>
               ) : (
                 <span className="text-sm text-[var(--muted)]">{state ? "Mulligans…" : "Forge takes 10–20 seconds to load its cards."}</span>
@@ -157,7 +251,16 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     active={state.activePlayer === p.id}
                     priority={state.priorityPlayer === p.id}
                     seatName={seatName}
-                    lifeDelta={fx && fx.at && now - fx.at < FRESH_MS ? fx.delta : 0}
+                    pop={
+                      fx && fx.at && (now - fx.at < POP_MS || (info?.paused && fx.at === lastLifeAt))
+                        ? { delta: fx.delta, cause: fx.cause, key: fx.at }
+                        : undefined
+                    }
+                    history={lifeEvents.current.filter((e) => e.pid === p.id)}
+                    onCause={(c) => {
+                      setHighlight(c);
+                      setLogOpen(true);
+                    }}
                   />
                 );
               })}
@@ -179,17 +282,26 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               )}
             </div>
             <aside className="hidden min-h-0 flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 lg:flex">
-              <h2 className="mb-1 text-sm font-semibold">Game log</h2>
-              <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto text-xs">
-                {state && [...state.log].reverse().map((l, i) => (
-                  <li key={`${state.log.length - i}`} className={i === 0 ? "text-[var(--ink)]" : "text-[var(--muted)]"}>{l}</li>
-                ))}
-              </ol>
+              <GameLog log={state?.log ?? []} highlight={highlight} onClear={() => setHighlight(null)} />
             </aside>
+          </div>
+
+          {/* On smaller screens the log floats: a button in the corner opens it over the table. */}
+          <div className="lg:hidden">
+            <button onClick={() => setLogOpen(!logOpen)} className="fixed bottom-4 right-4 z-30 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white shadow-lg">
+              {logOpen ? "Close log" : "Game log"}
+            </button>
+            {logOpen && (
+              <div className="fixed bottom-16 right-4 z-30 flex h-[60vh] w-[min(360px,calc(100vw-2rem))] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 shadow-2xl">
+                <GameLog log={state?.log ?? []} highlight={highlight} onClear={() => setHighlight(null)} />
+              </div>
+            )}
           </div>
         </div>
         <style>{`@keyframes ctfade { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
-@keyframes ctglow { 0% { box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15 } 100% { box-shadow: 0 0 0 0 transparent } }`}</style>
+@keyframes ctglow { 0% { box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15 } 100% { box-shadow: 0 0 0 0 transparent } }
+@keyframes ctpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) } }
+@keyframes ctflash { 0%, 100% { box-shadow: none } 20% { box-shadow: 0 0 0 3px var(--flash), 0 0 24px var(--flash) } }`}</style>
       </FreshCtx.Provider>
     </CardPreviewProvider>
   );
@@ -212,8 +324,28 @@ function PhaseStrip({ phase }: { phase: string | null }) {
 
 type Player = TableState["players"][number];
 
-function Seat({ p, name, active, priority, seatName, lifeDelta }: { p: Player; name: string; active: boolean; priority: boolean; seatName: (id: number) => string; lifeDelta: number }) {
+function Seat({
+  p,
+  name,
+  active,
+  priority,
+  seatName,
+  pop,
+  history,
+  onCause,
+}: {
+  p: Player;
+  name: string;
+  active: boolean;
+  priority: boolean;
+  seatName: (id: number) => string;
+  pop?: { delta: number; cause?: string; key: number };
+  history: LifeEvent[];
+  onCause: (cause: string) => void;
+}) {
   const [showHand, setShowHand] = useState(false);
+  const [showLife, setShowLife] = useState(false);
+  const lifeDelta = pop?.delta ?? 0;
   const [pile, setPile] = useState<"graveyard" | "exile" | null>(null);
   const bf = p.battlefield;
   const attached = new Map<number, TableCard[]>();
@@ -235,8 +367,24 @@ function Seat({ p, name, active, priority, seatName, lifeDelta }: { p: Player; n
         borderTopColor: color,
         borderTopWidth: 4,
         boxShadow: active ? "0 0 0 1px var(--accent)" : undefined,
+        ...(pop && pop.delta !== 0 ? { ["--flash" as string]: pop.delta < 0 ? "var(--bad)" : "var(--ok)", animation: "ctflash 1.2s ease-out 2" } : {}),
       }}
     >
+      {pop && pop.delta !== 0 && (
+        <button
+          key={pop.key}
+          onClick={() => pop.cause && onCause(pop.cause)}
+          className="absolute left-1/2 top-1/2 z-20 flex max-w-[85%] flex-col items-center rounded-xl border-2 bg-[var(--panel)] px-4 py-2 shadow-2xl"
+          style={{ borderColor: pop.delta < 0 ? "var(--bad)" : "var(--ok)", animation: "ctpop 450ms ease-out forwards" }}
+          title={pop.cause ? "Show this in the game log" : undefined}
+        >
+          <span className="text-4xl font-black tabular-nums" style={{ color: pop.delta < 0 ? "var(--bad)" : "var(--ok)" }}>
+            {pop.delta > 0 ? `+${pop.delta}` : pop.delta}
+          </span>
+          <span className="text-xs font-medium">{name}: {p.life} life</span>
+          {pop.cause && <span className="mt-0.5 line-clamp-2 text-center text-[11px] text-[var(--muted)]">{pop.cause}</span>}
+        </button>
+      )}
       {p.lost && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--panel)]/80 text-lg font-semibold text-[var(--muted)]">Out</div>}
 
       {/* Header: name, life, counts */}
@@ -249,7 +397,14 @@ function Seat({ p, name, active, priority, seatName, lifeDelta }: { p: Player; n
               {lifeDelta > 0 ? `+${lifeDelta}` : lifeDelta}
             </span>
           )}
-          <span className="text-2xl font-bold leading-none tabular-nums" style={{ color: p.life <= 10 ? "var(--bad)" : undefined }}>{p.life}</span>
+          <button
+            onClick={() => setShowLife(!showLife)}
+            title="Life history"
+            className="text-2xl font-bold leading-none tabular-nums hover:underline"
+            style={{ color: p.life <= 10 ? "var(--bad)" : undefined }}
+          >
+            {p.life}
+          </button>
           {p.poison > 0 && <span className="text-xs text-[var(--ok)]" title="Poison counters">☠{p.poison}</span>}
         </span>
       </div>
@@ -265,6 +420,31 @@ function Seat({ p, name, active, priority, seatName, lifeDelta }: { p: Player; n
           </span>
         ))}
       </div>
+
+      {showLife && (
+        <div className="absolute right-2 top-10 z-20 max-h-[70%] w-72 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 text-xs shadow-2xl">
+          <div className="mb-1 flex justify-between font-semibold">
+            Life changes <button onClick={() => setShowLife(false)} className="font-normal text-[var(--muted)] hover:underline">close</button>
+          </div>
+          {history.length ? (
+            <ol className="space-y-1">
+              {[...history].reverse().map((e) => (
+                <li key={e.at}>
+                  <button onClick={() => e.cause && onCause(e.cause)} className="text-left hover:underline">
+                    <span className="font-bold" style={{ color: e.to < e.from ? "var(--bad)" : "var(--ok)" }}>
+                      {e.from} → {e.to} ({e.to - e.from > 0 ? "+" : ""}{e.to - e.from})
+                    </span>{" "}
+                    <span className="text-[var(--muted)]">turn {e.turn}</span>
+                    {e.cause && <span className="block text-[var(--muted)]">{e.cause}</span>}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-[var(--muted)]">No changes yet.</p>
+          )}
+        </div>
+      )}
 
       {/* Zones: each is one row that scrolls sideways when crowded, so the seat keeps its size */}
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
