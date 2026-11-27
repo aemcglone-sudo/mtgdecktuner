@@ -39,6 +39,8 @@ export interface Card {
   imageUri?: string;
   /** One image per face for double-faced cards (front first); absent for single-image cards. */
   faceImageUris?: string[];
+  /** Cheapest current USD price from Scryfall (non-foil, else foil/etched); null if none listed. */
+  priceUsd?: number | null;
   /** ISO timestamp when this record was fetched from Scryfall. */
   fetchedAt: string;
 }

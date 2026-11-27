@@ -25,3 +25,6 @@ export * from "./tuning/protect";
 export * from "./tuning/simulate";
 export * from "./brackets/presets";
 export * from "./primer/primer";
+export * from "./edhrec/client";
+export * from "./builder/build";
+export * from "./builder/prompt";

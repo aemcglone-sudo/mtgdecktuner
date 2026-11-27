@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { BRACKET_PRESETS, DEFAULT_PRESET_ID } from "@commander-tuner/core";
+import { CardNameInput } from "@/components/CardNameInput";
+import { ProgressBar } from "@/components/ProgressBar";
+import { readNdjson } from "@/components/ndjson";
+import { fetchJson } from "@/components/fetchJson";
+import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
+import { panel } from "@/components/ui";
+
+interface Theme {
+  slug: string;
+  label: string;
+  decks: number;
+}
+
+export default function BuildPage() {
+  const router = useRouter();
+  const [commander, setCommander] = useState("");
+  const [partner, setPartner] = useState("");
+  const [showPartner, setShowPartner] = useState(false);
+  const [bracketId, setBracketId] = useState(DEFAULT_PRESET_ID);
+  const [themes, setThemes] = useState<Theme[]>([]);
+  const [themeInfo, setThemeInfo] = useState<{ decks: number; url?: string; enabled: boolean } | null>(null);
+  const [theme, setTheme] = useState("");
+  const [plan, setPlan] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [model, setModel] = useState(DEFAULT_TUNING_MODEL);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState({ pct: 0, stage: "Starting" });
+  const [error, setError] = useState<string | null>(null);
+  const names = [commander, showPartner ? partner : ""].map((s) => s.trim()).filter(Boolean);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("ct.tuningModel");
+      if (saved && TUNING_MODELS.some((m) => m.id === saved)) setModel(saved);
+    } catch {}
+  }, []);
+
+  // Load EDHREC themes once the commander name settles.
+  const key = names.join("|");
+  useEffect(() => {
+    setThemes([]);
+    setTheme("");
+    setThemeInfo(null);
+    if (!commander.trim() || commander.trim().length < 4) return;
+    const t = setTimeout(() => {
+      fetchJson<{ themes: Theme[]; decks: number; url?: string; enabled: boolean }>(`/api/edhrec/themes?names=${encodeURIComponent(key)}`)
+        .then((j) => {
+          setThemes(j.themes);
+          setThemeInfo({ decks: j.decks, url: j.url, enabled: j.enabled });
+        })
+        .catch(() => {});
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  async function build(withModel: string | null) {
+    setBusy(true);
+    setError(null);
+    setProgress({ pct: 0, stage: "Starting" });
+    try {
+      const res = await fetch("/api/build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          commanders: names,
+          bracketId,
+          theme: theme || undefined,
+          themeLabel: themes.find((t) => t.slug === theme)?.label,
+          plan,
+          maxPrice: maxPrice ? Number(maxPrice) : undefined,
+          model: withModel,
+        }),
+      });
+      const out = await readNdjson<{ deckId?: number }>(res, setProgress);
+      if (out.error || !out.deckId) throw new Error(out.error ?? "The build did not finish.");
+      router.push(`/decks/${out.deckId}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  const m = TUNING_MODELS.find((x) => x.id === model)!;
+  return (
+    <div className="max-w-3xl space-y-5">
+      <div>
+        <h1 className="text-lg font-semibold">Build a deck from a commander</h1>
+        <p className="text-sm text-[var(--muted)]">
+          Candidates come from EDHREC (what players run with this commander) and Scryfall searches; every card is checked on
+          Scryfall for legality, color identity, your bracket and price. Card counts follow the bracket. The result is exactly 100
+          cards, saved as a new deck you can audit and tune.
+        </p>
+      </div>
+
+      <section className={`${panel} p-4 space-y-4`}>
+        <div className="space-y-1">
+          <label className="text-sm font-medium">Commander</label>
+          <CardNameInput value={commander} onChange={setCommander} placeholder="e.g. Hei Bai, Forest Guardian" autoFocus />
+          {showPartner ? (
+            <div className="flex gap-2 items-center pt-1">
+              <CardNameInput value={partner} onChange={setPartner} placeholder="Partner or background" />
+              <button className="text-sm text-[var(--muted)] hover:underline shrink-0" onClick={() => { setPartner(""); setShowPartner(false); }}>
+                Remove
+              </button>
+            </div>
+          ) : (
+            <button className="text-sm text-[var(--accent)] hover:underline" onClick={() => setShowPartner(true)}>
+              + Add partner / background
+            </button>
+          )}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="text-sm space-y-1">
+            <span className="font-medium block">Bracket</span>
+            <select value={bracketId} onChange={(e) => setBracketId(e.target.value)} className="w-full rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5">
+              {BRACKET_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm space-y-1">
+            <span className="font-medium block">Max price per card (USD, optional)</span>
+            <input
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value.replace(/[^\d.]/g, ""))}
+              inputMode="decimal"
+              placeholder="no limit"
+              className="w-full rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5"
+            />
+          </label>
+        </div>
+
+        <div className="space-y-1 text-sm">
+          <span className="font-medium block">Theme (from EDHREC, optional)</span>
+          {themeInfo && !themeInfo.enabled && <p className="text-[var(--muted)]">EDHREC is switched off; the build uses Scryfall only.</p>}
+          {themeInfo?.enabled && !themes.length && <p className="text-[var(--muted)]">No EDHREC themes found for this commander.</p>}
+          {!themeInfo && <p className="text-[var(--muted)]">Enter a commander to see the themes players build.</p>}
+          {themes.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={() => setTheme("")}
+                className={`rounded-full border px-3 py-0.5 ${theme === "" ? "border-[var(--accent)] text-[var(--accent)]" : "border-[var(--line)]"}`}
+              >
+                Any ({themeInfo?.decks.toLocaleString()} decks)
+              </button>
+              {themes.slice(0, 16).map((t) => (
+                <button
+                  key={t.slug}
+                  onClick={() => setTheme(t.slug)}
+                  className={`rounded-full border px-3 py-0.5 ${theme === t.slug ? "border-[var(--accent)] text-[var(--accent)]" : "border-[var(--line)]"}`}
+                >
+                  {t.label} <span className="text-[var(--muted)]">{t.decks.toLocaleString()}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <label className="block text-sm space-y-1">
+          <span className="font-medium block">Your plan (optional)</span>
+          <textarea
+            value={plan}
+            onChange={(e) => setPlan(e.target.value)}
+            rows={3}
+            placeholder="How should the deck win? What matters? e.g. Get Shrines out fast; blink Hei Bai for more; drain to win."
+            className="w-full rounded border border-[var(--line)] bg-[var(--panel)] p-2"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <button disabled={busy || !commander.trim()} onClick={() => void build(model)} className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            Build with {m.label}
+          </button>
+          <button disabled={busy || !commander.trim()} onClick={() => void build(null)} className="rounded-md border border-[var(--line)] px-4 py-2 text-sm disabled:opacity-50">
+            Basic build (no AI)
+          </button>
+          <label className="text-xs text-[var(--muted)]">
+            Model{" "}
+            <select
+              value={model}
+              disabled={busy}
+              onChange={(e) => {
+                setModel(e.target.value);
+                try {
+                  localStorage.setItem("ct.tuningModel", e.target.value);
+                } catch {}
+              }}
+              className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
+            >
+              {TUNING_MODELS.map((x) => (
+                <option key={x.id} value={x.id}>{x.label} · {x.blurb}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {busy && <ProgressBar pct={progress.pct} stage={progress.stage} />}
+        {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
+      </section>
+    </div>
+  );
+}

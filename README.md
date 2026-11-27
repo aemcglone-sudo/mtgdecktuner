@@ -111,6 +111,20 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 - **Versions:** v1 is saved on import; save more with a label; compare any two (cards in/out and every
   check side by side); restore one (the current state is saved first).
 
+## Build a deck from a commander (/build)
+
+1. **Candidates:** EDHREC's page for the commander (the chosen theme, else the bracket page, else all
+   decks) plus Scryfall role searches. EDHREC is optional and isolated (`packages/core/src/edhrec`):
+   public JSON, cached 7 days, 1 request/second; set `EDHREC_DISABLED=true` to build from Scryfall only.
+2. **Verification (code):** every card is resolved on Scryfall and must be legal, inside the color identity
+   (plus custom rules), allowed by the bracket, and under the optional max price per card.
+3. **Slots (code):** the middle of each bracket range (Bracket 3: 37 lands, 11 ramp, 9 draw, 6 removal,
+   3 wipes, 3 protection, 30 theme).
+4. **Picks:** Claude chooses from the verified pool with a reason per card, or "Basic build (no AI)" picks
+   by EDHREC inclusion and synergy. Code fills open slots, keeps the Game Changer cap, avoids pushing
+   roles over their maximum, adds nonbasics, splits basics by color pips, then re-audits and repairs role
+   counts. The result is always exactly 100 cards, saved as a new deck with notes on why each card is in.
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests

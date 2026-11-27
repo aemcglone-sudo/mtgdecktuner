@@ -16,6 +16,7 @@ import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
+import { BuildNotesPanel } from "@/components/BuildNotesPanel";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
@@ -282,6 +283,8 @@ export default function DeckReportPage() {
           </tbody>
         </table>
       </section>
+
+      <BuildNotesPanel deckId={id} />
 
       <SuggestionsPanel
         suggestion={suggestion}

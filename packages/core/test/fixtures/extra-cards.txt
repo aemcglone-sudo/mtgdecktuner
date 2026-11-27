@@ -35,3 +35,8 @@ Time Warp
 Temporal Manipulation
 Demonic Tutor
 Blood Moon
+Swamp
+Mountain
+Forest
+Wastes
+Plains

@@ -18,6 +18,7 @@ export interface ScryfallCardJson {
   produced_mana?: string[];
   legalities: Record<string, string>;
   game_changer?: boolean;
+  prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null };
   scryfall_uri: string;
   image_uris?: { normal?: string; small?: string };
   card_faces?: Array<{
@@ -67,6 +68,15 @@ export function normalizeScryfallCard(j: ScryfallCardJson, fetchedAt = new Date(
     faceImageUris: j.image_uris
       ? undefined
       : (j.card_faces ?? []).map((f) => f.image_uris?.normal).filter((u): u is string => !!u),
+    priceUsd: priceOf(j.prices),
     fetchedAt,
   };
+}
+
+function priceOf(p: ScryfallCardJson["prices"]): number | null {
+  for (const v of [p?.usd, p?.usd_foil, p?.usd_etched]) {
+    const n = v ? Number(v) : NaN;
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
 }

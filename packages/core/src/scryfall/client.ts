@@ -130,7 +130,8 @@ export class ScryfallClient {
 
     for (const name of new Set(names)) {
       const cached = await this.cache.getByName(name);
-      if (cached && !isStale(cached.fetchedAt, this.maxAgeMs)) found.set(name, cached);
+      // Cards cached before prices were stored are refreshed once.
+      if (cached && !isStale(cached.fetchedAt, this.maxAgeMs) && "priceUsd" in cached) found.set(name, cached);
       else {
         if (cached) stale.set(name, cached);
         toFetch.push(name);

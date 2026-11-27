@@ -15,8 +15,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         <header className="border-b border-[var(--line)] bg-[var(--panel)]">
           <div className="mx-auto max-w-6xl px-4 py-3 flex items-baseline gap-3">
-            <span className="font-semibold tracking-tight">Commander Tuner</span>
-            <span className="text-sm text-[var(--muted)]">card data from Scryfall · counts computed in code</span>
+            <a href="/" className="font-semibold tracking-tight">Commander Tuner</a>
+            <nav className="flex gap-4 text-sm">
+              <a href="/" className="hover:underline">Import</a>
+              <a href="/build" className="hover:underline">Build</a>
+            </nav>
+            <span className="ml-auto hidden text-sm text-[var(--muted)] sm:inline">card data from Scryfall · counts computed in code</span>
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>

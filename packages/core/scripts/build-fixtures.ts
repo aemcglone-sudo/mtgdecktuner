@@ -13,6 +13,11 @@ for (const f of readdirSync(join(dir, "decklists"))) {
   for (const l of parseDecklist(readFileSync(join(dir, "decklists", f), "utf8")).cards) names.add(l.name);
 }
 for (const n of readFileSync(join(dir, "extra-cards.txt"), "utf8").split("\n")) if (n.trim()) names.add(n.trim());
+// Every card on recorded EDHREC pages (deck-builder tests).
+for (const f of readdirSync(dir).filter((x) => x.startsWith("edhrec-") && x.endsWith(".json"))) {
+  const raw = JSON.parse(readFileSync(join(dir, f), "utf8"));
+  for (const l of raw.container.json_dict.cardlists) for (const cv of l.cardviews) names.add(cv.name);
+}
 
 const cache = new MemoryCardCache();
 const client = new ScryfallClient({ userAgent: "CommanderTuner/0.1 (fixture builder)", cache });

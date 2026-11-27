@@ -1,4 +1,4 @@
-import { ScryfallClient, SpellbookClient } from "@commander-tuner/core";
+import { EdhrecClient, ScryfallClient, SpellbookClient } from "@commander-tuner/core";
 import { DB_VERSION, getDb } from "./db";
 import { SqliteCardCache } from "./sqlite-cache";
 
@@ -28,6 +28,24 @@ export function getSpellbook(): SpellbookClient {
     gs.__ctSpellbookVersion = CLIENT_VERSION;
   }
   return (gs.__ctSpellbook ??= new SpellbookClient({
+    userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
+    cache: new SqliteCardCache(getDb()),
+  }));
+}
+
+const ge = globalThis as unknown as { __ctEdhrec?: EdhrecClient; __ctEdhrecVersion?: string };
+
+/**
+ * Optional EDHREC adapter (cached 7 days, 1 request per second). On by default; set EDHREC_DISABLED=true
+ * to build from Scryfall only. (The older EDHREC_ENABLED setting is ignored.)
+ */
+export function getEdhrec(): EdhrecClient | undefined {
+  if (process.env.EDHREC_DISABLED === "true") return undefined;
+  if (ge.__ctEdhrecVersion !== CLIENT_VERSION) {
+    ge.__ctEdhrec = undefined;
+    ge.__ctEdhrecVersion = CLIENT_VERSION;
+  }
+  return (ge.__ctEdhrec ??= new EdhrecClient({
     userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
     cache: new SqliteCardCache(getDb()),
   }));
