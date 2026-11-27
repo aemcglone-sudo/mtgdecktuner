@@ -21,5 +21,12 @@ export async function GET(_req: Request, { params }: Ctx) {
   const changelog = changes.length
     ? [`Changes to ${deck.name}`, "", ...changes.map((c) => `- ${c.cut}\n+ ${c.add}  (${c.role}: ${c.reason})`)].join("\n") + "\n"
     : "";
-  return NextResponse.json({ name: deck.name, text: exportDecklist(entries), changes, changelog });
+  // Images for every card in the change log (cut cards are no longer in the deck).
+  const images: Record<string, string[]> = {};
+  for (const n of changes.flatMap((c) => [c.cut, c.add])) {
+    const card = getScryfall().cache.getByName(n) as import("@commander-tuner/core").Card | undefined;
+    const urls = card?.faceImageUris?.length ? card.faceImageUris : card?.imageUri ? [card.imageUri] : [];
+    if (urls.length) images[n] = urls;
+  }
+  return NextResponse.json({ name: deck.name, text: exportDecklist(entries), changes, changelog, images });
 }

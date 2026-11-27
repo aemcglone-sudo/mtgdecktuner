@@ -30,6 +30,22 @@ CREATE TABLE IF NOT EXISTS suggestions (
   json       TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deck_versions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  deck_id    INTEGER NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  number     INTEGER NOT NULL,
+  label      TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  settings   TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS primers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  deck_id    INTEGER NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  markdown   TEXT NOT NULL,
+  meta       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS query_cache (
   key        TEXT PRIMARY KEY,
   json       TEXT NOT NULL,

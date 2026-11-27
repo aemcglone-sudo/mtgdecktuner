@@ -46,6 +46,9 @@ describe("protection rules detected for the Hei Bai Shrine deck", () => {
     expect(p.get("Sanctum of All")).toBe("Protect Shrines");
     expect(p.get("Teleportation Circle")).toBe("Protect blink effects");
     expect(p.get("Ephemerate")).toBe("Protect blink effects");
+    expect(p.get("Flickerwisp")).toBe("Protect blink effects"); // return is in the next sentence
+    expect(p.has("Path to Exile")).toBe(false);
+    expect(p.has("Swords to Plowshares")).toBe(false);
     expect(p.get("Dark Ritual")).toMatch(/combo/);
     expect(p.get("Displacer Kitten")).toBeDefined();
     expect(p.has("Counterspell")).toBe(false);

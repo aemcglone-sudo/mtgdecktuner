@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { panel } from "./ui";
-import { CardName } from "./CardPreview";
+import { CardName, CardPreviewProvider } from "./CardPreview";
 
 interface ExportData {
   name: string;
   text: string;
   changes: Array<{ cut: string; add: string; reason: string; role: string }>;
   changelog: string;
+  images?: Record<string, string[]>;
 }
 
 /** Moxfield-importable list with Copy / Download, and the accepted-swap change log. */
@@ -75,6 +76,7 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
             </div>
             {data.changes.length ? (
               <>
+                <CardPreviewProvider extra={Object.entries(data.images ?? {}).map(([name, images]) => ({ name, images }))}>
                 <ul className="max-h-72 overflow-auto rounded border border-[var(--line)] bg-[var(--bg)] p-2 text-sm space-y-1">
                   {data.changes.map((c, i) => (
                     <li key={i}>
@@ -84,6 +86,7 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
                     </li>
                   ))}
                 </ul>
+                </CardPreviewProvider>
                 <div className="mt-1 flex gap-2 text-sm">
                   <button className="rounded border border-[var(--line)] px-3 py-1" onClick={() => copy("log", data.changelog)}>
                     {copied === "log" ? "Copied ✓" : "Copy change log"}

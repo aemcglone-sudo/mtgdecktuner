@@ -100,13 +100,24 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
    before/after table. A list is shown as final only when it passes size, legality, color identity and the
    Game Changer cap.
 
+## Export, primer and versions (Milestone 5)
+
+- **Export:** the current list in Moxfield-importable text (commander first, then A–Z, Scryfall names)
+  with Copy / Download, and a change log of every accepted swap with its reason.
+- **Moxfield primer** (markdown with `[[Card Name]]` links): card groups (themes such as Shrines, then
+  roles), combos and all numbers are written by code. Optionally Claude writes the idea, how it wins, the
+  game plan and a mulligan guide from your deck plan; every `[[link]]` is checked against the list and
+  links to cards not in the deck are removed and reported. "Basic primer (no AI)" costs nothing.
+- **Versions:** v1 is saved on import; save more with a label; compare any two (cards in/out and every
+  check side by side); restore one (the current state is saved first).
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests
 2. ✅ Audit engine + Bracket presets, report page
 3. ✅ Commander Spellbook combos, extra-turn and land-denial flags
 4. ✅ Candidate search + Claude suggestion flow with automatic rejection
-5. ⬜ Export, primer generator, deck versions
+5. ✅ Export, primer generator, deck versions
 
 Next after the milestones: deck intent detection (how it wins, why it struggles, what to change,
 other win routes). See [docs/BACKLOG.md](docs/BACKLOG.md).

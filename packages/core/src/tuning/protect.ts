@@ -20,7 +20,9 @@ export interface ProtectRule {
 const LAND_TYPES = new Set(["plains", "island", "swamp", "mountain", "forest", "wastes", "desert", "gate", "cave", "sphere", "town", "lair", "locus", "mine", "power-plant", "tower", "urza's"]);
 
 /** Effects that exile a permanent and return it, which re-trigger "enters" abilities. */
-export const BLINK_TEXT = "exiles? [^.]*?(?:then )?returns? (?:it|that card|them|those cards|the exiled card|each card exiled)[^.]* to the battlefield";
+// The return can be in the next sentence ("exile another target permanent. Return that card…").
+export const BLINK_TEXT =
+  "exiles?\\b[^]{0,160}?\\breturns? (?:it|that card|them|those cards|the exiled card|each card exiled|that creature|those creatures)\\b[^]{0,80}?to the battlefield";
 
 /**
  * Suggest protection rules:

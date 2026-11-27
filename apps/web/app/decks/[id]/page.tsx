@@ -14,6 +14,8 @@ import { CombosPanel } from "@/components/CombosPanel";
 import { SuggestionsPanel } from "@/components/SuggestionsPanel";
 import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
+import { VersionsPanel } from "@/components/VersionsPanel";
+import { PrimerPanel } from "@/components/PrimerPanel";
 import { readNdjson } from "@/components/ndjson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { DEFAULT_NEVER_CUT } from "@commander-tuner/core";
@@ -309,6 +311,10 @@ export default function DeckReportPage() {
       />
 
       <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
+
+      <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
+
+      <PrimerPanel deckId={id} deckName={deck.name} model={model} />
 
       <CombosPanel
         combos={r.combos}
