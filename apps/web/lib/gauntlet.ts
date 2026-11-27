@@ -1,6 +1,6 @@
 import { EDHREC_BRACKET_SLUGS, EdhrecDecks, TopdeckClient, type TournamentDeck, externalDeckToText, getPreset, parseDecklist, resolveDecklist, withFirstLineCommander } from "@commander-tuner/core";
 import { getDb } from "./db";
-import { createDeck, type DeckRow } from "./decks";
+import { createDeck, type DeckRow, uniqueName } from "./decks";
 import { getScryfall } from "./scryfall";
 import { saveVersion } from "./versions";
 import { SqliteCardCache } from "./sqlite-cache";
@@ -30,7 +30,7 @@ async function importText(name: string, text: string, commanders: string[], sour
   const { entries } = await resolveDecklist(parsed, getScryfall(), { suggest: false });
   const unverified = entries.filter((e) => !e.card).map((e) => e.inputName);
   const canonical = entries.filter((e) => e.isCommander && e.card).map((e) => e.card!.name);
-  const deck = createDeck(getDb(), name, text, { commanders: canonical.length ? canonical : commanders, bracketId, gauntlet: source });
+  const deck = createDeck(getDb(), uniqueName(getDb(), name), text, { commanders: canonical.length ? canonical : commanders, bracketId, gauntlet: source });
   saveVersion(deck, `Imported from ${source.type === "topdeck" ? "TopDeck.gg" : "EDHREC"}`);
   return { deck, unverified };
 }

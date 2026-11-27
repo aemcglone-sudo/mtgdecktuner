@@ -23,12 +23,16 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
   const [error, setError] = useState<string | null>(null);
   const [seat, setSeat] = useState(1);
   const [game, setGame] = useState<number | null>(null);
+  const [view, setView] = useState<"insights" | "games">("insights");
 
   const load = useCallback(() => fetchJson<SimReport>(`/api/sims/${simId}`).then(setR).catch((e: Error) => setError(e.message)), [simId]);
   useEffect(() => {
     void load();
     const g = Number(new URLSearchParams(window.location.search).get("game"));
-    if (g) setGame(g);
+    if (g) {
+      setGame(g);
+      setView("games");
+    }
   }, [load]);
   const running = r?.sim.status === "running";
   useEffect(() => {
@@ -112,9 +116,28 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
         )}
 
         {r.insights.length > 0 && (
+          <nav className="flex gap-1 border-b border-[var(--line)]" role="tablist">
+            {([
+              ["insights", "What the games show"],
+              ["games", `Games (${r.games.length})`],
+            ] as const).map(([v, label]) => (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={`-mb-px border-b-2 px-3 py-2 text-sm ${view === v ? "border-[var(--accent)] font-medium" : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {view === "insights" && r.insights.length > 0 && (
           <section className={`${panel} p-4 space-y-4`}>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold mr-2">What the games show</h2>
+              <span className="text-sm text-[var(--muted)] mr-1">Deck:</span>
               {seats.map((s) => (
                 <button
                   key={s.seat}
@@ -130,7 +153,7 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
           </section>
         )}
 
-        {r.games.length > 0 && (
+        {(view === "games" || !r.insights.length) && r.games.length > 0 && (
           <section className={`${panel} p-4 space-y-3`}>
             <h2 className="font-semibold">Games</h2>
             <table className="w-full text-sm tabular-nums">
@@ -188,7 +211,7 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
           </section>
         )}
 
-        {game !== null && <GameView simId={sim.id} game={game} name={name} />}
+        {(view === "games" || !r.insights.length) && game !== null && <GameView simId={sim.id} game={game} name={name} />}
       </div>
     </CardPreviewProvider>
   );

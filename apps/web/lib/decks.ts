@@ -1,4 +1,5 @@
 import type { CustomRule, DeckSettings, ProtectRule, Role } from "@commander-tuner/core";
+import { parseDecklist, withFirstLineCommander } from "@commander-tuner/core";
 import type { DB } from "./db";
 
 /** Everything the user chose for a deck, stored as JSON next to the list text. */
@@ -39,11 +40,40 @@ const fromRaw = (r: Raw): DeckRow => ({
   updatedAt: r.updated_at,
 });
 
-export function listDecks(db: DB): Array<Omit<DeckRow, "text" | "settings"> & { gauntlet?: StoredSettings["gauntlet"] }> {
+export type DeckListItem = Omit<DeckRow, "text" | "settings"> & {
+  gauntlet?: StoredSettings["gauntlet"];
+  commanders?: string[];
+  bracketId?: string;
+};
+
+export function listDecks(db: DB): DeckListItem[] {
   return (db.prepare("SELECT id, name, text, settings, created_at, updated_at FROM decks ORDER BY updated_at DESC").all() as Raw[]).map((r) => {
     const { text: _t, settings, ...rest } = fromRaw(r);
-    return { ...rest, gauntlet: settings.gauntlet };
+    const commanders = settings.commanders?.length ? settings.commanders : withFirstLineCommander(parseDecklist(r.text)).commanders;
+    return { ...rest, gauntlet: settings.gauntlet, commanders, bracketId: settings.bracketId };
   });
+}
+
+/** Deck names must be distinct (ignoring case and surrounding spaces). */
+export function nameTaken(db: DB, name: string, exceptId?: number): boolean {
+  const r = db.prepare("SELECT id FROM decks WHERE lower(trim(name)) = lower(trim(?)) AND id != ?").get(name, exceptId ?? -1);
+  return !!r;
+}
+
+/** A name problem to show the user, or undefined when the name is fine. */
+export function nameProblem(db: DB, name: string | undefined, exceptId?: number): string | undefined {
+  const n = name?.trim() ?? "";
+  if (!n) return "Give the deck a name.";
+  if (n.length > 80) return "Keep the name under 80 characters.";
+  if (nameTaken(db, n, exceptId)) return `You already have a deck called “${n}”. Pick a different name.`;
+  return undefined;
+}
+
+/** For automatic names (e.g. imported gauntlet decks): add " (2)", " (3)"… until it's free. */
+export function uniqueName(db: DB, base: string): string {
+  let name = base;
+  for (let i = 2; nameTaken(db, name); i++) name = `${base} (${i})`;
+  return name;
 }
 
 export function getDeck(db: DB, id: number): DeckRow | undefined {
@@ -61,11 +91,13 @@ export function updateDeck(db: DB, id: number, patch: { name?: string; text?: st
   const cur = getDeck(db, id);
   if (!cur) return undefined;
   const settings = { ...cur.settings, ...patch.settings };
+  // A rename alone doesn't change the deck, so it keeps its version time (and cached analysis).
+  const renameOnly = patch.name !== undefined && patch.text === undefined && patch.settings === undefined;
   db.prepare("UPDATE decks SET name = ?, text = ?, settings = ?, updated_at = ? WHERE id = ?").run(
-    patch.name ?? cur.name,
+    patch.name?.trim() ?? cur.name,
     patch.text ?? cur.text,
     JSON.stringify(settings),
-    new Date().toISOString(),
+    renameOnly ? cur.updatedAt : new Date().toISOString(),
     id,
   );
   return getDeck(db, id);

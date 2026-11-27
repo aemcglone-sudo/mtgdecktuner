@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ROLES, ROLE_LABELS, type Role, describePredicate } from "@commander-tuner/core";
 import type { Analysis } from "@/lib/analyze";
@@ -44,8 +44,108 @@ const ROLE_SECTIONS: Array<{ role: Role | "other"; metric: string }> = [
   { role: "other", metric: "other" },
 ];
 
+/** Problems first. */
+const CHECK_ORDER = ["fail", "warn", "pass", "info"];
+
+type Tab = "overview" | "cards" | "tuning" | "simulate" | "history";
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "overview", label: "Overview" },
+  { id: "cards", label: "Cards" },
+  { id: "tuning", label: "Tune" },
+  { id: "simulate", label: "Simulate" },
+  { id: "history", label: "Versions & export" },
+];
+const tabFromHash = (): Tab => {
+  const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
+  return TABS.find((t) => t.id === h)?.id ?? "overview";
+};
+
+function DeckTabs({ tab, onTab, counts }: { tab: Tab; onTab: (t: Tab) => void; counts: { failing: number; pending: number } }) {
+  return (
+    <nav className="flex gap-1 overflow-x-auto border-b border-[var(--line)]" role="tablist">
+      {TABS.map((t) => {
+        const badge = t.id === "overview" && counts.failing ? `${counts.failing} failing` : t.id === "tuning" && counts.pending ? `${counts.pending} to review` : null;
+        return (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => onTab(t.id)}
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm ${tab === t.id ? "border-[var(--accent)] font-medium text-[var(--ink)]" : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"}`}
+          >
+            {t.label}
+            {badge && <span className="ml-1.5 rounded-full bg-[var(--bg)] px-1.5 text-xs text-[var(--muted)]">{badge}</span>}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function DeckTitle({ id, name, onRenamed }: { id: string; name: string; onRenamed: () => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const save = async () => {
+    if (editing === null) return;
+    if (!editing.trim()) return setError("Give the deck a name.");
+    try {
+      await fetchJson(`/api/decks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: editing.trim() }) });
+      setEditing(null);
+      setError(null);
+      onRenamed();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm(`Delete “${name}”?\n\nThis also deletes its versions, suggestions and the simulation runs it started. It can't be undone.`)) return;
+    await fetch(`/api/decks/${id}`, { method: "DELETE" });
+    router.push("/");
+  };
+  if (editing !== null)
+    return (
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <input
+            autoFocus
+            value={editing}
+            maxLength={80}
+            onChange={(e) => setEditing(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void save();
+              if (e.key === "Escape") setEditing(null);
+            }}
+            className="w-80 max-w-full rounded border border-[var(--accent)] bg-[var(--panel)] px-2 py-1 text-lg font-semibold"
+          />
+          <button onClick={() => void save()} className="text-sm text-[var(--accent)] hover:underline">Save</button>
+          <button onClick={() => { setEditing(null); setError(null); }} className="text-sm text-[var(--muted)] hover:underline">Cancel</button>
+        </div>
+        {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
+      </div>
+    );
+  return (
+    <span className="flex items-baseline gap-3">
+      <h1 className="text-xl font-semibold">{name}</h1>
+      <button onClick={() => setEditing(name)} className="text-xs text-[var(--muted)] hover:underline">Rename</button>
+      <button onClick={() => void remove()} className="text-xs text-[var(--bad)] hover:underline">Delete</button>
+    </span>
+  );
+}
+
 export default function DeckReportPage() {
   const { id } = useParams<{ id: string }>();
+  const [tab, setTab] = useState<Tab>("overview");
+  useEffect(() => {
+    setTab(tabFromHash());
+    const on = () => setTab(tabFromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const chooseTab = (t: Tab) => {
+    setTab(t);
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${t}`);
+  };
   const [data, setData] = useState<DeckResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [openCheck, setOpenCheck] = useState<string | null>(null);
@@ -182,11 +282,6 @@ export default function DeckReportPage() {
     return () => clearInterval(t);
   }, [data]);
 
-  const loaded = !!data?.analysis;
-  useEffect(() => {
-    if (loaded && window.location.hash === "#tuning") document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" });
-  }, [loaded]);
-
   if (!data)
     return (
       <div className="max-w-xl space-y-3 pt-4">
@@ -226,8 +321,8 @@ export default function DeckReportPage() {
     <CardPreviewProvider entries={a.entries} extra={suggestion?.swaps.map((s) => ({ name: s.addName ?? s.add, images: s.addImages }))}>
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← Decks</Link>
-        <h1 className="text-xl font-semibold">{deck.name}</h1>
+        <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← My decks</Link>
+        <DeckTitle id={id} name={deck.name} onRenamed={() => void load()} />
         <Badge tone={a.validation.valid ? "ok" : "bad"}>{a.validation.valid ? "legal deck" : "not legal yet"}</Badge>
         <label className="text-sm ml-auto">
           Rules:{" "}
@@ -255,313 +350,333 @@ export default function DeckReportPage() {
         </ul>
       )}
 
-      <section className={panel}>
-        <div className="flex items-baseline justify-between border-b border-[var(--line)] px-4 py-2">
-          <h2 className="font-semibold">{r.presetName}: checks</h2>
-          <span className="text-xs text-[var(--muted)]">Click a row to see the cards behind the number.</span>
-        </div>
-        <table className="w-full text-sm">
-          <thead className="text-left text-[var(--muted)]">
-            <tr className="border-b border-[var(--line)]">
-              <th className="px-4 py-2 w-24">Status</th>
-              <th className="py-2">Check</th>
-              <th className="py-2 text-right">Value</th>
-              <th className="px-4 py-2">Target</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.checks.map((c) => (
-              <FragmentRow key={c.id}>
-                <tr
-                  className="border-b border-[var(--line)] cursor-pointer hover:bg-[var(--bg)]"
-                  onClick={() => setOpenCheck(openCheck === c.id ? null : c.id)}
-                  aria-expanded={openCheck === c.id}
-                >
-                  <td className="px-4 py-2"><StatusPill status={c.status} /></td>
-                  <td className="py-2">
-                    {c.label}
-                    {c.note && openCheck !== c.id && <span className="block text-xs text-[var(--muted)] truncate max-w-md">{c.note}</span>}
-                  </td>
-                  <td className="py-2 text-right tabular-nums font-medium">{c.value}</td>
-                  <td className="px-4 py-2 text-[var(--muted)] tabular-nums">{c.target}</td>
-                </tr>
-                {openCheck === c.id && (
-                  <tr className="border-b border-[var(--line)] bg-[var(--bg)]">
-                    <td />
-                    <td colSpan={3} className="py-3 pr-4">
-                      {c.note && <p className="text-sm text-[var(--muted)] mb-2">{c.note}</p>}
-                      <CardRefList cards={c.cards} empty="No cards behind this check." />
-                    </td>
-                  </tr>
-                )}
-              </FragmentRow>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <DeckTabs tab={tab} onTab={chooseTab} counts={{ failing: r.checks.filter((c) => c.status === "fail").length, pending: suggestion?.swaps.filter((x) => x.status === "ok" && x.decision === "pending").length ?? 0 }} />
 
-      <BuildNotesPanel deckId={id} />
-
-      <SuggestionsPanel
-        suggestion={suggestion}
-        checks={r.checks}
-        gate={a.gate}
-        generating={generating}
-        progress={sgProgress}
-        error={sgError}
-        onGenerate={generate}
-        onDecide={decide}
-        busySwap={busySwap}
-        auditing={busy}
-        model={model}
-        onModelChange={chooseModel}
-        onKeep={toggleKeep}
-        simRuns={simRuns}
-        simId={simId}
-        onSimChange={setSimId}
-        settingsSlot={
-          <TuningSettings
-            plan={settings.plan ?? ""}
-            onSavePlan={(plan) => void load({ settings: { plan } })}
-            rules={a.protect}
-            protectCounts={a.protectCounts}
-            onRulesChange={(protect) => void load({ settings: { protect } })}
-            keep={settings.keep ?? []}
-            onKeep={toggleKeep}
-          />
-        }
-      />
-
-      <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
-
-      <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
-
-      <PrimerPanel deckId={id} deckName={deck.name} model={model} />
-
-      <SimulationPanel deckId={id} />
-
-      <CombosPanel
-        combos={r.combos}
-        spellbook={r.spellbook}
-        decide={r.checks.find((c) => c.id === "twoCardCombos")?.target === "you decide"}
-        onToggle={(comboId, accept) => {
-          const cur = new Set(settings.acceptedCombos ?? []);
-          if (accept) cur.add(comboId);
-          else cur.delete(comboId);
-          void load({ settings: { acceptedCombos: [...cur] } });
-        }}
-      />
-
-      <section className={`${panel} p-4 space-y-2`}>
-        <h2 className="font-semibold">Land target</h2>
-        <p className="text-sm">
-          {r.landAdjustment.reason}{" "}
-          <span className="text-[var(--muted)]">
-            (preset {r.landAdjustment.base.min}–{r.landAdjustment.base.max}, effective {r.landAdjustment.effective.min}–{r.landAdjustment.effective.max})
-          </span>
-        </p>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={settings.deck?.autoLandAdjustment !== false}
-              onChange={(e) => load({ settings: { deck: { ...settings.deck, autoLandAdjustment: e.target.checked } } })}
-            />
-            Auto-adjust for low curve + high ramp
-          </label>
-          <LandTargetForm
-            value={settings.deck?.landTarget}
-            onSave={(landTarget) => load({ settings: { deck: { ...settings.deck, landTarget } } })}
-          />
-        </div>
-      </section>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className={`${panel} p-4`}>
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-semibold">Mana curve</h2>
-            <span className="text-sm text-[var(--muted)] tabular-nums">
-              average MV {r.curve.average.toFixed(2)} · {r.curve.nonlandCount} nonland cards
-            </span>
+      {tab === "overview" && (
+        <>
+        <section className={panel}>
+          <div className="flex items-baseline justify-between border-b border-[var(--line)] px-4 py-2">
+            <h2 className="font-semibold">{r.presetName}: checks</h2>
+            <span className="text-xs text-[var(--muted)]">Click a row to see the cards behind the number.</span>
           </div>
-          <CurveChart buckets={r.curve.buckets} selected={curveSel} onSelect={setCurveSel} />
-          {curveSel && (
-            <div className="mt-3">
-              <h3 className="text-sm font-medium mb-1">MV {curveSel}</h3>
-              <CardRefList cards={r.curve.buckets.find((b) => b.label === curveSel)!.cards} />
-            </div>
-          )}
-        </section>
-
-        <section className={`${panel} p-4`}>
-          <h2 className="font-semibold mb-2">Color pips vs sources</h2>
-          <table className="w-full text-sm tabular-nums">
+          <table className="w-full text-sm">
             <thead className="text-left text-[var(--muted)]">
               <tr className="border-b border-[var(--line)]">
-                <th className="py-1">Color</th>
-                <th className="py-1 text-right">Pips</th>
-                <th className="py-1 text-right">Share</th>
-                <th className="py-1 text-right">Land sources</th>
-                <th className="py-1 text-right">All sources</th>
+                <th className="px-4 py-2 w-24">Status</th>
+                <th className="py-2">Check</th>
+                <th className="py-2 text-right">Value</th>
+                <th className="px-4 py-2">Target</th>
               </tr>
             </thead>
             <tbody>
-              {r.colors.map((c) => (
-                <tr key={c.color} className="border-b border-[var(--line)] last:border-0">
-                  <td className="py-1 font-mono">{c.color}</td>
-                  <td className="py-1 text-right" title={c.pipCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.pips}</td>
-                  <td className="py-1 text-right">{Math.round(c.pipShare * 100)}%</td>
-                  <td className="py-1 text-right">{c.landSources}</td>
-                  <td className="py-1 text-right" title={c.sourceCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.allSources}</td>
-                </tr>
+              {[...r.checks].sort((x, y) => CHECK_ORDER.indexOf(x.status) - CHECK_ORDER.indexOf(y.status)).map((c) => (
+                <FragmentRow key={c.id}>
+                  <tr
+                    className="border-b border-[var(--line)] cursor-pointer hover:bg-[var(--bg)]"
+                    onClick={() => setOpenCheck(openCheck === c.id ? null : c.id)}
+                    aria-expanded={openCheck === c.id}
+                  >
+                    <td className="px-4 py-2"><StatusPill status={c.status} /></td>
+                    <td className="py-2">
+                      {c.label}
+                      {c.note && openCheck !== c.id && <span className="block text-xs text-[var(--muted)] truncate max-w-md">{c.note}</span>}
+                    </td>
+                    <td className="py-2 text-right tabular-nums font-medium">{c.value}</td>
+                    <td className="px-4 py-2 text-[var(--muted)] tabular-nums">{c.target}</td>
+                  </tr>
+                  {openCheck === c.id && (
+                    <tr className="border-b border-[var(--line)] bg-[var(--bg)]">
+                      <td />
+                      <td colSpan={3} className="py-3 pr-4">
+                        {c.note && <p className="text-sm text-[var(--muted)] mb-2">{c.note}</p>}
+                        <CardRefList cards={c.cards} empty="No cards behind this check." />
+                      </td>
+                    </tr>
+                  )}
+                </FragmentRow>
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-[var(--muted)]">
-            Sources use Scryfall&apos;s produced-mana data. Fetch lands report no colors there, so they are not counted. Hover a number to see its cards.
+        </section>
+        <CombosPanel
+          combos={r.combos}
+          spellbook={r.spellbook}
+          decide={r.checks.find((c) => c.id === "twoCardCombos")?.target === "you decide"}
+          onToggle={(comboId, accept) => {
+            const cur = new Set(settings.acceptedCombos ?? []);
+            if (accept) cur.add(comboId);
+            else cur.delete(comboId);
+            void load({ settings: { acceptedCombos: [...cur] } });
+          }}
+        />
+
+        <section className={`${panel} p-4 space-y-2`}>
+          <h2 className="font-semibold">Land target</h2>
+          <p className="text-sm">
+            {r.landAdjustment.reason}{" "}
+            <span className="text-[var(--muted)]">
+              (preset {r.landAdjustment.base.min}–{r.landAdjustment.base.max}, effective {r.landAdjustment.effective.min}–{r.landAdjustment.effective.max})
+            </span>
           </p>
-          {a.rules.length > 0 && (
-            <div className="mt-4 border-t border-[var(--line)] pt-3">
-              <h3 className="text-sm font-semibold mb-1">Custom deck rules</h3>
-              {a.rules.map((rule) => (
-                <label key={rule.id} className="flex gap-2 text-sm items-start">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={rule.enabled}
-                    onChange={() => load({ settings: { rules: a.rules.map((x) => (x.id === rule.id ? { ...x, enabled: !x.enabled } : x)) } })}
-                  />
-                  <span>
-                    {rule.label} <span className="text-[var(--muted)]">· exempts {describePredicate(rule.match)} from color identity</span>
-                  </span>
-                </label>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={settings.deck?.autoLandAdjustment !== false}
+                onChange={(e) => load({ settings: { deck: { ...settings.deck, autoLandAdjustment: e.target.checked } } })}
+              />
+              Auto-adjust for low curve + high ramp
+            </label>
+            <LandTargetForm
+              value={settings.deck?.landTarget}
+              onSave={(landTarget) => load({ settings: { deck: { ...settings.deck, landTarget } } })}
+            />
+          </div>
+        </section>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className={`${panel} p-4`}>
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-semibold">Mana curve</h2>
+              <span className="text-sm text-[var(--muted)] tabular-nums">
+                average MV {r.curve.average.toFixed(2)} · {r.curve.nonlandCount} nonland cards
+              </span>
+            </div>
+            <CurveChart buckets={r.curve.buckets} selected={curveSel} onSelect={setCurveSel} />
+            {curveSel && (
+              <div className="mt-3">
+                <h3 className="text-sm font-medium mb-1">MV {curveSel}</h3>
+                <CardRefList cards={r.curve.buckets.find((b) => b.label === curveSel)!.cards} />
+              </div>
+            )}
+          </section>
+
+          <section className={`${panel} p-4`}>
+            <h2 className="font-semibold mb-2">Color pips vs sources</h2>
+            <table className="w-full text-sm tabular-nums">
+              <thead className="text-left text-[var(--muted)]">
+                <tr className="border-b border-[var(--line)]">
+                  <th className="py-1">Color</th>
+                  <th className="py-1 text-right">Pips</th>
+                  <th className="py-1 text-right">Share</th>
+                  <th className="py-1 text-right">Land sources</th>
+                  <th className="py-1 text-right">All sources</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.colors.map((c) => (
+                  <tr key={c.color} className="border-b border-[var(--line)] last:border-0">
+                    <td className="py-1 font-mono">{c.color}</td>
+                    <td className="py-1 text-right" title={c.pipCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.pips}</td>
+                    <td className="py-1 text-right">{Math.round(c.pipShare * 100)}%</td>
+                    <td className="py-1 text-right">{c.landSources}</td>
+                    <td className="py-1 text-right" title={c.sourceCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.allSources}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              Sources use Scryfall&apos;s produced-mana data. Fetch lands report no colors there, so they are not counted. Hover a number to see its cards.
+            </p>
+            {a.rules.length > 0 && (
+              <div className="mt-4 border-t border-[var(--line)] pt-3">
+                <h3 className="text-sm font-semibold mb-1">Custom deck rules</h3>
+                {a.rules.map((rule) => (
+                  <label key={rule.id} className="flex gap-2 text-sm items-start">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={rule.enabled}
+                      onChange={() => load({ settings: { rules: a.rules.map((x) => (x.id === rule.id ? { ...x, enabled: !x.enabled } : x)) } })}
+                    />
+                    <span>
+                      {rule.label} <span className="text-[var(--muted)]">· exempts {describePredicate(rule.match)} from color identity</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+        <BuildNotesPanel deckId={id} />
+        </>
+      )}
+
+      {tab === "cards" && (
+        <>
+        <section className={`${panel} p-4`}>
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="font-semibold">Cards by role</h2>
+            <span className="text-xs text-[var(--muted)]">A card can fill several roles. Use “edit” to override; overrides are saved with the deck.</span>
+          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            {ROLE_SECTIONS.map(({ role, metric }) => {
+              const m = r.metrics[metric];
+              if (!m || (!m.value && (role === "extraTurn" || role === "tutor"))) return null;
+              return (
+                <div key={role}>
+                  <h3 className="text-sm font-semibold border-b border-[var(--line)] pb-1 mb-1">
+                    {role === "other" ? "Other" : ROLE_LABELS[role]} <span className="text-[var(--muted)] font-normal tabular-nums">{m.value}</span>
+                  </h3>
+                  <ul className="text-sm space-y-0.5">
+                    {m.cards.map((ref) => {
+                      const c = cardsByName.get(ref.name);
+                      const overridden = !!overrides[ref.name];
+                      return (
+                        <li key={ref.name}>
+                          <div className="flex items-baseline gap-2">
+                            <span className="min-w-0 truncate">
+                              <CardName name={ref.name} />
+                              {ref.qty > 1 && <span className="text-[var(--muted)]"> ×{ref.qty}</span>}
+                            </span>
+                            {c && (
+                              <span
+                                className="shrink-0 cursor-help text-xs text-[var(--muted)]"
+                                aria-label="Why this role"
+                                title={Object.entries(c.classification.evidence).map(([k, v]) => `${k}: ${v!.join("; ")}`).concat(c.classification.ignored.map((i) => `not counted: ${i}`)).join("\n")}
+                              >
+                                ⓘ
+                              </span>
+                            )}
+                            {c?.gameChanger && <Badge tone="accent">GC</Badge>}
+                            {overridden && <Badge tone="muted">override</Badge>}
+                            {c && c.classification.roles.length > 1 && role !== "other" && (
+                              <span className="text-xs text-[var(--muted)] truncate">also {c.classification.roles.filter((x) => x !== role).map((x) => ROLE_LABELS[x].toLowerCase()).join(", ")}</span>
+                            )}
+                            {!/^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(ref.name) ? (
+                              protectedMap.has(ref.name) && !keepSet.has(ref.name) ? (
+                                <span className="ml-auto text-xs shrink-0 text-[var(--ok)]" title={protectedMap.get(ref.name)}>
+                                  protected
+                                </span>
+                              ) : (
+                              <button
+                                className={`ml-auto text-xs shrink-0 ${keepSet.has(ref.name) ? "text-[var(--ok)] font-medium" : "text-[var(--muted)] hover:underline"}`}
+                                disabled={DEFAULT_NEVER_CUT.includes(ref.name)}
+                                title={DEFAULT_NEVER_CUT.includes(ref.name) ? "Default staple: never cut" : keepSet.has(ref.name) ? "Tuning will never cut this card. Click to allow cuts again." : "Never let tuning cut this card"}
+                                onClick={() => toggleKeep(ref.name, !keepSet.has(ref.name))}
+                              >
+                                {keepSet.has(ref.name) ? "kept" : "keep"}
+                              </button>
+                              )
+                            ) : (
+                              <span className="ml-auto" />
+                            )}
+                            <button className="text-xs text-[var(--accent)] hover:underline shrink-0" onClick={() => setEditing(editing === `${role}:${ref.name}` ? null : `${role}:${ref.name}`)}>
+                              edit
+                            </button>
+                          </div>
+                          {editing === `${role}:${ref.name}` && c && (
+                            <RoleEditor
+                              initial={c.classification.roles}
+                              overridden={overridden}
+                              onSave={(roles) => saveOverride(ref.name, roles)}
+                              onReset={() => saveOverride(ref.name, null)}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+          {r.unverified.length > 0 && (
+            <div className="mt-4 text-sm">
+              <h3 className="font-semibold">Unverified (excluded from all counts)</h3>
+              {r.unverified.map((n) => (
+                <span key={n} className="mr-2"><Badge tone="warn">unverified</Badge> {n}</span>
               ))}
             </div>
           )}
         </section>
-      </div>
 
-      <section className={`${panel} p-4`}>
-        <div className="flex items-baseline justify-between mb-3">
-          <h2 className="font-semibold">Cards by role</h2>
-          <span className="text-xs text-[var(--muted)]">A card can fill several roles. Use “edit” to override; overrides are saved with the deck.</span>
-        </div>
-        <div className="grid gap-5 md:grid-cols-2">
-          {ROLE_SECTIONS.map(({ role, metric }) => {
-            const m = r.metrics[metric];
-            if (!m || (!m.value && (role === "extraTurn" || role === "tutor"))) return null;
-            return (
-              <div key={role}>
-                <h3 className="text-sm font-semibold border-b border-[var(--line)] pb-1 mb-1">
-                  {role === "other" ? "Other" : ROLE_LABELS[role]} <span className="text-[var(--muted)] font-normal tabular-nums">{m.value}</span>
-                </h3>
-                <ul className="text-sm space-y-0.5">
-                  {m.cards.map((ref) => {
-                    const c = cardsByName.get(ref.name);
-                    const overridden = !!overrides[ref.name];
-                    return (
-                      <li key={ref.name}>
-                        <div className="flex items-baseline gap-2">
-                          <span className="min-w-0 truncate">
-                            <CardName name={ref.name} />
-                            {ref.qty > 1 && <span className="text-[var(--muted)]"> ×{ref.qty}</span>}
-                          </span>
-                          {c && (
-                            <span
-                              className="shrink-0 cursor-help text-xs text-[var(--muted)]"
-                              aria-label="Why this role"
-                              title={Object.entries(c.classification.evidence).map(([k, v]) => `${k}: ${v!.join("; ")}`).concat(c.classification.ignored.map((i) => `not counted: ${i}`)).join("\n")}
-                            >
-                              ⓘ
-                            </span>
-                          )}
-                          {c?.gameChanger && <Badge tone="accent">GC</Badge>}
-                          {overridden && <Badge tone="muted">override</Badge>}
-                          {c && c.classification.roles.length > 1 && role !== "other" && (
-                            <span className="text-xs text-[var(--muted)] truncate">also {c.classification.roles.filter((x) => x !== role).map((x) => ROLE_LABELS[x].toLowerCase()).join(", ")}</span>
-                          )}
-                          {!/^(Snow-Covered )?(Plains|Island|Swamp|Mountain|Forest|Wastes)$/.test(ref.name) ? (
-                            protectedMap.has(ref.name) && !keepSet.has(ref.name) ? (
-                              <span className="ml-auto text-xs shrink-0 text-[var(--ok)]" title={protectedMap.get(ref.name)}>
-                                protected
-                              </span>
-                            ) : (
-                            <button
-                              className={`ml-auto text-xs shrink-0 ${keepSet.has(ref.name) ? "text-[var(--ok)] font-medium" : "text-[var(--muted)] hover:underline"}`}
-                              disabled={DEFAULT_NEVER_CUT.includes(ref.name)}
-                              title={DEFAULT_NEVER_CUT.includes(ref.name) ? "Default staple: never cut" : keepSet.has(ref.name) ? "Tuning will never cut this card. Click to allow cuts again." : "Never let tuning cut this card"}
-                              onClick={() => toggleKeep(ref.name, !keepSet.has(ref.name))}
-                            >
-                              {keepSet.has(ref.name) ? "kept" : "keep"}
-                            </button>
-                            )
-                          ) : (
-                            <span className="ml-auto" />
-                          )}
-                          <button className="text-xs text-[var(--accent)] hover:underline shrink-0" onClick={() => setEditing(editing === `${role}:${ref.name}` ? null : `${role}:${ref.name}`)}>
-                            edit
-                          </button>
-                        </div>
-                        {editing === `${role}:${ref.name}` && c && (
-                          <RoleEditor
-                            initial={c.classification.roles}
-                            overridden={overridden}
-                            onSave={(roles) => saveOverride(ref.name, roles)}
-                            onReset={() => saveOverride(ref.name, null)}
-                          />
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-        {r.unverified.length > 0 && (
-          <div className="mt-4 text-sm">
-            <h3 className="font-semibold">Unverified (excluded from all counts)</h3>
-            {r.unverified.map((n) => (
-              <span key={n} className="mr-2"><Badge tone="warn">unverified</Badge> {n}</span>
-            ))}
+        <section className={`${panel} p-4`}>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">Decklist</h2>
+            {listText === null ? (
+              <button className="text-sm text-[var(--accent)] hover:underline" onClick={() => setListText(deck.text)}>Edit list</button>
+            ) : (
+              <span className="space-x-3 text-sm">
+                <button className="text-[var(--muted)] hover:underline" onClick={() => setListText(null)}>Cancel</button>
+                <button
+                  className="rounded bg-[var(--accent)] px-3 py-1 text-white"
+                  onClick={async () => {
+                    await load({ text: listText });
+                    setListText(null);
+                  }}
+                >
+                  Save &amp; re-audit
+                </button>
+              </span>
+            )}
           </div>
-        )}
-      </section>
-
-      <section className={`${panel} p-4`}>
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">Decklist</h2>
-          {listText === null ? (
-            <button className="text-sm text-[var(--accent)] hover:underline" onClick={() => setListText(deck.text)}>Edit list</button>
-          ) : (
-            <span className="space-x-3 text-sm">
-              <button className="text-[var(--muted)] hover:underline" onClick={() => setListText(null)}>Cancel</button>
-              <button
-                className="rounded bg-[var(--accent)] px-3 py-1 text-white"
-                onClick={async () => {
-                  await load({ text: listText });
-                  setListText(null);
-                }}
-              >
-                Save &amp; re-audit
-              </button>
-            </span>
+          {listText !== null && (
+            <textarea
+              className="mt-2 h-80 w-full rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-sm"
+              value={listText}
+              onChange={(e) => setListText(e.target.value)}
+              spellCheck={false}
+            />
           )}
-        </div>
-        {listText !== null && (
-          <textarea
-            className="mt-2 h-80 w-full rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-sm"
-            value={listText}
-            onChange={(e) => setListText(e.target.value)}
-            spellCheck={false}
-          />
-        )}
-        {a.validation.issues.length > 0 && (
-          <ul className="mt-2 text-sm text-[var(--bad)] space-y-0.5">
-            {a.validation.issues.map((i) => <li key={i.code}>{i.message}</li>)}
-          </ul>
-        )}
-      </section>
+          {a.validation.issues.length > 0 && (
+            <ul className="mt-2 text-sm text-[var(--bad)] space-y-0.5">
+              {a.validation.issues.map((i) => <li key={i.code}>{i.message}</li>)}
+            </ul>
+          )}
+        </section>
+        </>
+      )}
+
+      {tab === "tuning" && (
+        <>
+        <SuggestionsPanel
+          suggestion={suggestion}
+          checks={r.checks}
+          gate={a.gate}
+          generating={generating}
+          progress={sgProgress}
+          error={sgError}
+          onGenerate={generate}
+          onDecide={decide}
+          busySwap={busySwap}
+          auditing={busy}
+          model={model}
+          onModelChange={chooseModel}
+          onKeep={toggleKeep}
+          simRuns={simRuns}
+          simId={simId}
+          onSimChange={setSimId}
+          settingsSlot={
+            <TuningSettings
+              plan={settings.plan ?? ""}
+              onSavePlan={(plan) => void load({ settings: { plan } })}
+              rules={a.protect}
+              protectCounts={a.protectCounts}
+              onRulesChange={(protect) => void load({ settings: { protect } })}
+              keep={settings.keep ?? []}
+              onKeep={toggleKeep}
+            />
+          }
+        />
+        </>
+      )}
+
+      {tab === "simulate" && (
+        <>
+        <SimulationPanel deckId={id} />
+        </>
+      )}
+
+      {tab === "history" && (
+        <>
+        <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
+
+        <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
+
+        <PrimerPanel deckId={id} deckName={deck.name} model={model} />
+        </>
+      )}
     </div>
     </CardPreviewProvider>
   );

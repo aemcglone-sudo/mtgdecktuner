@@ -24,7 +24,7 @@ import {
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { getDb } from "./db";
-import { createDeck } from "./decks";
+import { createDeck, nameTaken, uniqueName } from "./decks";
 import { getEdhrec, getScryfall } from "./scryfall";
 import { saveVersion } from "./versions";
 import type { Progress } from "./analyze";
@@ -33,6 +33,8 @@ import { getTuningModel } from "./models";
 
 export interface BuildRequest {
   commanders: string[];
+  /** The new deck's name (required, distinct). */
+  name?: string;
   bracketId?: string;
   /** EDHREC theme slug, e.g. "shrines". */
   theme?: string;
@@ -201,7 +203,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
 
   const names = commanders.map((c) => c.name).join(" + ");
   const db = getDb();
-  const deck = createDeck(db, `${names} (built)`, text, {
+  const deck = createDeck(db, req.name?.trim() ? (nameTaken(db, req.name) ? uniqueName(db, req.name.trim()) : req.name.trim()) : uniqueName(db, `${names} (built)`), text, {
     commanders: commanders.map((c) => c.name),
     bracketId: preset.id,
     plan: plan?.trim() || undefined,

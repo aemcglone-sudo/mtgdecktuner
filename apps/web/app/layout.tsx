@@ -17,7 +17,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto max-w-6xl px-4 py-3 flex items-baseline gap-3">
             <a href="/" className="font-semibold tracking-tight">Commander Tuner</a>
             <nav className="flex gap-4 text-sm">
-              <a href="/" className="hover:underline">Import</a>
+              <a href="/" className="hover:underline">My decks</a>
+              <a href="/import" className="hover:underline">Import</a>
               <a href="/build" className="hover:underline">Build</a>
               <a href="/gauntlet" className="hover:underline">Gauntlet</a>
               <a href="/sims" className="hover:underline">Simulations</a>

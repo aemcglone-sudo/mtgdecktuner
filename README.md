@@ -32,6 +32,15 @@ Log: `~/Library/Logs/commander-tuner.log`. Remove with `bash scripts/uninstall-m
 Test fixtures in `packages/core/test/fixtures/cards.json` are real Scryfall data.
 Refresh them with `npm run fixtures -w @commander-tuner/core`.
 
+## Using the app
+
+- **My decks** (home page) lists your decks with commander, bracket and last simulation result. Search, rename, delete one
+  deck or tick several and delete them together. Deleting a deck also deletes its versions, suggestions and the simulation
+  runs it started.
+- Every deck needs a **distinct name**: Import and Build ask for one, and a name you already use is refused (ignoring case).
+- A deck's page has tabs: **Overview** (checks, failing first; combos; land target; curve and colors), **Cards** (by role,
+  decklist editing), **Tune**, **Simulate**, **Versions & export**. Links can open a tab directly, e.g. `/decks/3#tuning`.
+
 ## Scryfall usage
 
 - Descriptive `User-Agent` and `Accept` headers on every request (`SCRYFALL_USER_AGENT`).
@@ -177,7 +186,7 @@ Simulations are only meaningful against decks that are known to work. The Gauntl
   Data provided by [TopDeck.gg](https://topdeck.gg).
 
 Every imported card is verified on Scryfall. Gauntlet decks are listed first when you pick opponents in a deck's
-"Simulated games" panel, and they don't clutter the "Saved decks" list on the import page.
+"Simulated games" panel, and they aren't listed under My decks.
 
 ## Milestones
 

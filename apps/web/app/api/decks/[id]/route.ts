@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { BRACKET_PRESETS } from "@commander-tuner/core";
 import { getDb } from "@/lib/db";
-import { type StoredSettings, deleteDeck, getDeck, updateDeck } from "@/lib/decks";
+import { type StoredSettings, deleteDeck, getDeck, nameProblem, updateDeck } from "@/lib/decks";
 import type { Progress } from "@/lib/analyze";
 import { analysisJob } from "@/lib/jobs";
 
@@ -55,6 +55,10 @@ export async function GET(req: Request, { params }: Ctx) {
 export async function PATCH(req: Request, { params }: Ctx) {
   const id = Number((await params).id);
   const body = (await req.json()) as { name?: string; text?: string; settings?: Partial<StoredSettings> };
+  if (body.name !== undefined) {
+    const problem = nameProblem(getDb(), body.name, id);
+    if (problem) return NextResponse.json({ error: problem, field: "name" }, { status: 409 });
+  }
   if (!updateDeck(getDb(), id, body)) return NextResponse.json({ error: "Deck not found" }, { status: 404 });
   return respond(id, wantsStream(req));
 }
