@@ -235,7 +235,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
   let tail: string[] = [];
   let lastOutputAt = launchedAt;
   const unsupported = new Map<string, string | undefined>();
-  const NOISE = /^(SVar |The card .* not assigned to any set|Phase:|Mana:|Resolve Stack:|Add To Stack:|Zone Change:|Damage:|Life:|Combat:|Land:|Replacement Effect:|Player Control:|Turn:|Discard:|Ai\\(\\d+\\)-.* (?:didn't block|assigned) |\s*at |Picked up )/;
+  const NOISE = /^(SVar |The card .* not assigned to any set|Phase:|Mana:|Resolve Stack:|Add To Stack:|Zone Change:|Damage:|Life:|Combat:|Land:|Replacement Effect:|Player Control:|Turn:|Discard:|Ai\(\d+\)-.* (?:didn't block|assigned) |\s*at |Picked up )/;
   const watch = (text: string) => {
     lastOutputAt = Date.now();
     for (const raw of text.split(/\r?\n/)) {
