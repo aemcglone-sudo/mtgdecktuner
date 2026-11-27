@@ -17,6 +17,7 @@ import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { BuildNotesPanel } from "@/components/BuildNotesPanel";
+import { SimulationPanel } from "@/components/SimulationPanel";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
@@ -318,6 +319,8 @@ export default function DeckReportPage() {
       <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
 
       <PrimerPanel deckId={id} deckName={deck.name} model={model} />
+
+      <SimulationPanel deckId={id} />
 
       <CombosPanel
         combos={r.combos}

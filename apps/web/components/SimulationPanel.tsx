@@ -1,0 +1,222 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { winRateInterval } from "@commander-tuner/core";
+import type { ForgeStatus, SimRecord } from "@/lib/forge";
+import { panel } from "./ui";
+import { ProgressBar } from "./ProgressBar";
+import { fetchJson } from "./fetchJson";
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+/** Deck name, with its number when several saved decks share the name. */
+const label = (d: { id: number; name: string }, all: Array<{ id: number; name: string }>) =>
+  all.filter((x) => x.name === d.name).length > 1 ? `${d.name} #${d.id}` : d.name;
+
+/** AI-vs-AI Commander games in Forge: this deck against up to three of your other decks. */
+export function SimulationPanel({ deckId }: { deckId: string }) {
+  const [status, setStatus] = useState<ForgeStatus | null>(null);
+  const [decks, setDecks] = useState<Array<{ id: number; name: string }>>([]);
+  const [opponents, setOpponents] = useState<number[]>([]);
+  const [games, setGames] = useState(8);
+  const [clock, setClock] = useState(240);
+  const [sims, setSims] = useState<SimRecord[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      setSims((await fetchJson<{ sims: SimRecord[] }>(`/api/decks/${deckId}/sims`)).sims);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [deckId]);
+
+  useEffect(() => {
+    fetchJson<ForgeStatus>("/api/forge/status").then(setStatus).catch(() => {});
+    fetchJson<{ decks: Array<{ id: number; name: string }> }>("/api/decks")
+      .then((j) => {
+        const others = j.decks.filter((d) => String(d.id) !== deckId);
+        setDecks(others);
+        setOpponents(others.slice(0, 3).map((d) => d.id));
+      })
+      .catch(() => {});
+    void refresh();
+  }, [deckId, refresh]);
+
+  const live = sims.find((s) => s.status === "running");
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => void refresh(), 3000);
+    return () => clearInterval(t);
+  }, [live, refresh]);
+
+  const start = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      await fetchJson(`/api/decks/${deckId}/sims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opponents, games, clock }) });
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setStarting(false);
+    }
+  };
+  const cancel = async (id: number) => {
+    await fetchJson(`/api/sims/${id}/cancel`, { method: "POST" }).catch(() => {});
+    await refresh();
+  };
+
+  const latest = sims[0];
+  return (
+    <section className={`${panel} p-4 space-y-3`}>
+      <div>
+        <h2 className="font-semibold">Simulated games (Forge)</h2>
+        <p className="text-sm text-[var(--muted)] max-w-3xl">
+          Four-player Commander games played by Forge&apos;s computer players: this deck against up to three of your other decks. Use
+          it to compare versions or builds. Forge&apos;s AI plays simply, so treat results as relative, and expect a few minutes per
+          game on average.
+        </p>
+      </div>
+
+      {status && !status.ready && (
+        <div className="rounded bg-[var(--bg)] p-3 text-sm space-y-1">
+          <p className="text-[var(--warn)]">Forge is not set up yet: {status.problem}</p>
+          <p className="text-[var(--muted)]">
+            Install Java 17 or newer and Forge, then set <code>FORGE_DIR</code> in <code>apps/web/.env.local</code>. Step-by-step
+            instructions are in the README under “Simulated games”.
+          </p>
+        </div>
+      )}
+
+      {status?.ready && (
+        <div className="space-y-2 text-sm">
+          <div>
+            <span className="font-medium">Opponents</span> <span className="text-[var(--muted)]">(up to 3 of your saved decks)</span>
+            {decks.length ? (
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                {decks.map((d) => (
+                  <label key={d.id} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={opponents.includes(d.id)}
+                      disabled={!opponents.includes(d.id) && opponents.length >= 3}
+                      onChange={(e) => setOpponents(e.target.checked ? [...opponents, d.id] : opponents.filter((x) => x !== d.id))}
+                    />
+                    {label(d, decks)}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[var(--muted)]">Save or build at least one other deck to play against.</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label>
+              Games{" "}
+              <select value={games} onChange={(e) => setGames(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+                {[4, 8, 16, 32].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            <label>
+              Time limit per game{" "}
+              <select value={clock} onChange={(e) => setClock(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+                {[120, 240, 480].map((n) => <option key={n} value={n}>{n / 60} min</option>)}
+              </select>
+            </label>
+            <button
+              disabled={starting || !!live || !opponents.length}
+              onClick={() => void start()}
+              className="rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-50"
+            >
+              {starting ? "Starting…" : `Play ${games} games`}
+            </button>
+            <span className="text-xs text-[var(--muted)]">Roughly {Math.max(1, Math.round(games * 0.9))}–{games * 2} minutes. You can leave this page.</span>
+          </div>
+        </div>
+      )}
+      {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
+
+      {latest && <SimResult sim={latest} onCancel={() => void cancel(latest.id)} />}
+
+      {sims.length > 1 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-[var(--muted)]">Earlier runs ({sims.length - 1})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {sims.slice(1).map((s) => {
+              const n = s.games.length;
+              return (
+                <li key={s.id} className="tabular-nums">
+                  {new Date(s.startedAt).toLocaleString()} · vs {s.seats.slice(1).map((x) => x.name).join(", ")} · this deck won {s.wins[0]} of {n}
+                  {n ? ` (${pct(s.wins[0]! / n)})` : ""} · {s.status}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function SimResult({ sim, onCancel }: { sim: SimRecord; onCancel: () => void }) {
+  const n = sim.games.length;
+  const seats = sim.seats.length;
+  const avgRounds = n ? sim.games.reduce((s, g) => s + (g.turns ?? 0) / seats, 0) / Math.max(1, sim.games.filter((g) => g.turns).length) : 0;
+  const avgMin = n ? sim.games.reduce((s, g) => s + g.ms, 0) / n / 60000 : 0;
+  const lossReasons = new Map<string, number>();
+  for (const g of sim.games) for (const l of g.losses) if (l.seat === 1) lossReasons.set(l.reason, (lossReasons.get(l.reason) ?? 0) + 1);
+  return (
+    <div className="space-y-2 rounded bg-[var(--bg)] p-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+        <span className="font-medium">{sim.status === "running" ? "Running" : sim.status === "done" ? "Finished" : sim.status === "cancelled" ? "Cancelled" : "Failed"}</span>
+        <span className="text-[var(--muted)]">
+          {n} of {sim.request.games} games · started {new Date(sim.startedAt).toLocaleTimeString()}
+        </span>
+        {sim.status === "running" && (
+          <button onClick={onCancel} className="ml-auto text-xs text-[var(--muted)] hover:underline">
+            Cancel
+          </button>
+        )}
+      </div>
+      {sim.status === "running" && <ProgressBar pct={(n / sim.request.games) * 100} stage={n ? `Game ${n + 1} of ${sim.request.games} in progress` : "Starting Forge and the first game"} />}
+      {sim.errors.length > 0 && <ul className="text-sm text-[var(--bad)]">{sim.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+      {n > 0 && (
+        <>
+          <table className="w-full text-sm tabular-nums">
+            <thead className="text-left text-[var(--muted)]">
+              <tr className="border-b border-[var(--line)]">
+                <th className="py-1">Deck</th>
+                <th className="py-1 text-right">Wins</th>
+                <th className="py-1 text-right">Win rate</th>
+                <th className="py-1 pl-4">95% range</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sim.seats.map((s, i) => {
+                const w = winRateInterval(sim.wins[i] ?? 0, n);
+                return (
+                  <tr key={i} className={`border-b border-[var(--line)] last:border-0 ${i === 0 ? "font-medium" : ""}`}>
+                    <td className="py-1">
+                      {label({ id: s.deckId, name: s.name }, sim.seats.map((x) => ({ id: x.deckId, name: x.name })))}
+                      {i === 0 ? " (this deck)" : ""}
+                    </td>
+                    <td className="py-1 text-right">{sim.wins[i]}</td>
+                    <td className="py-1 text-right">{pct(w.rate)}</td>
+                    <td className="py-1 pl-4 text-[var(--muted)]">{pct(w.low)}–{pct(w.high)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="text-xs text-[var(--muted)]">
+            An even four-player pod wins {pct(1 / seats)} each. Draws/timeouts: {sim.draws}
+            {sim.timeouts ? ` (${sim.timeouts} hit the time limit)` : ""}. Average game: about {avgRounds.toFixed(1)} rounds, {avgMin.toFixed(1)} min.
+            {lossReasons.size > 0 && ` This deck lost to: ${[...lossReasons].map(([r, k]) => `${r} (${k})`).join(", ")}.`}
+            {n < 16 && " Few games: the range is wide, so run more before drawing conclusions."}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

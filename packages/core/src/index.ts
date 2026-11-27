@@ -28,3 +28,4 @@ export * from "./primer/primer";
 export * from "./edhrec/client";
 export * from "./builder/build";
 export * from "./builder/prompt";
+export * from "./forge/forge";

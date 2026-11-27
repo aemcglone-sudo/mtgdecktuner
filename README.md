@@ -131,6 +131,22 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
    trimmed, and the curve is brought inside the bracket's average, without pushing any count out of range.
    Tests build Seluma and Hei Bai in every bracket (and with greedy picks) and require no failing checks.
 
+## Simulated games (Forge)
+
+Each deck's report page can run four-player Commander games between your saved decks using
+[Forge](https://github.com/Card-Forge/forge), a free, open-source Magic engine with computer players.
+The app writes each deck as a Forge `.dck` file, runs `forge sim -f Commander`, and reads the results:
+wins per deck with a 95% range, draws and timeouts, game length, and how this deck lost. Runs are saved
+per deck so you can compare versions. Forge's AI plays simply, so use results to compare decks, not as
+absolute win rates.
+
+Setup on a Mac (once):
+1. Install Java 17 or newer (e.g. Temurin from adoptium.net). Check with `java -version`.
+2. Download the latest Forge desktop release from https://github.com/Card-Forge/forge/releases and
+   unpack it, e.g. to `~/forge` (the folder that contains `forge.sh`, `res` and a `forge-gui-desktop…jar`).
+3. Add `FORGE_DIR=/Users/<you>/forge` to `apps/web/.env.local`. Optional: `FORGE_JAVA` (path to java),
+   `FORGE_MEMORY` (default `3g`).
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests
