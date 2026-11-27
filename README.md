@@ -195,7 +195,7 @@ You play your deck yourself against Forge's computer players, in Forge's own gam
 1. Choose your deck and up to three opponents (with a power check), then **Send decks to Forge**. They're written to
    Forge's Commander deck folder (macOS: `~/Library/Application Support/Forge/decks/commander`) as `CT - <deck name>.dck`;
    sending again replaces them, and a renamed deck replaces its old file. Override the folder with `FORGE_DECKS_DIR`.
-2. **Open Forge** (or double-click `forge.command` in your Forge folder). Reopen Forge if it was already open.
+2. **Open Forge (modern look)** starts Forge's newer interface (`forge-adventure.command`; choose Classic Mode), or use the classic window (`forge.command`). Reopen Forge if it was already open.
 3. In Forge: Sanctioned → Constructed → Variants → Commander; you are the Human player, the others are AI; pick decks
    from **Commander Decks** (the app's start with "CT - ") and press Start.
 

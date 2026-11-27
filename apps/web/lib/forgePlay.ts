@@ -72,10 +72,30 @@ export async function exportDecksToForge(deckIds: number[]): Promise<ExportResul
   return { dir, written, problems };
 }
 
-/** Open Forge's desktop app (its normal window, for playing yourself). */
-export function launchForge(): { ok: boolean; message: string } {
+/**
+ * Open Forge for playing yourself. "modern" is Forge's newer interface (the one from its phone app,
+ * started with forge-adventure.command; choose Classic Mode in it); "classic" is the original desktop window.
+ * Forge's own launch scripts are used when present, since they carry the Java settings each needs.
+ */
+export function launchForge(ui: "modern" | "classic" = "modern"): { ok: boolean; message: string } {
   const st = forgeStatus();
   if (!st.ready || !st.jar) return { ok: false, message: st.problem ?? "Forge is not set up (FORGE_DIR)." };
+  const scripts = ui === "modern" ? ["forge-adventure.command", "forge-adventure.sh"] : ["forge.command", "forge.sh"];
+  const script = platform() === "win32" ? undefined : scripts.find((f) => existsSync(join(st.dir!, f)));
+  if (script) {
+    try {
+      const child = spawn("/bin/sh", [join(st.dir!, script)], { cwd: st.dir, detached: true, stdio: "ignore" });
+      child.on("error", () => {});
+      child.unref();
+      return {
+        ok: true,
+        message: ui === "modern" ? "Forge is starting; when its window appears (10–30 seconds), choose Classic Mode." : "Forge is starting; its window appears in 10–30 seconds.",
+      };
+    } catch (err) {
+      return { ok: false, message: `Couldn't start Forge: ${(err as Error).message}` };
+    }
+  }
+  if (ui === "modern") return { ok: false, message: `forge-adventure.command isn't in ${st.dir}; your Forge download may not include the newer interface. Use the classic window instead.` };
   try {
     const java = process.env.FORGE_JAVA || "java";
     const child = spawn(java, ["-Xmx4096m", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8", "-jar", join(st.dir!, st.jar)], {

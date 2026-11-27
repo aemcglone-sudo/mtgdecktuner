@@ -58,10 +58,12 @@ export default function PlayPage() {
       setBusy(null);
     }
   };
-  const open = async () => {
+  const [ui, setUi] = useState<"modern" | "classic">("modern");
+  const open = async (which: "modern" | "classic") => {
+    setUi(which);
     setBusy("open");
     try {
-      const r = await fetchJson<{ ok: boolean; message: string }>("/api/forge/launch", { method: "POST" });
+      const r = await fetchJson<{ ok: boolean; message: string }>("/api/forge/launch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ui: which }) });
       setMsg({ tone: "ok", text: r.message });
     } catch (e) {
       setMsg({ tone: "bad", text: (e as Error).message });
@@ -148,14 +150,18 @@ export default function PlayPage() {
           <h2 className="font-semibold">Open Forge</h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button disabled={!!busy || !status?.ready} onClick={() => void open()} className="rounded-md border border-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50">
-            {busy === "open" ? "Opening…" : "Open Forge"}
+          <button disabled={!!busy || !status?.ready} onClick={() => void open("modern")} className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            {busy === "open" && ui === "modern" ? "Opening…" : "Open Forge (modern look)"}
           </button>
-          <span className="text-xs text-[var(--muted)]">
-            Or open it yourself: double-click <code>forge.command</code> in your Forge folder{status?.dir ? ` (${status.dir})` : ""}. If Forge was already open, close
-            and reopen it so it sees the new decks.
-          </span>
+          <button disabled={!!busy || !status?.ready} onClick={() => void open("classic")} className="text-sm text-[var(--accent)] hover:underline disabled:opacity-50">
+            or the classic window
+          </button>
         </div>
+        <p className="text-xs text-[var(--muted)]">
+          The modern look is Forge&apos;s newer interface (from its phone app): bigger cards, cleaner table. You can also open it yourself by
+          double-clicking <code>{ui === "modern" ? "forge-adventure.command" : "forge.command"}</code> in your Forge folder{status?.dir ? ` (${status.dir})` : ""}. If
+          Forge was already open, close and reopen it so it sees the new decks.
+        </p>
       </section>
 
       <section className={`${panel} p-4 space-y-2`}>
@@ -163,13 +169,24 @@ export default function PlayPage() {
           <span className={step}>3</span>
           <h2 className="font-semibold">Start a Commander game in Forge</h2>
         </div>
-        <ol className="ml-8 list-decimal space-y-1 text-sm">
-          <li>On Forge&apos;s home screen, choose <b>Sanctioned → Constructed</b> in the menu on the left.</li>
-          <li>Click <b>Variants</b> and choose <b>Commander</b>.</li>
-          <li>Player 1 is you (<b>Human</b>). In its deck list open <b>Commander Decks</b> and pick your deck: the app&apos;s decks start with <b>“CT - ”</b>.</li>
-          <li>Add players until there are {1 + opponents.length}; set each to <b>AI</b> and pick an opponent deck the same way.</li>
-          <li>Click <b>Start</b>. Hover a card to read it; Forge asks you for each decision (mulligans, targets, blocks).</li>
-        </ol>
+        {ui === "modern" ? (
+          <ol className="ml-8 list-decimal space-y-1 text-sm">
+            <li>On the first screen choose <b>Classic Mode</b> (Adventure is Forge&apos;s single-player campaign).</li>
+            <li>Choose <b>New Game → Constructed</b>.</li>
+            <li>Tap the <b>Variants</b> button (the swirl icon at the top) and choose <b>Commander</b>.</li>
+            <li>Player 1 is you. Tap its deck and pick yours from the Commander decks: the app&apos;s start with <b>“CT - ”</b>.</li>
+            <li>Set players to {1 + opponents.length}; make the others <b>AI</b> and pick their decks the same way. Then <b>Start</b>.</li>
+          </ol>
+        ) : (
+          <ol className="ml-8 list-decimal space-y-1 text-sm">
+            <li>On Forge&apos;s home screen, choose <b>Sanctioned → Constructed</b> in the menu on the left.</li>
+            <li>Click <b>Variants</b> and choose <b>Commander</b>.</li>
+            <li>Player 1 is you (<b>Human</b>). In its deck list open <b>Commander Decks</b> and pick your deck: the app&apos;s decks start with <b>“CT - ”</b>.</li>
+            <li>Add players until there are {1 + opponents.length}; set each to <b>AI</b> and pick an opponent deck the same way.</li>
+            <li>Click <b>Start</b>. Hover a card to read it; Forge asks you for each decision (mulligans, targets, blocks).</li>
+          </ol>
+        )}
+        <p className="text-xs text-[var(--muted)]">Menu names come from Forge&apos;s source; if your version words them slightly differently, look for the same steps.</p>
         <p className="text-xs text-[var(--muted)]">
           Forge downloads card pictures the first time it shows them, so the first game needs internet and can look plain for a moment.
           Games you play yourself aren&apos;t recorded in this app; use <Link className="underline" href="/sims">Simulations</Link> for measured results.
