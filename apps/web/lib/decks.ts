@@ -16,6 +16,8 @@ export interface StoredSettings {
   plan?: string;
   /** Protection rules (detected ones with your on/off choice, plus your own). */
   protect?: ProtectRule[];
+  /** Set for decks imported as gauntlet opponents (EDHREC average decks, tournament decks). */
+  gauntlet?: import("./gauntlet").GauntletSource;
 }
 
 export interface DeckRow {
@@ -37,10 +39,10 @@ const fromRaw = (r: Raw): DeckRow => ({
   updatedAt: r.updated_at,
 });
 
-export function listDecks(db: DB): Array<Omit<DeckRow, "text" | "settings">> {
+export function listDecks(db: DB): Array<Omit<DeckRow, "text" | "settings"> & { gauntlet?: StoredSettings["gauntlet"] }> {
   return (db.prepare("SELECT id, name, text, settings, created_at, updated_at FROM decks ORDER BY updated_at DESC").all() as Raw[]).map((r) => {
-    const { text: _t, settings: _s, ...rest } = fromRaw(r);
-    return rest;
+    const { text: _t, settings, ...rest } = fromRaw(r);
+    return { ...rest, gauntlet: settings.gauntlet };
   });
 }
 

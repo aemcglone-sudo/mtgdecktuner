@@ -29,3 +29,4 @@ export * from "./edhrec/client";
 export * from "./builder/build";
 export * from "./builder/prompt";
 export * from "./forge/forge";
+export * from "./gauntlet/sources";

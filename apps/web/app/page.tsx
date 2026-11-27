@@ -39,13 +39,13 @@ export default function ImportPage() {
   const [data, setData] = useState<ValidateResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [decks, setDecks] = useState<Array<{ id: number; name: string; updatedAt: string }>>([]);
+  const [decks, setDecks] = useState<Array<{ id: number; name: string; updatedAt: string; gauntlet?: unknown }>>([]);
   const router = useRouter();
 
   useEffect(() => {
     fetch("/api/decks")
       .then((r) => r.json())
-      .then((j: { decks: typeof decks }) => setDecks(j.decks))
+      .then((j: { decks: typeof decks }) => setDecks(j.decks.filter((d) => !d.gauntlet)))
       .catch(() => {});
   }, []);
 

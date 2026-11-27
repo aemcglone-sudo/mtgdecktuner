@@ -15,7 +15,7 @@ const label = (d: { id: number; name: string }, all: Array<{ id: number; name: s
 /** AI-vs-AI Commander games in Forge: this deck against up to three of your other decks. */
 export function SimulationPanel({ deckId }: { deckId: string }) {
   const [status, setStatus] = useState<ForgeStatus | null>(null);
-  const [decks, setDecks] = useState<Array<{ id: number; name: string }>>([]);
+  const [decks, setDecks] = useState<Array<{ id: number; name: string; gauntlet?: { label: string } }>>([]);
   const [opponents, setOpponents] = useState<number[]>([]);
   const [games, setGames] = useState(8);
   const [clock, setClock] = useState(240);
@@ -33,9 +33,10 @@ export function SimulationPanel({ deckId }: { deckId: string }) {
 
   useEffect(() => {
     fetchJson<ForgeStatus>("/api/forge/status").then(setStatus).catch(() => {});
-    fetchJson<{ decks: Array<{ id: number; name: string }> }>("/api/decks")
+    fetchJson<{ decks: Array<{ id: number; name: string; gauntlet?: { label: string } }> }>("/api/decks")
       .then((j) => {
-        const others = j.decks.filter((d) => String(d.id) !== deckId);
+        // Gauntlet decks (proven/representative opponents) first, then your own decks.
+        const others = j.decks.filter((d) => String(d.id) !== deckId).sort((a, b) => Number(!!b.gauntlet) - Number(!!a.gauntlet));
         setDecks(others);
         setOpponents(others.slice(0, 3).map((d) => d.id));
       })
@@ -92,11 +93,19 @@ export function SimulationPanel({ deckId }: { deckId: string }) {
       {status?.ready && (
         <div className="space-y-2 text-sm">
           <div>
-            <span className="font-medium">Opponents</span> <span className="text-[var(--muted)]">(up to 3 of your saved decks)</span>
+            <span className="font-medium">Opponents</span> <span className="text-[var(--muted)]">(up to 3)</span>
             {decks.length ? (
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                {decks.map((d) => (
-                  <label key={d.id} className="flex items-center gap-1">
+              <>
+              {[
+                { title: "Gauntlet", list: decks.filter((d) => d.gauntlet), empty: <>No gauntlet decks yet: <a className="underline" href="/gauntlet">add proven or popular decks</a>.</> },
+                { title: "Your decks", list: decks.filter((d) => !d.gauntlet), empty: null },
+              ].map((grp) => (
+              <div key={grp.title} className="mt-1">
+                <div className="text-xs text-[var(--muted)]">{grp.title}</div>
+                {!grp.list.length && grp.empty && <p className="text-xs text-[var(--muted)]">{grp.empty}</p>}
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {grp.list.map((d) => (
+                  <label key={d.id} className="flex items-center gap-1" title={d.gauntlet?.label}>
                     <input
                       type="checkbox"
                       checked={opponents.includes(d.id)}
@@ -107,6 +116,9 @@ export function SimulationPanel({ deckId }: { deckId: string }) {
                   </label>
                 ))}
               </div>
+              </div>
+              ))}
+              </>
             ) : (
               <p className="text-[var(--muted)]">Save or build at least one other deck to play against.</p>
             )}

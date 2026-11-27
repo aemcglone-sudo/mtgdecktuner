@@ -147,6 +147,20 @@ Setup on a Mac (once):
 3. Add `FORGE_DIR=/Users/<you>/forge` to `apps/web/.env.local`. Optional: `FORGE_JAVA` (path to java),
    `FORGE_MEMORY` (default `3g`).
 
+## Gauntlet: opponents you didn't build (/gauntlet)
+
+Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:
+
+- **Popular commanders' typical decks (EDHREC).** EDHREC's "average deck" for a commander, at the bracket you choose
+  where EDHREC has one. Pick from the most popular commanders of the past year or type any commander.
+- **Tournament winners (TopDeck.gg).** Top-4 decklists from recent Commander events with 16+ players. Most are cEDH
+  (Bracket 5). Needs a free API key: sign in at topdeck.gg, open the developer portal, create a key, and add
+  `TOPDECK_API_KEY=<your key>` to `apps/web/.env.local`. The API allows 5 requests a minute; results are cached for 12 hours.
+  Data provided by [TopDeck.gg](https://topdeck.gg).
+
+Every imported card is verified on Scryfall. Gauntlet decks are listed first when you pick opponents in a deck's
+"Simulated games" panel, and they don't clutter the "Saved decks" list on the import page.
+
 ## Milestones
 
 1. ✅ Project setup, Scryfall client with caching, parser and validator, tests

@@ -1,0 +1,388 @@
+{
+ "header": "Average Deck for Hei Bai, Forest Guardian",
+ "deck": {
+  "commander": [
+   "Hei Bai, Forest Guardian"
+  ],
+  "commander_v2": [
+   [
+    "Hei Bai, Forest Guardian",
+    1
+   ]
+  ],
+  "cards": {
+   "Artifact": [
+    [
+     "Arcane Signet",
+     1
+    ],
+    [
+     "Chromatic Lantern",
+     1
+    ],
+    [
+     "Conjurer's Closet",
+     1
+    ],
+    [
+     "Fellwar Stone",
+     1
+    ],
+    [
+     "Sol Ring",
+     1
+    ]
+   ],
+   "Land": [
+    [
+     "Breeding Pool",
+     1
+    ],
+    [
+     "Command Tower",
+     1
+    ],
+    [
+     "Exotic Orchard",
+     1
+    ],
+    [
+     "Flooded Strand",
+     1
+    ],
+    [
+     "Forest",
+     5
+    ],
+    [
+     "Godless Shrine",
+     1
+    ],
+    [
+     "Hall of Heliod's Generosity",
+     1
+    ],
+    [
+     "Hallowed Fountain",
+     1
+    ],
+    [
+     "Indatha Triome",
+     1
+    ],
+    [
+     "Island",
+     2
+    ],
+    [
+     "Ketria Triome",
+     1
+    ],
+    [
+     "Misty Rainforest",
+     1
+    ],
+    [
+     "Mountain",
+     2
+    ],
+    [
+     "Overgrown Tomb",
+     1
+    ],
+    [
+     "Path of Ancestry",
+     1
+    ],
+    [
+     "Plains",
+     3
+    ],
+    [
+     "Reliquary Tower",
+     1
+    ],
+    [
+     "Sacred Foundry",
+     1
+    ],
+    [
+     "Spara's Headquarters",
+     1
+    ],
+    [
+     "Stomping Ground",
+     1
+    ],
+    [
+     "Swamp",
+     2
+    ],
+    [
+     "Temple Garden",
+     1
+    ],
+    [
+     "The World Tree",
+     1
+    ],
+    [
+     "Verdant Catacombs",
+     1
+    ],
+    [
+     "White Lotus Hideout",
+     1
+    ],
+    [
+     "Windswept Heath",
+     1
+    ],
+    [
+     "Wooded Foothills",
+     1
+    ]
+   ],
+   "Creature": [
+    [
+     "Birds of Paradise",
+     1
+    ],
+    [
+     "Bloom Tender",
+     1
+    ],
+    [
+     "Destiny Spinner",
+     1
+    ],
+    [
+     "Displacer Kitten",
+     1
+    ],
+    [
+     "Dryad of the Ilysian Grove",
+     1
+    ],
+    [
+     "Eidolon of Blossoms",
+     1
+    ],
+    [
+     "Faeburrow Elder",
+     1
+    ],
+    [
+     "Go-Shintai of Ancient Wars",
+     1
+    ],
+    [
+     "Go-Shintai of Boundless Vigor",
+     1
+    ],
+    [
+     "Go-Shintai of Hidden Cruelty",
+     1
+    ],
+    [
+     "Go-Shintai of Life's Origin",
+     1
+    ],
+    [
+     "Go-Shintai of Lost Wisdom",
+     1
+    ],
+    [
+     "Go-Shintai of Shared Purpose",
+     1
+    ],
+    [
+     "Guru Pathik",
+     1
+    ],
+    [
+     "Jukai Naturalist",
+     1
+    ],
+    [
+     "Sanctum Weaver",
+     1
+    ],
+    [
+     "Setessan Champion",
+     1
+    ],
+    [
+     "Soulherder",
+     1
+    ],
+    [
+     "Sythis, Harvest's Hand",
+     1
+    ],
+    [
+     "Thassa, Deep-Dwelling",
+     1
+    ],
+    [
+     "Weaver of Harmony",
+     1
+    ]
+   ],
+   "Enchantment": [
+    [
+     "Airbender Ascension",
+     1
+    ],
+    [
+     "Annie Joins Up",
+     1
+    ],
+    [
+     "Crescent Island Temple",
+     1
+    ],
+    [
+     "Enchantress's Presence",
+     1
+    ],
+    [
+     "Honden of Cleansing Fire",
+     1
+    ],
+    [
+     "Honden of Infinite Rage",
+     1
+    ],
+    [
+     "Honden of Life's Web",
+     1
+    ],
+    [
+     "Honden of Night's Reach",
+     1
+    ],
+    [
+     "Honden of Seeing Winds",
+     1
+    ],
+    [
+     "Kyoshi Island Plaza",
+     1
+    ],
+    [
+     "Northern Air Temple",
+     1
+    ],
+    [
+     "Sanctum of All",
+     1
+    ],
+    [
+     "Sanctum of Calm Waters",
+     1
+    ],
+    [
+     "Sanctum of Fruitful Harvest",
+     1
+    ],
+    [
+     "Sanctum of Shattered Heights",
+     1
+    ],
+    [
+     "Sanctum of Stone Fangs",
+     1
+    ],
+    [
+     "Sanctum of Tranquil Light",
+     1
+    ],
+    [
+     "Southern Air Temple",
+     1
+    ],
+    [
+     "Sphere of Safety",
+     1
+    ],
+    [
+     "Sterling Grove",
+     1
+    ],
+    [
+     "Teleportation Circle",
+     1
+    ],
+    [
+     "The Spirit Oasis",
+     1
+    ]
+   ],
+   "Instant": [
+    [
+     "Cloudshift",
+     1
+    ],
+    [
+     "Counterspell",
+     1
+    ],
+    [
+     "Ephemerate",
+     1
+    ],
+    [
+     "Essence Flux",
+     1
+    ],
+    [
+     "Flicker of Fate",
+     1
+    ],
+    [
+     "Heroic Intervention",
+     1
+    ],
+    [
+     "Momentary Blink",
+     1
+    ],
+    [
+     "Path to Exile",
+     1
+    ],
+    [
+     "Swords to Plowshares",
+     1
+    ]
+   ],
+   "Sorcery": [
+    [
+     "Aang's Journey",
+     1
+    ],
+    [
+     "Cultivate",
+     1
+    ],
+    [
+     "Farseek",
+     1
+    ],
+    [
+     "Nature's Lore",
+     1
+    ],
+    [
+     "Rampant Growth",
+     1
+    ],
+    [
+     "Three Visits",
+     1
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,214 @@
+{
+ "header": "Top Commanders",
+ "container": {
+  "json_dict": {
+   "cardlists": [
+    {
+     "header": "Past 2 Years",
+     "cardviews": [
+      {
+       "name": "Y'shtola, Night's Blessed",
+       "num_decks": 60600,
+       "sanitized": "yshtola-nights-blessed"
+      },
+      {
+       "name": "Edgar Markov",
+       "num_decks": 53004,
+       "sanitized": "edgar-markov"
+      },
+      {
+       "name": "The Ur-Dragon",
+       "num_decks": 51949,
+       "sanitized": "the-ur-dragon"
+      },
+      {
+       "name": "Atraxa, Praetors' Voice",
+       "num_decks": 46561,
+       "sanitized": "atraxa-praetors-voice"
+      },
+      {
+       "name": "Krenko, Mob Boss",
+       "num_decks": 45287,
+       "sanitized": "krenko-mob-boss"
+      },
+      {
+       "name": "Vivi Ornitier",
+       "num_decks": 44723,
+       "sanitized": "vivi-ornitier"
+      },
+      {
+       "name": "Teval, the Balanced Scale",
+       "num_decks": 42007,
+       "sanitized": "teval-the-balanced-scale"
+      },
+      {
+       "name": "Sauron, the Dark Lord",
+       "num_decks": 41924,
+       "sanitized": "sauron-the-dark-lord"
+      },
+      {
+       "name": "Kaalia of the Vast",
+       "num_decks": 41326,
+       "sanitized": "kaalia-of-the-vast"
+      },
+      {
+       "name": "Fire Lord Azula",
+       "num_decks": 41021,
+       "sanitized": "fire-lord-azula"
+      },
+      {
+       "name": "Giada, Font of Hope",
+       "num_decks": 40009,
+       "sanitized": "giada-font-of-hope"
+      },
+      {
+       "name": "Pantlaza, Sun-Favored",
+       "num_decks": 38404,
+       "sanitized": "pantlaza-sun-favored"
+      },
+      {
+       "name": "Ms. Bumbleflower",
+       "num_decks": 38279,
+       "sanitized": "ms-bumbleflower"
+      },
+      {
+       "name": "Lathril, Blade of the Elves",
+       "num_decks": 36329,
+       "sanitized": "lathril-blade-of-the-elves"
+      },
+      {
+       "name": "Toph, the First Metalbender",
+       "num_decks": 36033,
+       "sanitized": "toph-the-first-metalbender"
+      },
+      {
+       "name": "The Wise Mothman",
+       "num_decks": 35021,
+       "sanitized": "the-wise-mothman"
+      },
+      {
+       "name": "Jodah, the Unifier",
+       "num_decks": 34891,
+       "sanitized": "jodah-the-unifier"
+      },
+      {
+       "name": "Hearthhull, the Worldseed",
+       "num_decks": 34803,
+       "sanitized": "hearthhull-the-worldseed"
+      },
+      {
+       "name": "Cloud, Ex-SOLDIER",
+       "num_decks": 34586,
+       "sanitized": "cloud-ex-soldier"
+      },
+      {
+       "name": "Kefka, Court Mage",
+       "num_decks": 33857,
+       "sanitized": "kefka-court-mage"
+      },
+      {
+       "name": "Sephiroth, Fabled SOLDIER",
+       "num_decks": 33127,
+       "sanitized": "sephiroth-fabled-soldier"
+      },
+      {
+       "name": "Nekusar, the Mindrazer",
+       "num_decks": 33074,
+       "sanitized": "nekusar-the-mindrazer"
+      },
+      {
+       "name": "Kenrith, the Returned King",
+       "num_decks": 32676,
+       "sanitized": "kenrith-the-returned-king"
+      },
+      {
+       "name": "Yuriko, the Tiger's Shadow",
+       "num_decks": 31787,
+       "sanitized": "yuriko-the-tigers-shadow"
+      },
+      {
+       "name": "Isshin, Two Heavens as One",
+       "num_decks": 31742,
+       "sanitized": "isshin-two-heavens-as-one"
+      },
+      {
+       "name": "Baylen, the Haymaker",
+       "num_decks": 29694,
+       "sanitized": "baylen-the-haymaker"
+      },
+      {
+       "name": "Hashaton, Scarab's Fist",
+       "num_decks": 29253,
+       "sanitized": "hashaton-scarabs-fist"
+      },
+      {
+       "name": "Valgavoth, Harrower of Souls",
+       "num_decks": 29232,
+       "sanitized": "valgavoth-harrower-of-souls"
+      },
+      {
+       "name": "Miirym, Sentinel Wyrm",
+       "num_decks": 28984,
+       "sanitized": "miirym-sentinel-wyrm"
+      },
+      {
+       "name": "Ashling, the Limitless",
+       "num_decks": 28879,
+       "sanitized": "ashling-the-limitless"
+      },
+      {
+       "name": "Chatterfang, Squirrel General",
+       "num_decks": 28471,
+       "sanitized": "chatterfang-squirrel-general"
+      },
+      {
+       "name": "Ulalek, Fused Atrocity",
+       "num_decks": 28253,
+       "sanitized": "ulalek-fused-atrocity"
+      },
+      {
+       "name": "Frodo, Adventurous Hobbit // Sam, Loyal Attendant",
+       "num_decks": 28146,
+       "sanitized": "frodo-adventurous-hobbit-sam-loyal-attendant"
+      },
+      {
+       "name": "Esika, God of the Tree",
+       "num_decks": 26964,
+       "sanitized": "esika-god-of-the-tree"
+      },
+      {
+       "name": "Bello, Bard of the Brambles",
+       "num_decks": 26923,
+       "sanitized": "bello-bard-of-the-brambles"
+      },
+      {
+       "name": "Hakbal of the Surging Soul",
+       "num_decks": 25916,
+       "sanitized": "hakbal-of-the-surging-soul"
+      },
+      {
+       "name": "Muldrotha, the Gravetide",
+       "num_decks": 25758,
+       "sanitized": "muldrotha-the-gravetide"
+      },
+      {
+       "name": "Rin and Seri, Inseparable",
+       "num_decks": 25713,
+       "sanitized": "rin-and-seri-inseparable"
+      },
+      {
+       "name": "Glarb, Calamity's Augur",
+       "num_decks": 24956,
+       "sanitized": "glarb-calamitys-augur"
+      },
+      {
+       "name": "Maralen, Fae Ascendant",
+       "num_decks": 24457,
+       "sanitized": "maralen-fae-ascendant"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
