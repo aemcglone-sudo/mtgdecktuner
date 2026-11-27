@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type ForgeGameResult,
@@ -12,7 +12,7 @@ import {
   takeGameBlocks,
   toForgeDck,
 } from "@commander-tuner/core";
-import { getDb } from "./db";
+import { getDb, getSetting, setSetting } from "./db";
 import { getDeck } from "./decks";
 import { analyze } from "./analyze";
 
@@ -23,24 +23,125 @@ import { analyze } from "./analyze";
  * source build instead of the release jar.
  */
 
+export interface ForgeInstall {
+  dir: string;
+  jar: string;
+  /** From the jar name, e.g. "2.0.17-SNAPSHOT". */
+  version: string;
+  /** Has Forge's newer (mobile-style) interface launcher. */
+  modern: boolean;
+}
+
 export interface ForgeStatus {
   ready: boolean;
   dir?: string;
   jar?: string;
+  version?: string;
   problem?: string;
+  /** Where the folder came from: chosen in the app, FORGE_DIR in .env.local, or found automatically. */
+  source?: "chosen" | "env" | "found";
+  /** Forge installs found on this computer, newest first. */
+  installs?: ForgeInstall[];
+  /** A newer install than the one in use, if one was found. */
+  newer?: ForgeInstall;
 }
 
-export function forgeStatus(): ForgeStatus {
-  const dir = process.env.FORGE_DIR;
-  if (!dir) return { ready: false, problem: "FORGE_DIR is not set. Add the folder where Forge is installed to apps/web/.env.local." };
-  if (!existsSync(dir)) return { ready: false, dir, problem: `FORGE_DIR does not exist: ${dir}` };
-  if (process.env.FORGE_CLASSPATH) return { ready: true, dir };
+const DESKTOP_JAR = /^forge-gui-desktop-(.+?)-jar-with-dependencies\.jar$/i;
+
+/** A folder is a usable Forge install if it has the desktop jar and the res folder. */
+export function inspectForgeDir(dir: string): ForgeInstall | { problem: string } {
+  if (!existsSync(dir)) return { problem: `This folder doesn't exist: ${dir}` };
+  let files: string[];
+  try {
+    files = readdirSync(dir);
+  } catch {
+    return { problem: `Can't read ${dir}.` };
+  }
   // Release archives ship forge-gui-desktop-<version>-jar-with-dependencies.jar; accept close variants.
-  const jars = readdirSync(dir).filter((f) => /^forge.*\.jar$/i.test(f));
-  const jar = jars.find((f) => /desktop.*with-dependencies/i.test(f)) ?? jars.find((f) => /with-dependencies/i.test(f)) ?? jars.find((f) => /desktop/i.test(f));
-  if (!jar) return { ready: false, dir, problem: `No Forge desktop .jar found in ${dir}. Point FORGE_DIR at the unpacked Forge folder (the one containing forge.sh and res).` };
-  if (!existsSync(join(dir, "res"))) return { ready: false, dir, jar, problem: `Forge's res folder is missing in ${dir}.` };
-  return { ready: true, dir, jar };
+  const jars = files.filter((f) => /^forge.*\.jar$/i.test(f));
+  const jar = jars.find((f) => DESKTOP_JAR.test(f)) ?? jars.find((f) => /desktop.*with-dependencies/i.test(f)) ?? jars.find((f) => /desktop/i.test(f));
+  if (!jar) return { problem: `No Forge desktop .jar in ${dir}. Choose the Forge folder (the one containing forge.command and res).` };
+  if (!files.includes("res")) return { problem: `Forge's res folder is missing in ${dir}.` };
+  return { dir, jar, version: DESKTOP_JAR.exec(jar)?.[1] ?? "unknown", modern: files.includes("forge-adventure.command") || files.includes("forge-adventure.sh") };
+}
+
+/** Compare Forge versions: 2.0.17-SNAPSHOT is newer than 2.0.16, older than 2.0.17. */
+export function compareForgeVersions(a: string, b: string): number {
+  const parse = (v: string) => {
+    const [num, tag] = v.split("-");
+    return { n: (num ?? "").split(".").map((x) => Number(x) || 0), snap: !!tag };
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < Math.max(pa.n.length, pb.n.length); i++) {
+    const d = (pa.n[i] ?? 0) - (pb.n[i] ?? 0);
+    if (d) return d;
+  }
+  return Number(pb.snap) - Number(pa.snap);
+}
+
+/** Look for Forge in the usual places: Applications, your home folder, Downloads (and one folder deeper). */
+export function findForgeInstalls(): ForgeInstall[] {
+  const home = homedir();
+  const roots = ["/Applications", join(home, "Applications"), home, join(home, "Downloads"), join(home, "Desktop")];
+  const seen = new Map<string, ForgeInstall>();
+  const consider = (dir: string) => {
+    const r = inspectForgeDir(dir);
+    if ("jar" in r) seen.set(r.dir, r);
+  };
+  for (const extra of [process.env.FORGE_DIR, getSetting("forgeDir")]) if (extra) consider(extra);
+  for (const root of roots) {
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(root).filter((e) => /forge/i.test(e));
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      const dir = join(root, e);
+      try {
+        if (!statSync(dir).isDirectory()) continue;
+        consider(dir);
+        for (const sub of readdirSync(dir).filter((x) => /forge/i.test(x))) {
+          const d2 = join(dir, sub);
+          if (statSync(d2).isDirectory()) consider(d2);
+        }
+      } catch {
+        /* unreadable folders are skipped */
+      }
+    }
+  }
+  return [...seen.values()].sort((a, b) => compareForgeVersions(b.version, a.version));
+}
+
+/**
+ * The Forge folder to use: the one you chose in the app, else the newest install found (FORGE_DIR
+ * included), so installing a newer Forge is picked up without editing settings.
+ * FORGE_CLASSPATH (development) runs a source build with FORGE_DIR as its working folder.
+ */
+export function forgeStatus(opts: { scan?: boolean } = {}): ForgeStatus {
+  if (process.env.FORGE_CLASSPATH && process.env.FORGE_DIR) return { ready: true, dir: process.env.FORGE_DIR, source: "env" };
+  const chosen = getSetting("forgeDir");
+  const installs = opts.scan || !chosen ? findForgeInstalls() : undefined;
+  const dir = chosen ?? installs?.[0]?.dir ?? process.env.FORGE_DIR;
+  const source: ForgeStatus["source"] = chosen ? "chosen" : dir === process.env.FORGE_DIR ? "env" : "found";
+  if (!dir) {
+    return { ready: false, installs, problem: "No Forge install found. Download Forge and unpack it into Applications (or your home folder), or set FORGE_DIR in apps/web/.env.local." };
+  }
+  const r = inspectForgeDir(dir);
+  if (!("jar" in r)) return { ready: false, dir, source, installs, problem: r.problem };
+  const newer = installs?.find((i) => i.dir !== r.dir && compareForgeVersions(i.version, r.version) > 0);
+  return { ready: true, dir: r.dir, jar: r.jar, version: r.version, source, installs, newer };
+}
+
+/** Use this Forge folder from now on (null = back to FORGE_DIR / automatic). */
+export function chooseForgeDir(dir: string | null): ForgeStatus {
+  if (dir) {
+    const r = inspectForgeDir(dir);
+    if (!("jar" in r)) throw new Error(r.problem);
+  }
+  setSetting("forgeDir", dir);
+  return forgeStatus({ scan: true });
 }
 
 export interface SimRequest {

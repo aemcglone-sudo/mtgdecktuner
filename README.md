@@ -142,6 +142,11 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 
 ## Simulated games (Forge)
 
+**Which Forge is used:** the app looks for Forge in Applications, your home folder, Downloads and Desktop (and one folder
+deeper) and uses the newest version it finds, including `FORGE_DIR` if set. To use a specific one, click **change** next to
+"Forge:" on the Play page or a deck's Simulate tab; choose "Go back to automatic" to undo.
+
+
 Each deck's report page can run four-player Commander games between your saved decks using
 [Forge](https://github.com/Card-Forge/forge), a free, open-source Magic engine with computer players.
 The app writes each deck as a Forge `.dck` file, runs `forge sim -f Commander`, and reads the results:

@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS sim_games (
   json       TEXT NOT NULL,
   PRIMARY KEY (sim_id, game)
 );
+CREATE TABLE IF NOT EXISTS app_settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS query_cache (
   key        TEXT PRIMARY KEY,
   json       TEXT NOT NULL,
@@ -131,4 +135,13 @@ export function getDb(): DB {
   }
   g.__ctDbVersion = DB_VERSION;
   return (g.__ctDb ??= openDb());
+}
+
+/** Small app-wide settings chosen in the UI (e.g. which Forge install to use). */
+export function getSetting(key: string): string | undefined {
+  return (getDb().prepare("SELECT value FROM app_settings WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+}
+export function setSetting(key: string, value: string | null): void {
+  if (value === null) getDb().prepare("DELETE FROM app_settings WHERE key = ?").run(key);
+  else getDb().prepare("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
 }

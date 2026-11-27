@@ -18,7 +18,7 @@ const PREFIX = "CT - ";
  */
 export function forgeDecksDir(): string {
   if (process.env.FORGE_DECKS_DIR) return process.env.FORGE_DECKS_DIR;
-  const dir = process.env.FORGE_DIR;
+  const dir = forgeStatus().dir;
   if (dir) {
     const props = join(dir, "forge.profile.properties");
     if (existsSync(props)) {

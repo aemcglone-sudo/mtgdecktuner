@@ -5,6 +5,7 @@ import { winRateInterval } from "@commander-tuner/core";
 import type { ForgeStatus, SimRecord } from "@/lib/forge";
 import { panel } from "./ui";
 import { SimLiveStatus } from "./SimLiveStatus";
+import { ForgePicker } from "./ForgePicker";
 import { BracketBadge, matchupWarnings, useBracketFits } from "./BracketBadge";
 import type { BracketFit } from "@/lib/bracketFit";
 import { fetchJson } from "./fetchJson";
@@ -89,11 +90,13 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
         <div className="rounded bg-[var(--bg)] p-3 text-sm space-y-1">
           <p className="text-[var(--warn)]">Forge is not set up yet: {status.problem}</p>
           <p className="text-[var(--muted)]">
-            Install Java 17 or newer and Forge, then set <code>FORGE_DIR</code> in <code>apps/web/.env.local</code>. Step-by-step
-            instructions are in the README under “Simulated games”.
+            Install Java 17 or newer and Forge (unpack Forge into Applications or your home folder); the app finds it
+            automatically, or choose its folder with “change” above. Step-by-step instructions are in the README under “Simulated games”.
           </p>
         </div>
       )}
+
+      <ForgePicker status={status} onChange={setStatus} />
 
       {status?.ready && (
         <div className="space-y-2 text-sm">

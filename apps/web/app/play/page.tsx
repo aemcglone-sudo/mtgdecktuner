@@ -7,6 +7,7 @@ import type { BracketFit } from "@/lib/bracketFit";
 import type { ExportResult } from "@/lib/forgePlay";
 import { BracketBadge, matchupWarnings, useBracketFits } from "@/components/BracketBadge";
 import { fetchJson } from "@/components/fetchJson";
+import { ForgePicker } from "@/components/ForgePicker";
 import { panel } from "@/components/ui";
 
 interface DeckItem {
@@ -149,6 +150,7 @@ export default function PlayPage() {
           <span className={step}>2</span>
           <h2 className="font-semibold">Open Forge</h2>
         </div>
+        <ForgePicker status={status} onChange={setStatus} />
         <div className="flex flex-wrap items-center gap-3">
           <button disabled={!!busy || !status?.ready} onClick={() => void open("modern")} className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
             {busy === "open" && ui === "modern" ? "Opening…" : "Open Forge (modern look)"}
