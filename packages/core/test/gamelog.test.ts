@@ -91,12 +91,30 @@ describe("Forge game log", () => {
   });
 });
 
+describe("finding confidence", () => {
+  it("needs enough games before calling a pattern strong", async () => {
+    const { findingConfidence } = await import("../src");
+    expect(findingConfidence(2, 3)).toBe("hint");
+    expect(findingConfidence(2, 4)).toBe("moderate");
+    expect(findingConfidence(1, 4)).toBe("hint");
+    expect(findingConfidence(6, 8)).toBe("strong");
+    expect(findingConfidence(2, 8)).toBe("hint");
+  });
+});
+
 describe("simulation evidence for tuning", () => {
   it("turns findings into prompt evidence and extra candidate roles", async () => {
     const { simEvidence, planCandidateQueries } = await import("../src");
-    const ins = simInsights([log], 3, seats[2]!);
+    // One game: everything is a hint, mentioned but not acted on.
+    const one = simEvidence(simInsights([log], 3, seats[2]!), 4);
+    expect(one.roles).toEqual([]);
+    expect(one.evidence.problems.every((p) => p.startsWith("(weak signal"))).toBe(true);
+    // Eight games showing the same thing: strong findings that drive candidate searches.
+    const eight = Array.from({ length: 8 }, (_, i) => ({ ...log, game: i + 1 }));
+    const ins = simInsights(eight, 3, seats[2]!);
+    expect(ins.findings.find((f) => f.id === "decked")).toMatchObject({ support: { games: 8, of: 8 }, confidence: "strong" });
     const { evidence, roles } = simEvidence(ins, 4, (n) => `deck:${n}`);
-    expect(evidence.problems.some((p) => p.startsWith("Ran out of cards"))).toBe(true);
+    expect(evidence.problems.some((p) => p.startsWith("Ran out of cards") && p.includes("seen in 8 of 8 games"))).toBe(true);
     expect(evidence.summary).toMatch(/won 0/);
     expect(evidence.keyCards.every((c) => c.startsWith("deck:"))).toBe(true);
     expect(roles).toContain("protection");

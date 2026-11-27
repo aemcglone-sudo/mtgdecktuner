@@ -62,6 +62,8 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
           <p className="text-sm text-[var(--muted)]">
             {sim.status === "running" ? "Running" : sim.status === "done" ? "Finished" : sim.status === "cancelled" ? "Cancelled" : "Failed"} · {n} of {sim.request.games} games ·
             started {new Date(sim.startedAt).toLocaleString()}
+            {sim.request.seed !== undefined && <span title="Forge's random seed: the same seed, decks and seats give the same shuffles"> · seed {sim.request.seed}</span>}
+            {sim.request.repeatOf && <> · repeat of <Link className="underline" href={`/sims/${sim.request.repeatOf}`}>#{sim.request.repeatOf}</Link></>}
             {sim.draws ? ` · ${sim.draws} draw${sim.draws === 1 ? "" : "s"}${sim.timeouts ? ` (${sim.timeouts} hit the time limit)` : ""}` : ""}
           </p>
           <div className="mt-2 flex items-start gap-3">
@@ -123,6 +125,8 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
             something when the ranges barely overlap.
           </p>
         </section>
+
+        {r.hasLogs && !running && <TestChange simId={sim.id} repeatOf={sim.request.repeatOf} hasSeed={sim.request.seed !== undefined} defaultGames={sim.request.games} deckName={name(1)} />}
 
         {!r.hasLogs && (
           <p className="text-sm text-[var(--muted)]">This run was made before game logs were recorded, so only the totals are available. Run it again to see each game.</p>
@@ -230,6 +234,90 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
   );
 }
 
+// ------------------------------------------------------------------ test a change
+
+interface Comparable {
+  id: number;
+  startedAt: string;
+  games: number;
+  sameSeed: boolean;
+  repeatOf?: number;
+  opponents: string[];
+}
+
+/** Repeat this run with the deck as it is now (same seed and opponents), or compare with another run. */
+function TestChange({ simId, repeatOf, hasSeed, defaultGames, deckName }: { simId: number; repeatOf?: number; hasSeed: boolean; defaultGames: number; deckName: string }) {
+  const [games, setGames] = useState(defaultGames);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<Comparable[]>([]);
+  const [other, setOther] = useState<string>("");
+  useEffect(() => {
+    fetchJson<{ runs: Comparable[] }>(`/api/sims/${simId}/comparable`)
+      .then((j) => {
+        setRuns(j.runs);
+        const pick = repeatOf ? j.runs.find((r) => r.id === repeatOf) : j.runs.find((r) => r.sameSeed);
+        if (pick) setOther(String(pick.id));
+      })
+      .catch(() => {});
+  }, [simId, repeatOf]);
+  const repeat = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetchJson<{ sim: { id: number } }>(`/api/sims/${simId}/repeat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ games }) });
+      window.location.href = `/sims/${r.sim.id}`;
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={`${panel} p-4 space-y-3`}>
+      <h2 className="font-semibold">Test a change</h2>
+      <p className="text-sm text-[var(--muted)] max-w-3xl">
+        To find out whether changes to <span className="text-[var(--ink)]">{deckName}</span> helped: change the deck (accept swaps in Tune),
+        then repeat this run. The repeat uses the same opponents, seats and seed, so each game starts from the same shuffles and the
+        two versions are compared game by game.
+      </p>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <button disabled={busy || !hasSeed} onClick={() => void repeat()} className="rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-50">
+          {busy ? "Starting…" : "Repeat this run with the current decks"}
+        </button>
+        <label>
+          Games{" "}
+          <select value={games} onChange={(e) => setGames(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+            {[...new Set([defaultGames, 8, 16, 32])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        {!hasSeed && <span className="text-xs text-[var(--muted)]">This run was made before seeds were saved; start a new run to test changes.</span>}
+        {games > defaultGames && hasSeed && <span className="text-xs text-[var(--muted)]">The first {defaultGames} games still pair with this run.</span>}
+      </div>
+      {runs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>Compare with</span>
+          <select value={other} onChange={(e) => setOther(e.target.value)} className="max-w-md rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+            <option value="">choose a run…</option>
+            {runs.map((r) => (
+              <option key={r.id} value={r.id}>
+                #{r.id} · {new Date(r.startedAt).toLocaleDateString()} · {r.games} games{r.sameSeed ? " · same seed (paired)" : ""}
+              </option>
+            ))}
+          </select>
+          <Link
+            href={other ? `/sims/compare?a=${other}&b=${simId}` : "#"}
+            aria-disabled={!other}
+            className={`rounded border px-3 py-1 ${other ? "border-[var(--accent)] text-[var(--accent)]" : "pointer-events-none border-[var(--line)] text-[var(--muted)]"}`}
+          >
+            Compare
+          </Link>
+        </div>
+      )}
+      {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------ insights
 
 const TONE: Record<SimFinding["severity"], string> = { bad: "var(--bad)", warn: "var(--warn)", info: "var(--muted)", good: "var(--ok)" };
@@ -297,6 +385,15 @@ function InsightsView({ ins, seatView, simId, name }: { ins: SeatInsights; seatV
           <li key={f.id} className="rounded border-l-4 bg-[var(--bg)] px-3 py-2 text-sm" style={{ borderColor: TONE[f.severity] }}>
             <span className="text-xs font-semibold uppercase tracking-wide mr-2" style={{ color: TONE[f.severity] }}>{TONE_LABEL[f.severity]}</span>
             <span className="font-medium">{f.title}.</span> {f.detail}
+            {f.support && f.severity !== "good" && f.id !== "threats" && (
+              <span
+                className="ml-2 whitespace-nowrap text-xs"
+                style={{ color: f.confidence === "hint" ? "var(--muted)" : "var(--ink)" }}
+                title="Strong: seen in most of 8+ games. Moderate: at least half of 4+ games. Hint: too few games or too rare; tuning won't act on it."
+              >
+                · seen in {f.support.games} of {f.support.of} {f.id === "dies-to-combat" || f.id === "dies-early" ? "losses" : "games"} · {f.confidence}
+              </span>
+            )}
             {f.cards && f.cards.length > 0 && f.id !== "threats" && f.id !== "win-cards" && (
               <div className="mt-1 text-xs text-[var(--muted)]"><CardList cards={f.cards} /></div>
             )}

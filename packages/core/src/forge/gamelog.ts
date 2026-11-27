@@ -423,6 +423,27 @@ export interface SimFinding {
   roles?: Role[];
   /** Cards the finding is about (traceability). */
   cards?: string[];
+  /** How many games showed it, out of how many it could have shown in. */
+  support?: { games: number; of: number };
+  /**
+   * How much to trust it: "strong" (seen in most of 8+ games), "moderate" (at least half of 4+ games),
+   * "hint" (too few games or too rare to act on). Tuning acts only on moderate and strong findings.
+   */
+  confidence?: "strong" | "moderate" | "hint";
+}
+
+/** Wilson 95% lower bound of a proportion. */
+const wilsonLow = (k: number, n: number) => {
+  if (!n) return 0;
+  const z = 1.96;
+  const p = k / n;
+  return Math.max(0, (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / (1 + (z * z) / n));
+};
+
+export function findingConfidence(k: number, of: number): NonNullable<SimFinding["confidence"]> {
+  if (of >= 8 && wilsonLow(k, of) >= 0.3) return "strong";
+  if (of >= 4 && k / of >= 0.5) return "moderate";
+  return "hint";
 }
 
 export interface CardPerformance {
@@ -563,7 +584,7 @@ export function simInsights(games: GameLog[], seat: number, info: SimSeatInfo): 
       .slice(0, 8),
     findings: [],
   };
-  ins.findings = findingsFor(ins, info, stats);
+  ins.findings = findingsFor(ins, info, stats).map((f) => withSupport(f, ins, stats, new Set(info.commanders)));
   return ins;
 }
 
@@ -667,6 +688,37 @@ function findingsFor(ins: SeatInsights, info: SimSeatInfo, stats: SeatGameStats[
   return f;
 }
 
+/** Per-game test for each finding, so its support is "seen in k of n games". */
+function withSupport(f: SimFinding, ins: SeatInsights, stats: SeatGameStats[], commanderNames: Set<string>): SimFinding {
+  const commanders = (s: SeatGameStats) => s.commanderCasts;
+  const losses = stats.filter((s) => s.result === "lost");
+  const count = (xs: SeatGameStats[], test: (s: SeatGameStats) => boolean) => ({ games: xs.filter(test).length, of: xs.length });
+  const tests: Record<string, () => { games: number; of: number }> = {
+    winning: () => count(stats, (s) => s.result === "won"),
+    losing: () => count(stats, (s) => s.result !== "won"),
+    "missed-lands": () => count(stats, (s) => s.missedLandDrops >= 1),
+    "slow-start": () => count(stats, (s) => (s.casts.find((c) => !commanderNames.has(c.card))?.round ?? 99) >= 3),
+    "no-commander": () => count(stats, (s) => !commanders(s).length),
+    "late-commander": () => count(stats, (s) => (commanders(s)[0] ?? 99) > 5),
+    "commander-removed": () => count(stats, (s) => commanders(s).length >= 3),
+    flood: () => count(stats, (s) => s.discards.length >= 1),
+    "stuck-cards": () => count(stats, (s) => s.discards.length >= 1),
+    "dies-to-combat": () => count(losses, (s) => /life total/.test(s.reason ?? "") && s.damageTaken > 0 && s.combatDamageTaken / s.damageTaken >= 0.6),
+    "dies-early": () => count(losses, (s) => (s.eliminatedRound ?? 99) <= 6),
+    decked: () => count(stats, (s) => /empty library/.test(s.reason ?? "")),
+    "board-lost": () => count(stats, (s) => s.permanentsLost >= 8),
+  };
+  const support = tests[f.id]?.() ?? { games: ins.games, of: ins.games };
+  // A win rate outside the fair-share range is already a statistical statement.
+  const confidence =
+    f.id === "winning" || f.id === "losing"
+      ? ins.games >= 8 ? "strong" : "moderate"
+      : tests[f.id]
+        ? findingConfidence(support.games, support.of)
+        : ins.games >= 8 ? "strong" : ins.games >= 4 ? "moderate" : "hint";
+  return { ...f, support, confidence };
+}
+
 /**
  * Split Forge output into finished game blocks (each ends with its "Game Result:" line) and the
  * unfinished remainder, so games can be stored as they finish.
@@ -692,8 +744,12 @@ export function simEvidence(ins: SeatInsights, seats: number, deckName: (forgeNa
   evidence: SimEvidence;
   roles: Role[];
 } {
-  const problems = ins.findings.filter((f) => f.severity === "bad" || f.severity === "warn");
+  // Act only on findings the games support; hints are mentioned but don't drive swaps.
+  const flagged = ins.findings.filter((f) => f.severity === "bad" || f.severity === "warn");
+  const problems = flagged.filter((f) => f.confidence !== "hint");
+  const hints = flagged.filter((f) => f.confidence === "hint");
   const roles = [...new Set(problems.flatMap((f) => f.roles ?? []))];
+  const sup = (f: SimFinding) => (f.support ? ` [seen in ${f.support.games} of ${f.support.of} games; ${f.confidence}]` : "");
   const key = new Set<string>(ins.damageSources.slice(0, 5).map((d) => d.card));
   for (const c of ins.cards) if (!c.land && c.gamesCast >= 2 && c.winsWhenCast / c.gamesCast >= 0.5 && ins.wins > 0) key.add(c.card);
   const weak = new Set<string>(ins.games >= 4 ? ins.neverCast : []);
@@ -705,7 +761,10 @@ export function simEvidence(ins: SeatInsights, seats: number, deckName: (forgeNa
       summary: `${ins.games} games at a ${seats}-player table: won ${ins.wins}${ins.draws ? `, ${ins.draws} draws` : ""}; a fair share is ${Math.round(100 / seats)}%.${
         ins.avgEliminationRound !== undefined ? ` Knocked out in round ${ins.avgEliminationRound} on average.` : ""
       }`,
-      problems: problems.map((f) => `${f.title}: ${f.detail}`),
+      problems: [
+        ...problems.map((f) => `${f.title}: ${f.detail}${sup(f)}`),
+        ...hints.map((f) => `(weak signal, do not act on it alone) ${f.title}${sup(f)}`),
+      ],
       keyCards: mapDeck(key),
       weakCards: mapDeck([...weak].filter((c) => !key.has(c))),
       threats: ins.threats.slice(0, 5).map((t) => t.card),

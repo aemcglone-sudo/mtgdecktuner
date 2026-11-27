@@ -49,6 +49,10 @@ export interface SimRequest {
   games: number;
   /** Seconds before Forge calls a game a draw. */
   clock: number;
+  /** Forge's random seed. The same seed, decks and seats give the same shuffles, so runs can be compared game by game. */
+  seed?: number;
+  /** The run this one repeats (same opponents and seed). */
+  repeatOf?: number;
 }
 
 export interface SimSeat {
@@ -170,6 +174,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     seats.push({ deckId: d!.id, name: d!.name, deckUpdatedAt: d!.updatedAt });
   }
 
+  req = { ...req, seed: req.seed ?? Math.floor(Math.random() * 2_000_000_000) };
   const record: SimRecord = {
     id: 0,
     deckId: req.deckIds[0]!,
@@ -190,7 +195,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
 
   const java = process.env.FORGE_JAVA || "java";
   const mem = process.env.FORGE_MEMORY || "3g";
-  const simArgs = ["sim", "-D", dir, "-d", ...files, "-f", "Commander", "-n", String(req.games), "-c", String(req.clock)];
+  const simArgs = ["sim", "-D", dir, "-d", ...files, "-f", "Commander", "-n", String(req.games), "-c", String(req.clock), "-s", String(req.seed)];
   const args = process.env.FORGE_CLASSPATH
     ? [`-Xmx${mem}`, "-Djava.awt.headless=true", "-cp", process.env.FORGE_CLASSPATH, "forge.view.Main", ...simArgs]
     : [`-Xmx${mem}`, "-Djava.awt.headless=true", "-jar", join(st.dir!, st.jar!), ...simArgs];
@@ -326,6 +331,14 @@ function summarize(games: ForgeGameResult[], seats: number, errors: string[]) {
     timeouts: games.filter((g) => g.timedOut).length,
     errors,
   };
+}
+
+/** Run again with the same opponents, seats and seed, using each deck as it is now. */
+export async function repeatSim(id: number, games?: number): Promise<SimRecord> {
+  const prev = getSim(id);
+  if (!prev) throw new Error("Simulation not found.");
+  if (prev.request.seed === undefined) throw new Error("That run has no recorded seed (it was made before seeds were saved), so it can't be repeated exactly. Start a new run instead.");
+  return startSim({ ...prev.request, games: games ?? prev.request.games, repeatOf: id });
 }
 
 export function cancelSim(id: number): SimRecord | undefined {

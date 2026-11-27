@@ -137,6 +137,7 @@ export function SuggestionsPanel({
                 {suggestion.sim.problems.length ? `: ${suggestion.sim.problems.map((p) => p.split(":")[0]).join("; ")}` : ""}.
               </span>
             )}
+            {suggestion.sim && anyAccepted && <RepeatRun simId={suggestion.sim.id} />}
             <span className="block mt-1 text-xs text-[var(--muted)]">
               {TUNING_MODELS.find((m) => suggestion.model.startsWith(m.id))?.label ?? suggestion.model}
               {cost !== undefined && ` · this run cost about ${formatUsd(cost)}`}
@@ -333,5 +334,35 @@ function BeforeAfter({ baseline, checks, auditing }: { baseline: Suggestion["bas
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** After accepting swaps that came from a simulation, re-run it with the same seed to see if they helped. */
+function RepeatRun({ simId }: { simId: number }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const res = await fetch(`/api/sims/${simId}/repeat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+            const j = (await res.json()) as { sim?: { id: number }; error?: string };
+            if (!res.ok || !j.sim) throw new Error(j.error ?? `HTTP ${res.status}`);
+            window.location.href = `/sims/${j.sim.id}`;
+          } catch (e) {
+            setError((e as Error).message);
+            setBusy(false);
+          }
+        }}
+        className="rounded border border-[var(--accent)] px-2 py-0.5 text-[var(--accent)] disabled:opacity-50"
+      >
+        {busy ? "Starting…" : `Test the accepted swaps: repeat simulation #${simId}`}
+      </button>
+      <span className="text-[var(--muted)]">Same opponents and shuffles, so the result shows whether the swaps helped.</span>
+      {error && <span className="text-[var(--bad)]">{error}</span>}
+    </span>
   );
 }

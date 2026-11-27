@@ -174,6 +174,20 @@ Every run now records each game's full log. The **Simulations** page lists all r
 
 Runs made before this update keep their totals but have no game logs.
 
+### Testing a change (seeds, repeats, comparisons)
+
+- Every run records Forge's random **seed**. The same seed, decks and seats give the same shuffles and the same games.
+- **Repeat this run** (on a run's page, or "Test the accepted swaps" in Tune) plays again with the same opponents, seats and
+  seed, using your deck as it is now. Game N of both runs starts from the same shuffles, so they're compared pair by pair.
+- **Compare** shows the verdict (Better / Probably better / Can't tell yet / Possibly worse / Worse), the cards that changed,
+  key numbers before and after, which problems went away, and every paired game. The verdict uses a sign test on paired games
+  (or Fisher's exact test on wins when runs can't be paired), so luck is accounted for. Expect "Can't tell yet" with few games:
+  once a changed card is drawn the games diverge, so 16–32 games are usually needed.
+- **Findings carry their evidence**: "seen in 5 of 8 games · moderate". Strong = most of 8+ games; moderate = at least half of
+  4+ games; hint = too few games or too rare. Tuning acts only on moderate and strong findings.
+- **Brackets**: every deck shows the bracket it's labeled with and the bracket its cards measure as (Game Changers, mass land
+  denial, extra-turn loops, two-card combos). Uneven tables are flagged.
+
 ## Gauntlet: opponents you didn't build (/gauntlet)
 
 Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:
