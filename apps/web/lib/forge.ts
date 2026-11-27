@@ -2,7 +2,16 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ForgeGameResult, parseForgeOutput, toForgeDck } from "@commander-tuner/core";
+import {
+  type ForgeGameResult,
+  type GameLog,
+  type SimSeatInfo,
+  forgeCardName,
+  parseForgeOutput,
+  parseGameLog,
+  takeGameBlocks,
+  toForgeDck,
+} from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { analyze } from "./analyze";
@@ -62,6 +71,8 @@ export interface SimRecord {
   errors: string[];
   startedAt: string;
   finishedAt?: string;
+  /** Each seat's Forge label and cards, kept so game logs can be read later even if the decks change. */
+  seatInfo?: SimSeatInfo[];
 }
 
 const g = globalThis as unknown as { __ctSims?: Map<number, ChildProcess> };
@@ -74,11 +85,13 @@ const load = (id: number): SimRecord | undefined => {
   return row ? ({ ...(JSON.parse(row.json) as SimRecord), id: row.id }) : undefined;
 };
 
-export function listSims(deckId: number): SimRecord[] {
-  const sims = (getDb().prepare("SELECT * FROM sims WHERE deck_id = ? ORDER BY id DESC LIMIT 20").all(deckId) as Row[]).map((r) => ({
-    ...(JSON.parse(r.json) as SimRecord),
-    id: r.id,
-  }));
+export function listSims(deckId?: number, limit = 20): SimRecord[] {
+  const rows = (
+    deckId === undefined
+      ? getDb().prepare("SELECT * FROM sims ORDER BY id DESC LIMIT ?").all(limit)
+      : getDb().prepare("SELECT * FROM sims WHERE deck_id = ? ORDER BY id DESC LIMIT ?").all(deckId, limit)
+  ) as Row[];
+  const sims = rows.map((r) => ({ ...(JSON.parse(r.json) as SimRecord), id: r.id }));
   // A run whose process is gone (the app restarted mid-run) can no longer finish.
   for (const s of sims) {
     if (s.status === "running" && !running.has(s.id)) {
@@ -89,6 +102,29 @@ export function listSims(deckId: number): SimRecord[] {
     }
   }
   return sims;
+}
+
+export function getSim(id: number): SimRecord | undefined {
+  const s = load(id);
+  if (s && s.status === "running" && !running.has(s.id)) return listSims(s.deckId, 100).find((x) => x.id === id);
+  return s;
+}
+
+/** Recent runs this deck played in, in any seat. */
+export function simsWithDeck(deckId: number, limit = 10): Array<SimRecord & { seat: number }> {
+  return listSims(undefined, 200)
+    .map((s) => ({ ...s, seat: s.seats.findIndex((x) => x.deckId === deckId) + 1 }))
+    .filter((s) => s.seat > 0 && s.seatInfo && s.games.length > 0)
+    .slice(0, limit);
+}
+
+export function simGames(simId: number): GameLog[] {
+  return (getDb().prepare("SELECT json FROM sim_games WHERE sim_id = ? ORDER BY game").all(simId) as Array<{ json: string }>).map((r) => JSON.parse(r.json) as GameLog);
+}
+
+export function simGame(simId: number, game: number): GameLog | undefined {
+  const r = getDb().prepare("SELECT json FROM sim_games WHERE sim_id = ? AND game = ?").get(simId, game) as { json: string } | undefined;
+  return r ? (JSON.parse(r.json) as GameLog) : undefined;
 }
 
 /**
@@ -107,6 +143,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
   const dir = mkdtempSync(join(tmpdir(), "ct-forge-"));
   const files: string[] = [];
   const seats: SimSeat[] = [];
+  const seatInfo: SimSeatInfo[] = [];
   for (const [i, d] of decks.entries()) {
     const a = await analyze(d!.text, d!.settings);
     const unverified = a.entries.filter((e) => !e.card).map((e) => e.inputName);
@@ -115,6 +152,14 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     const file = `seat${i + 1}.dck`;
     writeFileSync(join(dir, file), toForgeDck(label, a.entries));
     files.push(file);
+    const fn = (e: (typeof a.entries)[number]) => forgeCardName(e.card!);
+    seatInfo.push({
+      label,
+      commanders: a.entries.filter((e) => e.isCommander).map(fn),
+      cards: a.entries
+        .filter((e) => !e.isCommander)
+        .map((e) => ({ name: fn(e), mv: e.card!.cmc, land: /\bLand\b/.test(e.card!.typeLine.split(" // ")[0]!) })),
+    });
     seats.push({ deckId: d!.id, name: d!.name, deckUpdatedAt: d!.updatedAt });
   }
 
@@ -130,6 +175,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     timeouts: 0,
     errors: [],
     startedAt: new Date().toISOString(),
+    seatInfo,
   };
   const info = db.prepare("INSERT INTO sims (deck_id, json, created_at) VALUES (?, ?, ?)").run(record.deckId, JSON.stringify(record), record.startedAt);
   record.id = Number(info.lastInsertRowid);
@@ -144,19 +190,40 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
   const child = spawn(java, args, { cwd: st.dir, stdio: ["ignore", "pipe", "pipe"] });
   running.set(record.id, child);
 
+  // Each game's full log arrives when the game ends; store it and update the totals, then drop it from
+  // memory. Only lines that look like problems are kept for the final error check.
+  let buffer = "";
   let out = "";
   let errText = "";
-  const update = () => {
-    const parsed = parseForgeOutput(out, seats.length);
+  const results: ForgeGameResult[] = [];
+  const insertGame = db.prepare("INSERT OR REPLACE INTO sim_games (sim_id, game, json) VALUES (?, ?, ?)");
+  const takeGames = () => {
+    const { blocks, rest } = takeGameBlocks(buffer);
+    buffer = rest;
+    if (!blocks.length) return;
+    for (const block of blocks) {
+      out += block.split("\n").filter((l) => /Could not load deck|match cannot start|Exception|Unknown AI profile|Stopping slow match|^Game Result:/.test(l)).join("\n") + "\n";
+      const log = parseGameLog(block, seatInfo);
+      if (!log) continue;
+      insertGame.run(record.id, log.game, JSON.stringify(log));
+      results.push({
+        game: log.game,
+        turns: log.turns,
+        losses: log.stats.filter((s) => s.result === "lost").sort((x, y) => (x.eliminatedRound ?? 0) - (y.eliminatedRound ?? 0)).map((s) => ({ seat: s.seat, reason: s.reason ?? "" })),
+        winnerSeat: log.winnerSeat,
+        ms: log.ms,
+        timedOut: log.timedOut,
+      });
+    }
     const cur = load(record.id);
     if (!cur || cur.status !== "running") return;
-    Object.assign(cur, { games: parsed.games, wins: parsed.wins, draws: parsed.draws, timeouts: parsed.timeouts, errors: parsed.errors });
+    const parsed = summarize(results, seats.length, parseForgeOutput(out, seats.length).errors);
+    Object.assign(cur, parsed);
     save(cur);
   };
   child.stdout!.on("data", (chunk: Buffer) => {
-    const before = out.length;
-    out += chunk.toString();
-    if (out.slice(Math.max(0, before - 200)).includes("Game Result:")) update();
+    buffer += chunk.toString();
+    if (buffer.includes("Game Result:")) takeGames();
   });
   child.stderr!.on("data", (chunk: Buffer) => {
     errText = (errText + chunk.toString()).slice(-4000);
@@ -167,21 +234,31 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
   function finish(status: SimRecord["status"], error?: string) {
     running.delete(record.id);
     rmSync(dir, { recursive: true, force: true });
+    buffer += "\n";
+    takeGames();
+    out += buffer.split("\n").filter((l) => /Could not load deck|match cannot start|Exception|Unknown AI profile/.test(l)).join("\n");
     const cur = load(record.id);
     if (!cur || cur.status !== "running") return;
-    const parsed = parseForgeOutput(out, seats.length);
+    const parsed = summarize(results, seats.length, parseForgeOutput(out, seats.length).errors);
     Object.assign(cur, {
       status: parsed.errors.some((e) => /Could not load deck/.test(e)) ? "failed" : status,
-      games: parsed.games,
-      wins: parsed.wins,
-      draws: parsed.draws,
-      timeouts: parsed.timeouts,
+      ...parsed,
       errors: [...parsed.errors, ...(error ? [error] : [])],
       finishedAt: new Date().toISOString(),
     });
     save(cur);
   }
   return load(record.id)!;
+}
+
+function summarize(games: ForgeGameResult[], seats: number, errors: string[]) {
+  return {
+    games: [...games],
+    wins: Array.from({ length: seats }, (_, i) => games.filter((g) => g.winnerSeat === i + 1).length),
+    draws: games.filter((g) => g.winnerSeat === null).length,
+    timeouts: games.filter((g) => g.timedOut).length,
+    errors,
+  };
 }
 
 export function cancelSim(id: number): SimRecord | undefined {

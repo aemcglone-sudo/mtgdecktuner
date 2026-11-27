@@ -100,6 +100,8 @@ export interface CandidateContext {
   preset: BracketPreset;
   identity: Color[];
   rules?: CustomRule[];
+  /** Roles to search even when their checks pass (e.g. problems seen in simulated games). */
+  extraRoles?: Role[];
 }
 
 /**
@@ -125,6 +127,15 @@ export function planCandidateQueries(ctx: CandidateContext): CandidateQuery[] {
     }
     const rs = ROLE_SEARCH.find((r) => r.role === n.role)!;
     queries.push({ role: rs.role, tag: rs.tag, query: parts(rs.tag) });
+  }
+  for (const role of ctx.extraRoles ?? []) {
+    if (queries.some((q) => q.role === role)) continue;
+    if (role === "land") {
+      queries.push({ role: "land", tag: "land", query: [`t:land -t:basic`, identityClause(ctx.identity), "legal:commander", "game:paper", atCap ? "-is:gamechanger" : ""].filter(Boolean).join(" ") });
+      continue;
+    }
+    const rs = ROLE_SEARCH.find((r) => r.role === role);
+    if (rs) queries.push({ role: rs.role, tag: rs.tag, query: parts(rs.tag) });
   }
   if (!queries.length || highCurve) {
     for (const rs of ROLE_SEARCH.slice(0, 3)) {

@@ -8,6 +8,16 @@ import { CardName } from "./CardPreview";
 import { ProgressBar } from "./ProgressBar";
 import { TUNING_MODELS, formatUsd, runCost } from "@/lib/models";
 
+export interface SimRun {
+  id: number;
+  seat: number;
+  games: number;
+  wins: number;
+  startedAt: string;
+  opponents: string[];
+  deckUpdatedAt: string;
+}
+
 export function SuggestionsPanel({
   suggestion,
   checks,
@@ -23,6 +33,9 @@ export function SuggestionsPanel({
   onModelChange,
   onKeep,
   settingsSlot,
+  simRuns = [],
+  simId = null,
+  onSimChange,
 }: {
   suggestion: Suggestion | null;
   checks: Check[];
@@ -40,6 +53,10 @@ export function SuggestionsPanel({
   onKeep: (name: string, keep: boolean) => void;
   /** The plan / protection / Keep settings block. */
   settingsSlot?: React.ReactNode;
+  /** Simulation runs this deck played in, to learn from. */
+  simRuns?: SimRun[];
+  simId?: number | null;
+  onSimChange?: (id: number | null) => void;
 }) {
   const cost = suggestion ? runCost(suggestion.model, suggestion.usage) : undefined;
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
@@ -47,7 +64,7 @@ export function SuggestionsPanel({
   const anyAccepted = ok.some((s) => s.decision === "accepted");
 
   return (
-    <section className={`${panel} p-4 space-y-4`}>
+    <section id="tuning" className={`${panel} p-4 space-y-4 scroll-mt-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">Tuning suggestions</h2>
@@ -80,6 +97,24 @@ export function SuggestionsPanel({
               ))}
             </select>
           </label>
+          {simRuns.length > 0 && (
+            <label className="text-xs text-[var(--muted)]">
+              Learn from simulated games{" "}
+              <select
+                value={simId ?? ""}
+                disabled={generating}
+                onChange={(e) => onSimChange?.(e.target.value ? Number(e.target.value) : null)}
+                className="max-w-[22rem] rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
+              >
+                <option value="">no</option>
+                {simRuns.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    Run #{r.id}: won {r.wins} of {r.games} vs {r.opponents.join(", ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       </div>
 
@@ -95,6 +130,13 @@ export function SuggestionsPanel({
           <div className="rounded bg-[var(--bg)] p-3 text-sm">
             <span className="font-medium">Claude&apos;s summary: </span>
             {suggestion.summary}
+            {suggestion.sim && (
+              <span className="block mt-1 text-xs">
+                Used evidence from{" "}
+                <a className="underline" href={`/sims/${suggestion.sim.id}`}>simulation #{suggestion.sim.id}</a> ({suggestion.sim.games} games)
+                {suggestion.sim.problems.length ? `: ${suggestion.sim.problems.map((p) => p.split(":")[0]).join("; ")}` : ""}.
+              </span>
+            )}
             <span className="block mt-1 text-xs text-[var(--muted)]">
               {TUNING_MODELS.find((m) => suggestion.model.startsWith(m.id))?.label ?? suggestion.model}
               {cost !== undefined && ` · this run cost about ${formatUsd(cost)}`}

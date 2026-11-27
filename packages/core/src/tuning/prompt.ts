@@ -23,6 +23,23 @@ export interface TuningPromptInput {
   plan?: string;
   /** Combos in the deck (Commander Spellbook), as "A + B + C: result". */
   combos?: string[];
+  /** Evidence from simulated games (computed by the app from Forge logs). */
+  simulation?: SimEvidence;
+}
+
+export interface SimEvidence {
+  /** e.g. "8 games at a 4-player table, won 1". */
+  summary: string;
+  /** Problems seen, as "Title: detail". */
+  problems: string[];
+  /** Cards that did the work in wins (avoid cutting). */
+  keyCards: string[];
+  /** Cards rarely cast or often discarded (cut candidates). */
+  weakCards: string[];
+  /** Opponent cards that hurt this deck most (answers to these are valuable). */
+  threats: string[];
+  /** Swaps worth proposing for these problems, on top of role gaps. */
+  minSwaps: number;
 }
 
 const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.cmc} | ${c.typeLine}\n  ${c.oracleText.replace(/\n/g, " / ")}`;
@@ -32,7 +49,7 @@ const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.c
  * Scryfall oracle text already fetched. The model is asked only to choose and explain.
  */
 export function buildTuningPrompt(input: TuningPromptInput): { system: string; user: string } {
-  const needed = swapsNeeded(input.audit, input.preset);
+  const needed = Math.max(swapsNeeded(input.audit, input.preset), input.simulation?.minSwaps ?? 0);
   const { needs, surpluses } = roleGaps(input.audit, input.preset);
 
   const system = `You help tune a Magic: The Gathering Commander deck for ${input.preset.name}.
@@ -54,7 +71,13 @@ Every swap must make progress on GAPS or SURPLUS:
 - Do not replace a card with one that fills the same role at a higher mana value; that is a downgrade and the app rejects it.
 - Prefer adds that fill more than one role, especially ramp or removal on creatures or enchantments that work with the commander.
 - When the average mana value is too high, prefer cutting expensive cards and adding cheaper ones.
-The app computed that closing these gaps takes about ${needed} swaps. Propose at least ${needed} and at most ${needed + 4} swaps, best first. Give each a short, specific reason.`;
+${input.simulation ? `
+SIMULATED GAMES, when given, are real evidence from AI-played games of this exact list:
+- Swaps that address a listed PROBLEM count as progress even when no role is under GAPS.
+- Prefer cutting cards listed as RARELY CAST OR DISCARDED; never cut cards listed as DID THE WORK.
+- Answers to the listed THREATS are valuable adds, but only from CANDIDATES.
+- Mention the simulation in a swap's reason only when it motivated that swap.
+` : ""}The app computed that closing these gaps takes about ${needed} swaps. Propose at least ${needed} and at most ${needed + 4} swaps, best first. Give each a short, specific reason.`;
 
   const gapLines = needs.length
     ? needs.map((n) => `- ${n.label}: ${n.current} now, target ${n.target}${n.short ? ` (short by ${n.short})` : ""}`).join("\n")
@@ -89,7 +112,18 @@ ${input.combos?.length ? input.combos.join("\n") : "- None found"}
 NEVER CUT
 ${[...(input.keep ?? []), ...(input.protectedLines ?? [])].join("\n") || "- (none)"}
 ${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}
-GAPS (computed by the app)
+${input.simulation ? `SIMULATED GAMES (Forge AI vs AI, counted by the app)
+${input.simulation.summary}
+PROBLEMS
+${input.simulation.problems.map((p) => `- ${p}`).join("\n") || "- None stood out"}
+DID THE WORK
+${input.simulation.keyCards.join(", ") || "- (none identified)"}
+RARELY CAST OR DISCARDED (Forge does not log draws, so some were never drawn)
+${input.simulation.weakCards.join(", ") || "- (none)"}
+THREATS (opponent cards that dealt it the most damage)
+${input.simulation.threats.join(", ") || "- (none)"}
+
+` : ""}GAPS (computed by the app)
 ${gapLines}
 
 SURPLUS (computed by the app)

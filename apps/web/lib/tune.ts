@@ -10,9 +10,15 @@ import {
   buildTuningPrompt,
   checkSwaps,
   getPreset,
+  forgeCardName,
   isVerified,
   planCandidateQueries,
+  simEvidence,
+  type Role,
+  type SimEvidence,
 } from "@commander-tuner/core";
+import { getSim, simGames } from "./forge";
+import { insightsFor } from "./simReport";
 import type Anthropic from "@anthropic-ai/sdk";
 import { getDb } from "./db";
 import { type DeckRow, getDeck, updateDeck } from "./decks";
@@ -46,6 +52,8 @@ export interface Suggestion {
   queries: string[];
   model: string;
   usage: { inputTokens: number; outputTokens: number };
+  /** The simulation run whose evidence was used, if any. */
+  sim?: { id: number; seat: number; games: number; problems: string[] };
 }
 
 const imagesOf = (c: Card) => (c.faceImageUris?.length ? c.faceImageUris : c.imageUri ? [c.imageUri] : []);
@@ -54,7 +62,11 @@ const imagesOf = (c: Card) => (c.faceImageUris?.length ? c.faceImageUris : c.ima
  * Candidates from Scryfall → Claude picks swaps from them → code checks every swap.
  * Nothing here asks the model for numbers or card text.
  */
-export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress) => void, opts: { model?: string; client?: Anthropic } = {}): Promise<Suggestion> {
+export async function generateSuggestion(
+  deck: DeckRow,
+  onProgress: (p: Progress) => void,
+  opts: { model?: string; client?: Anthropic; simId?: number } = {},
+): Promise<Suggestion> {
   const model = getTuningModel(opts.model);
   const job = analysisJob(deck);
   const relay = (p: Progress) => onProgress({ pct: Math.round(p.pct * 0.2), stage: `Auditing: ${p.stage}` });
@@ -69,7 +81,21 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
   const identity = a.validation.commanderIdentity;
   const ctx = { deck: a.entries, preset, identity, rules: a.rules, gameChangers: a.audit.metrics.gameChangers!.value };
 
-  const queries = planCandidateQueries({ audit: a.audit, preset, identity, rules: a.rules });
+  // Evidence from simulated games this deck played (any seat), computed from the Forge logs.
+  let sim: { evidence: SimEvidence; roles: Role[]; meta: NonNullable<Suggestion["sim"]> } | undefined;
+  if (opts.simId) {
+    const run = getSim(opts.simId);
+    const seat = run ? run.seats.findIndex((s) => s.deckId === deck.id) + 1 : 0;
+    if (!run || !seat) throw new Error("This deck did not play in that simulation run.");
+    const games = simGames(run.id);
+    const ins = insightsFor(run, games).find((i) => i.seat === seat);
+    if (!ins || !ins.games) throw new Error("That simulation run has no recorded games to learn from yet.");
+    const byForge = new Map(a.entries.filter(isVerified).map((e) => [forgeCardName(e.card), e.card.name]));
+    const { evidence, roles } = simEvidence(ins, run.seats.length, (n) => byForge.get(n) ?? n);
+    sim = { evidence, roles, meta: { id: run.id, seat, games: ins.games, problems: evidence.problems } };
+  }
+
+  const queries = planCandidateQueries({ audit: a.audit, preset, identity, rules: a.rules, extraRoles: sim?.roles });
   const scryfall = getScryfall();
   const results = [];
   for (const [i, q] of queries.entries()) {
@@ -83,7 +109,7 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
   const keep = [...new Set([...DEFAULT_NEVER_CUT, ...(deck.settings.keep ?? [])])];
   const previous = latestSuggestion(deck.id);
   const avoid = previous?.swaps.filter((s) => s.decision === "rejected").map((s) => `${s.cutName ?? s.cut} -> ${s.addName ?? s.add}`);
-  const needed = swapsNeeded(a.audit, preset);
+  const needed = Math.max(swapsNeeded(a.audit, preset), sim?.evidence.minSwaps ?? 0);
   const protectedBy = new Map(a.protectedCards);
   const prompt = buildTuningPrompt({
     commanders,
@@ -96,6 +122,7 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
     plan: deck.settings.plan,
     protectedLines: a.protectedCards.map(([n, rule]) => `${n} (${rule})`),
     combos: a.audit.combos.map((c) => `${c.cards.join(" + ")}: ${c.produces.slice(0, 3).join(", ")}`),
+    simulation: sim?.evidence,
   });
   const asking = `Asking ${model.label} to choose from ${candidates.length} candidates (this can take a minute)`;
   onProgress({ pct: 50, stage: asking });
@@ -140,6 +167,7 @@ export async function generateSuggestion(deck: DeckRow, onProgress: (p: Progress
     queries: queries.map((q) => q.query),
     model: plan.model,
     usage: plan.usage,
+    ...(sim ? { sim: sim.meta } : {}),
   };
   const info = getDb().prepare("INSERT INTO suggestions (deck_id, json, created_at) VALUES (?, ?, ?)").run(deck.id, JSON.stringify(data), createdAt);
   return { id: Number(info.lastInsertRowid), deckId: deck.id, createdAt, ...data };

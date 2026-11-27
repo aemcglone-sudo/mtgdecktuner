@@ -13,7 +13,7 @@ const label = (d: { id: number; name: string }, all: Array<{ id: number; name: s
   all.filter((x) => x.name === d.name).length > 1 ? `${d.name} #${d.id}` : d.name;
 
 /** AI-vs-AI Commander games in Forge: this deck against up to three of your other decks. */
-export function SimulationPanel({ deckId }: { deckId: string }) {
+export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStarted?: () => void }) {
   const [status, setStatus] = useState<ForgeStatus | null>(null);
   const [decks, setDecks] = useState<Array<{ id: number; name: string; gauntlet?: { label: string } }>>([]);
   const [opponents, setOpponents] = useState<number[]>([]);
@@ -57,6 +57,7 @@ export function SimulationPanel({ deckId }: { deckId: string }) {
     try {
       await fetchJson(`/api/decks/${deckId}/sims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opponents, games, clock }) });
       await refresh();
+      onStarted?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -159,7 +160,7 @@ export function SimulationPanel({ deckId }: { deckId: string }) {
               const n = s.games.length;
               return (
                 <li key={s.id} className="tabular-nums">
-                  {new Date(s.startedAt).toLocaleString()} · vs {s.seats.slice(1).map((x) => x.name).join(", ")} · this deck won {s.wins[0]} of {n}
+                  <a className="text-[var(--accent)] hover:underline" href={`/sims/${s.id}`}>#{s.id}</a> · {new Date(s.startedAt).toLocaleString()} · vs {s.seats.slice(1).map((x) => x.name).join(", ")} · this deck won {s.wins[0]} of {n}
                   {n ? ` (${pct(s.wins[0]! / n)})` : ""} · {s.status}
                 </li>
               );
@@ -185,6 +186,7 @@ function SimResult({ sim, onCancel }: { sim: SimRecord; onCancel: () => void }) 
         <span className="text-[var(--muted)]">
           {n} of {sim.request.games} games · started {new Date(sim.startedAt).toLocaleTimeString()}
         </span>
+        <a href={`/sims/${sim.id}`} className="text-[var(--accent)] hover:underline">Open the full report: each game, insights, tuning →</a>
         {sim.status === "running" && (
           <button onClick={onCancel} className="ml-auto text-xs text-[var(--muted)] hover:underline">
             Cancel

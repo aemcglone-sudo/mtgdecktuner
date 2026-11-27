@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <a href="/" className="hover:underline">Import</a>
               <a href="/build" className="hover:underline">Build</a>
               <a href="/gauntlet" className="hover:underline">Gauntlet</a>
+              <a href="/sims" className="hover:underline">Simulations</a>
             </nav>
             <span className="ml-auto hidden text-sm text-[var(--muted)] sm:inline">card data from Scryfall · counts computed in code</span>
           </div>

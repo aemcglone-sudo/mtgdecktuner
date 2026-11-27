@@ -66,7 +66,7 @@ export function parseForgeOutput(text: string, seats: number): ForgeRunSummary {
     if (/^Stopping slow match as draw/.test(line)) pendingTimeout = true;
     const turn = /^(?:Turn: Turn|Game Outcome: Turn) (\d+)\b/.exec(line);
     if (turn) lastTurn = Math.max(lastTurn ?? 0, Number(turn[1]));
-    const lost = /^Game Outcome: Ai\((\d+)\)-.* has lost because (.+)$/.exec(line);
+    const lost = /^Game Outcome: Ai\((\d+)\)-.* has lost (?:because (?:of )?)?(.+)$/.exec(line);
     if (lost && !losses.some((l) => l.seat === Number(lost[1]))) losses.push({ seat: Number(lost[1]), reason: lost[2]! });
     if (/Could not load deck|match cannot start|Exception|Unknown AI profile/i.test(line) && !/^\s*at /.test(raw)) errors.push(line);
     const won = /^Game Result: Game (\d+) ended in (\d+) ms\. Ai\((\d+)\)-.* has won!/.exec(line);

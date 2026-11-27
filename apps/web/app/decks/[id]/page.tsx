@@ -11,7 +11,7 @@ import { CurveChart } from "@/components/CurveChart";
 import { ProgressBar } from "@/components/ProgressBar";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 import { CombosPanel } from "@/components/CombosPanel";
-import { SuggestionsPanel } from "@/components/SuggestionsPanel";
+import { type SimRun, SuggestionsPanel } from "@/components/SuggestionsPanel";
 import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
@@ -118,6 +118,16 @@ export default function DeckReportPage() {
       localStorage.setItem("ct.tuningModel", id);
     } catch {}
   };
+  // Simulation runs to learn from; "?sim=<id>" (from a simulation report) preselects one.
+  const [simRuns, setSimRuns] = useState<SimRun[]>([]);
+  const [simId, setSimId] = useState<number | null>(null);
+  useEffect(() => {
+    const want = Number(new URLSearchParams(window.location.search).get("sim")) || null;
+    if (want) setSimId(want);
+    fetchJson<{ runs: SimRun[] }>(`/api/decks/${id}/sim-runs`)
+      .then((j) => setSimRuns(j.runs))
+      .catch(() => {});
+  }, [id]);
   useEffect(() => {
     fetchJson<{ suggestion: Suggestion | null }>(`/api/decks/${id}/suggest`)
       .then((j) => setSuggestion(j.suggestion))
@@ -131,7 +141,7 @@ export default function DeckReportPage() {
       const res = await fetch(`/api/decks/${id}/suggest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model }),
+        body: JSON.stringify({ model, simId: simId ?? undefined }),
       });
       const out = await readNdjson<{ suggestion?: Suggestion }>(res, setSgProgress);
       if (out.error || !out.suggestion) throw new Error(out.error ?? "No suggestion returned");
@@ -141,7 +151,7 @@ export default function DeckReportPage() {
     } finally {
       setGenerating(false);
     }
-  }, [id, model]);
+  }, [id, model, simId]);
   const decide = useCallback(
     async (swap: StoredSwap, action: "accept" | "reject" | "undo") => {
       if (!suggestion) return;
@@ -171,6 +181,11 @@ export default function DeckReportPage() {
     const t = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(t);
   }, [data]);
+
+  const loaded = !!data?.analysis;
+  useEffect(() => {
+    if (loaded && window.location.hash === "#tuning") document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" });
+  }, [loaded]);
 
   if (!data)
     return (
@@ -301,6 +316,9 @@ export default function DeckReportPage() {
         model={model}
         onModelChange={chooseModel}
         onKeep={toggleKeep}
+        simRuns={simRuns}
+        simId={simId}
+        onSimChange={setSimId}
         settingsSlot={
           <TuningSettings
             plan={settings.plan ?? ""}

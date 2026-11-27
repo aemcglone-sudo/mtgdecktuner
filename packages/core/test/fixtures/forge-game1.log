@@ -1,0 +1,718 @@
+Mulligan: Ai(4)-Seluma-Sample has mulliganed down to 7 cards.
+Mulligan: Ai(2)-Seluma-Built has mulliganed down to 7 cards.
+Mulligan: Ai(4)-Seluma-Sample has kept a hand of 7 cards
+Mulligan: Ai(1)-HeiBai-User has kept a hand of 7 cards
+Mulligan: Ai(2)-Seluma-Built has kept a hand of 7 cards
+Mulligan: Ai(3)-HeiBai-Built has kept a hand of 7 cards
+Turn: Turn 1 (Ai(4)-Seluma-Sample)
+Land: Ai(4)-Seluma-Sample played Castle Ardenvale (320)
+Turn: Turn 2 (Ai(1)-HeiBai-User)
+Land: Ai(1)-HeiBai-User played Snow-Covered Plains (76)
+Add To Stack: Ai(1)-HeiBai-User cast Enlightened Tutor
+Turn: Turn 3 (Ai(2)-Seluma-Built)
+Land: Ai(2)-Seluma-Built played Plains (164)
+Turn: Turn 4 (Ai(3)-HeiBai-Built)
+Land: Ai(3)-HeiBai-Built played Island (251)
+Turn: Turn 5 (Ai(4)-Seluma-Sample)
+Land: Ai(4)-Seluma-Sample played Emeria, the Sky Ruin (323)
+Turn: Turn 6 (Ai(1)-HeiBai-User)
+Land: Ai(1)-HeiBai-User played Snow-Covered Forest (62)
+Add To Stack: Ai(1)-HeiBai-User cast Sythis, Harvest's Hand
+Turn: Turn 7 (Ai(2)-Seluma-Built)
+Land: Ai(2)-Seluma-Built played Plains (162)
+Add To Stack: Ai(2)-Seluma-Built cast Gleaming Splendor
+Turn: Turn 8 (Ai(3)-HeiBai-Built)
+Land: Ai(3)-HeiBai-Built played Forest (228)
+Add To Stack: Ai(3)-HeiBai-Built cast Destiny Spinner
+Turn: Turn 9 (Ai(4)-Seluma-Sample)
+Land: Ai(4)-Seluma-Sample played Field of Ruin (331)
+Add To Stack: Ai(4)-Seluma-Sample cast Righteous Valkyrie
+Turn: Turn 10 (Ai(1)-HeiBai-User)
+Land: Ai(1)-HeiBai-User played Watery Grave (98)
+Turn: Turn 11 (Ai(2)-Seluma-Built)
+Land: Ai(2)-Seluma-Built played Plains (167)
+Add To Stack: Ai(2)-Seluma-Built cast The Book of Exalted Deeds
+Turn: Turn 12 (Ai(3)-HeiBai-Built)
+Land: Ai(3)-HeiBai-Built played Wooded Foothills (300)
+Life: Life: Ai(3)-HeiBai-Built 40 > 39
+Zone Change: Wooded Foothills (300) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built activated Wooded Foothills
+Life: Life: Ai(3)-HeiBai-Built 39 > 37
+Combat: Ai(3)-HeiBai-Built assigned Destiny Spinner (214) to attack Ai(2)-Seluma-Built.
+Combat: Ai(2)-Seluma-Built didn't block Destiny Spinner (214).
+Damage: Destiny Spinner (214) deals 2 combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 40 > 38
+Add To Stack: Ai(3)-HeiBai-Built cast Enchantress's Presence
+Turn: Turn 13 (Ai(4)-Seluma-Sample)
+Land: Ai(4)-Seluma-Sample played Plains (364)
+Add To Stack: Ai(4)-Seluma-Sample cast Oblivion Ring
+Add To Stack: Ai(4)-Seluma-Sample triggered Oblivion Ring targeting [Destiny Spinner (214)]
+Zone Change: Destiny Spinner (214) was put into Exile from Battlefield.
+Combat: Ai(4)-Seluma-Sample assigned Righteous Valkyrie (381) to attack Ai(2)-Seluma-Built.
+Combat: Ai(2)-Seluma-Built didn't block Righteous Valkyrie (381).
+Damage: Righteous Valkyrie (381) deals 2 combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 38 > 36
+Turn: Turn 14 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User cast Rampant Growth
+Combat: Ai(1)-HeiBai-User assigned Sythis, Harvest's Hand (88) to attack Ai(4)-Seluma-Sample.
+Combat: Ai(4)-Seluma-Sample didn't block Sythis, Harvest's Hand (88).
+Damage: Sythis, Harvest's Hand (88) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Life: Life: Ai(4)-Seluma-Sample 40 > 39
+Turn: Turn 15 (Ai(2)-Seluma-Built)
+Add To Stack: Ai(2)-Seluma-Built cast Archaeomancer's Map
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Land: Ai(2)-Seluma-Built played Plains (156)
+Turn: Turn 16 (Ai(3)-HeiBai-Built)
+Land: Ai(3)-HeiBai-Built played Jetmir's Garden (252)
+Add To Stack: Ai(3)-HeiBai-Built cast Honden of Infinite Rage
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Add To Stack: Ai(2)-Seluma-Built cast Swords to Plowshares targeting [Righteous Valkyrie (381)]
+Zone Change: Righteous Valkyrie (381) was put into Exile from Battlefield.
+Life: Life: Ai(4)-Seluma-Sample 39 > 41
+Turn: Turn 17 (Ai(4)-Seluma-Sample)
+Land: Ai(4)-Seluma-Sample played Plains (376)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(4)-Seluma-Sample cast Wrath of God
+Zone Change: Sythis, Harvest's Hand (88) was put into Graveyard from Battlefield.
+Turn: Turn 18 (Ai(1)-HeiBai-User)
+Land: Ai(1)-HeiBai-User played Snow-Covered Island (69)
+Add To Stack: Ai(1)-HeiBai-User cast Flickering Hound
+Turn: Turn 19 (Ai(2)-Seluma-Built)
+Zone Change: Treasure Token (529) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Seluma-Built cast Chronicle of Victory
+Turn: Turn 20 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Infinite Rage targeting [Ai(2)-Seluma-Built]
+Damage: Honden of Infinite Rage (244) deals 1 non-combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 36 > 35
+Land: Ai(3)-HeiBai-Built played Plains (268)
+Add To Stack: Ai(3)-HeiBai-Built cast Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Shared Purpose
+Turn: Turn 21 (Ai(4)-Seluma-Sample)
+Add To Stack: Ai(4)-Seluma-Sample cast Seluma, Light of Aysen
+Turn: Turn 22 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User cast Path to Exile targeting [Hei Bai, Forest Guardian (302)]
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(1)-HeiBai-User cast Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered Hei Bai, Forest Guardian
+Turn: Turn 23 (Ai(2)-Seluma-Built)
+Add To Stack: Ai(2)-Seluma-Built cast Seluma, Light of Aysen
+Add To Stack: Ai(2)-Seluma-Built triggered Chronicle of Victory
+Land: Ai(2)-Seluma-Built played Plains (158)
+Add To Stack: Ai(2)-Seluma-Built cast Sol Ring
+Add To Stack: Ai(2)-Seluma-Built cast Sword of the Animist
+Turn: Turn 24 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Infinite Rage targeting [Ai(2)-Seluma-Built]
+Damage: Honden of Infinite Rage (244) deals 2 non-combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 35 > 33
+Land: Ai(3)-HeiBai-Built played White Lotus Hideout (298)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built cast Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Kyoshi Island Plaza
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Shared Purpose
+Turn: Turn 25 (Ai(4)-Seluma-Sample)
+Add To Stack: Ai(4)-Seluma-Sample cast Lightning Greaves
+Add To Stack: Ai(4)-Seluma-Sample activated Lightning Greaves targeting [Seluma, Light of Aysen (403)]
+Combat: Ai(4)-Seluma-Sample assigned Seluma, Light of Aysen (403) to attack Ai(3)-HeiBai-Built.
+Combat: Ai(3)-HeiBai-Built didn't block Seluma, Light of Aysen (403).
+Damage: Seluma, Light of Aysen (403) deals 4 combat damage to Ai(3)-HeiBai-Built.
+Life: Life: Ai(3)-HeiBai-Built 37 > 33
+Add To Stack: Ai(4)-Seluma-Sample cast Tocasia's Welcome
+Turn: Turn 26 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Honden of Seeing Winds
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Land: Ai(1)-HeiBai-User played Command Tower (11)
+Add To Stack: Ai(1)-HeiBai-User cast Into the North
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(1)-HeiBai-User cast Go-Shintai of Life's Origin
+Add To Stack: Ai(1)-HeiBai-User triggered Flickering Hound targeting [Hei Bai, Forest Guardian (100)]
+Zone Change: Hei Bai, Forest Guardian (100) was put into Exile from Battlefield.
+Add To Stack: Ai(1)-HeiBai-User triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered Southern Air Temple
+Add To Stack: Ai(1)-HeiBai-User triggered Southern Air Temple
+Add To Stack: Ai(1)-HeiBai-User triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(1)-HeiBai-User triggered Southern Air Temple
+Turn: Turn 27 (Ai(2)-Seluma-Built)
+Add To Stack: Ai(2)-Seluma-Built cast Kindred Judgment
+Add To Stack: Ai(4)-Seluma-Sample cast Flawless Maneuver
+Zone Change: Go-Shintai of Shared Purpose (237) was put into Graveyard from Battlefield.
+Zone Change: Spirit Token (601) was put into Graveyard from Battlefield.
+Zone Change: Spirit Token (602) was put into Graveyard from Battlefield.
+Zone Change: Hei Bai, Forest Guardian (302) was put into Graveyard from Battlefield.
+Zone Change: Spirit Token (616) was put into Graveyard from Battlefield.
+Zone Change: Spirit Token (617) was put into Graveyard from Battlefield.
+Zone Change: Spirit Token (618) was put into Graveyard from Battlefield.
+Zone Change: Flickering Hound (26) was put into Graveyard from Battlefield.
+Zone Change: Hei Bai, Forest Guardian (100) was put into Graveyard from Battlefield.
+Zone Change: Go-Shintai of Life's Origin (30) was put into Graveyard from Battlefield.
+Zone Change: Shrine Token (645) was put into Graveyard from Battlefield.
+Zone Change: Treasure Token (633) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Seluma-Built activated Sword of the Animist targeting [Seluma, Light of Aysen (201)]
+Combat: Ai(2)-Seluma-Built assigned Seluma, Light of Aysen (201) to attack Ai(4)-Seluma-Sample.
+Add To Stack: Ai(2)-Seluma-Built triggered Sword of the Animist
+Combat: Ai(4)-Seluma-Sample didn't block Seluma, Light of Aysen (201).
+Damage: Seluma, Light of Aysen (201) deals 7 combat damage to Ai(4)-Seluma-Sample.
+Life: Life: Ai(4)-Seluma-Sample 41 > 34
+Turn: Turn 28 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Infinite Rage targeting [Ai(2)-Seluma-Built]
+Damage: Honden of Infinite Rage (244) deals 2 non-combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 33 > 31
+Land: Ai(3)-HeiBai-Built played Misty Rainforest (257)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Life: Life: Ai(3)-HeiBai-Built 33 > 32
+Zone Change: Misty Rainforest (257) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built activated Misty Rainforest
+Life: Life: Ai(3)-HeiBai-Built 32 > 30
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built cast Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Kyoshi Island Plaza
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built cast The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Add To Stack: Ai(3)-HeiBai-Built triggered Kyoshi Island Plaza
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Hidden Cruelty
+Discard: Ai(3)-HeiBai-Built discards Forest (227).
+Discard: Ai(3)-HeiBai-Built discards Exotic Orchard (222).
+Turn: Turn 29 (Ai(4)-Seluma-Sample)
+Combat: Ai(4)-Seluma-Sample assigned Seluma, Light of Aysen (403) to attack Ai(2)-Seluma-Built.
+Combat: Ai(2)-Seluma-Built didn't block Seluma, Light of Aysen (403).
+Damage: Seluma, Light of Aysen (403) deals 4 combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 31 > 27
+Turn: Turn 30 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Honden of Seeing Winds
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Land: Ai(1)-HeiBai-User played Snow-Covered Swamp (82)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(4)-Seluma-Sample activated Castle Ardenvale
+Add To Stack: Ai(4)-Seluma-Sample triggered Tocasia's Welcome
+Add To Stack: Ai(1)-HeiBai-User cast Sanctum of All
+Add To Stack: Ai(1)-HeiBai-User triggered Southern Air Temple
+Turn: Turn 31 (Ai(2)-Seluma-Built)
+Land: Ai(2)-Seluma-Built played Plains (163)
+Combat: Ai(2)-Seluma-Built assigned Seluma, Light of Aysen (201) to attack Ai(3)-HeiBai-Built.
+Add To Stack: Ai(2)-Seluma-Built triggered Sword of the Animist
+Combat: Ai(3)-HeiBai-Built didn't block Seluma, Light of Aysen (201).
+Damage: Seluma, Light of Aysen (201) deals 7 combat damage to Ai(3)-HeiBai-Built.
+Life: Life: Ai(3)-HeiBai-Built 30 > 23
+Add To Stack: Ai(2)-Seluma-Built cast Battle Angels of Tyr
+Add To Stack: Ai(2)-Seluma-Built triggered Chronicle of Victory
+Zone Change: Treasure Token (665) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Seluma-Built cast Angel of the Ruins
+Add To Stack: Ai(2)-Seluma-Built triggered Chronicle of Victory
+Add To Stack: Ai(2)-Seluma-Built triggered Angel of the Ruins targeting [Go-Shintai of Hidden Cruelty (234), Kyoshi Island Plaza (255)]
+Zone Change: Go-Shintai of Hidden Cruelty (234) was put into Exile from Battlefield.
+Zone Change: Kyoshi Island Plaza (255) was put into Exile from Battlefield.
+Turn: Turn 32 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Infinite Rage targeting [Ai(2)-Seluma-Built]
+Damage: Honden of Infinite Rage (244) deals 2 non-combat damage to Ai(2)-Seluma-Built.
+Life: Life: Ai(2)-Seluma-Built 27 > 25
+Land: Ai(3)-HeiBai-Built played The World Tree (292)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built cast Cloudshift targeting [Hei Bai, Forest Guardian (302)]
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Add To Stack: Ai(3)-HeiBai-Built cast Ephemerate targeting [Hei Bai, Forest Guardian (302)]
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built cast Thassa, Deep-Dwelling
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(3)-HeiBai-Built cast Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built cast Chromatic Lantern
+Add To Stack: Ai(3)-HeiBai-Built cast Sol Ring
+Add To Stack: Ai(3)-HeiBai-Built cast Arcane Signet
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Boundless Vigor
+Add To Stack: Ai(3)-HeiBai-Built triggered Thassa, Deep-Dwelling targeting [Hei Bai, Forest Guardian (302)]
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Boundless Vigor targeting [Go-Shintai of Life's Origin (235)]
+Discard: Ai(3)-HeiBai-Built discards Hallowed Fountain (241).
+Turn: Turn 33 (Ai(4)-Seluma-Sample)
+Add To Stack: Ai(4)-Seluma-Sample cast Knight of the White Orchid
+Add To Stack: Ai(4)-Seluma-Sample triggered Knight of the White Orchid
+Add To Stack: Ai(4)-Seluma-Sample triggered Tocasia's Welcome
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Add To Stack: Ai(4)-Seluma-Sample cast Bygone Bishop
+Add To Stack: Gleaming Splendor (132) - [AI did not cast, no legal targets] - {2}{W}: Two target players each draw a card.
+Turn: Turn 34 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Sanctum of All
+Add To Stack: Ai(1)-HeiBai-User triggered Honden of Seeing Winds
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Add To Stack: Ai(1)-HeiBai-User triggered Kyoshi Island Plaza
+Add To Stack: Ai(1)-HeiBai-User triggered Southern Air Temple
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Land: Ai(1)-HeiBai-User played Snow-Covered Island (65)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(1)-HeiBai-User cast Purphoros, God of the Forge
+Add To Stack: Gleaming Splendor (132) - [AI did not cast, no legal targets] - {2}{W}: Two target players each draw a card.
+Add To Stack: Ai(1)-HeiBai-User cast Sanctum of Calm Waters
+Add To Stack: Ai(1)-HeiBai-User triggered Kyoshi Island Plaza
+Add To Stack: Ai(1)-HeiBai-User triggered Southern Air Temple
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Turn: Turn 35 (Ai(2)-Seluma-Built)
+Land: Ai(2)-Seluma-Built played Plains (168)
+Combat: Ai(2)-Seluma-Built assigned Battle Angels of Tyr (113), Seluma, Light of Aysen (201) and Angel of the Ruins (104) to attack Ai(3)-HeiBai-Built.
+Add To Stack: Ai(2)-Seluma-Built triggered Battle Angels of Tyr
+Add To Stack: Ai(2)-Seluma-Built triggered Sword of the Animist
+Combat: Ai(3)-HeiBai-Built didn't block Battle Angels of Tyr (113).
+Ai(3)-HeiBai-Built didn't block Seluma, Light of Aysen (201).
+Ai(3)-HeiBai-Built didn't block Angel of the Ruins (104).
+Combat: Ai(4)-Seluma-Sample didn't block Battle Angels of Tyr (708).
+Combat: Ai(1)-HeiBai-User didn't block Battle Angels of Tyr (709).
+Damage: Battle Angels of Tyr (113) deals 6 combat damage to Ai(3)-HeiBai-Built.
+Damage: Seluma, Light of Aysen (201) deals 7 combat damage to Ai(3)-HeiBai-Built.
+Damage: Angel of the Ruins (104) deals 7 combat damage to Ai(3)-HeiBai-Built.
+Damage: Battle Angels of Tyr (708) deals 6 combat damage to Ai(4)-Seluma-Sample.
+Damage: Battle Angels of Tyr (709) deals 6 combat damage to Ai(1)-HeiBai-User.
+Life: Life: Ai(1)-HeiBai-User 40 > 34
+Life: Life: Ai(3)-HeiBai-Built 23 > 3
+Life: Life: Ai(4)-Seluma-Sample 34 > 28
+Add To Stack: Ai(2)-Seluma-Built triggered Battle Angels of Tyr
+Add To Stack: Ai(2)-Seluma-Built triggered Battle Angels of Tyr
+Add To Stack: Ai(2)-Seluma-Built triggered Battle Angels of Tyr
+Life: Life: Ai(2)-Seluma-Built 25 > 28
+Add To Stack: Ai(2)-Seluma-Built triggered Battle Angels of Tyr
+Zone Change: Battle Angels of Tyr (708) was put into Exile from Battlefield.
+Zone Change: Battle Angels of Tyr (709) was put into Exile from Battlefield.
+Add To Stack: Ai(2)-Seluma-Built cast Giada, Font of Hope
+Add To Stack: Ai(2)-Seluma-Built triggered Chronicle of Victory
+Add To Stack: Ai(2)-Seluma-Built cast Exemplar of Light
+Add To Stack: Ai(2)-Seluma-Built triggered Chronicle of Victory
+Add To Stack: Ai(2)-Seluma-Built triggered Exemplar of Light
+Add To Stack: Gleaming Splendor (132) - [AI did not cast, no legal targets] - {2}{W}: Two target players each draw a card.
+Zone Change: The Book of Exalted Deeds (192) was put into Exile from Battlefield.
+Add To Stack: Ai(2)-Seluma-Built activated The Book of Exalted Deeds targeting [Angel of the Ruins (104)]
+Turn: Turn 36 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Infinite Rage targeting [Bygone Bishop (319)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Ephemerate
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Night's Reach targeting [Ai(1)-HeiBai-User]
+Discard: Ai(1)-HeiBai-User discards Honden of Night's Reach (34).
+Discard: Ai(1)-HeiBai-User discards Archangel Elspeth (2).
+Discard: Ai(1)-HeiBai-User discards The Mind Stone (93).
+Discard: Ai(1)-HeiBai-User discards Flickerwisp (27).
+Discard: Ai(1)-HeiBai-User discards Sanctum of Fruitful Harvest (56).
+Add To Stack: Ai(3)-HeiBai-Built cast Ephemerate targeting [Go-Shintai of Life's Origin (235)]
+Zone Change: Go-Shintai of Life's Origin (235) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(2)-Seluma-Built triggered Gleaming Splendor
+Damage: Honden of Infinite Rage (244) deals 9 damage to Bygone Bishop (319).
+Zone Change: Bygone Bishop (319) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Sanctum of Stone Fangs
+Life: Life: Ai(4)-Seluma-Sample 28 > 19
+Life: Life: Ai(1)-HeiBai-User 34 > 25
+Life: Life: Ai(2)-Seluma-Built 28 > 19
+Life: Life: Ai(3)-HeiBai-Built 3 > 12
+Add To Stack: Ai(3)-HeiBai-Built cast Sanctum of All
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Land: Ai(3)-HeiBai-Built played Forest (231)
+Add To Stack: Ai(2)-Seluma-Built triggered Archaeomancer's Map
+Add To Stack: Ai(3)-HeiBai-Built cast Go-Shintai of Lost Wisdom
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered Go-Shintai of Life's Origin
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built triggered The Spirit Oasis
+Add To Stack: Ai(3)-HeiBai-Built cast Sythis, Harvest's Hand
+Add To Stack: Ai(3)-HeiBai-Built triggered Enchantress's Presence
+Add To Stack: Ai(3)-HeiBai-Built cast Farewell
+Zone Change: Chromatic Lantern (208) was put into Exile from Battlefield.
+Zone Change: Sol Ring (280) was put into Exile from Battlefield.
+Zone Change: Arcane Signet (204) was put into Exile from Battlefield.
+Zone Change: Lightning Greaves (340) was put into Exile from Battlefield.
+Zone Change: Archaeomancer's Map (107) was put into Exile from Battlefield.
+Zone Change: Chronicle of Victory (117) was put into Exile from Battlefield.
+Zone Change: Sol Ring (180) was put into Exile from Battlefield.
+Zone Change: Sword of the Animist (189) was put into Exile from Battlefield.
+Zone Change: Treasure Token (649) was put into Exile from Battlefield.
+Zone Change: Angel of the Ruins (104) was put into Exile from Battlefield.
+Zone Change: Treasure Token (684) was put into Exile from Battlefield.
+Zone Change: Treasure Token (702) was put into Exile from Battlefield.
+Zone Change: Treasure Token (705) was put into Exile from Battlefield.
+Zone Change: Treasure Token (719) was put into Exile from Battlefield.
+Zone Change: Go-Shintai of Boundless Vigor (233) was put into Exile from Battlefield.
+Zone Change: Shrine Token (688) was put into Exile from Battlefield.
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Zone Change: Shrine Token (695) was put into Exile from Battlefield.
+Zone Change: Go-Shintai of Life's Origin (235) was put into Exile from Battlefield.
+Zone Change: Shrine Token (715) was put into Exile from Battlefield.
+Zone Change: Shrine Token (725) was put into Exile from Battlefield.
+Zone Change: Shrine Token (727) was put into Exile from Battlefield.
+Zone Change: Go-Shintai of Lost Wisdom (236) was put into Exile from Battlefield.
+Zone Change: Shrine Token (732) was put into Exile from Battlefield.
+Zone Change: Shrine Token (734) was put into Exile from Battlefield.
+Zone Change: Sythis, Harvest's Hand (288) was put into Exile from Battlefield.
+Zone Change: Seluma, Light of Aysen (403) was put into Exile from Battlefield.
+Zone Change: Human Token (674) was put into Exile from Battlefield.
+Zone Change: Knight of the White Orchid (338) was put into Exile from Battlefield.
+Zone Change: Seluma, Light of Aysen (201) was put into Exile from Battlefield.
+Zone Change: Battle Angels of Tyr (113) was put into Exile from Battlefield.
+Zone Change: Giada, Font of Hope (130) was put into Exile from Battlefield.
+Zone Change: Exemplar of Light (123) was put into Exile from Battlefield.
+Zone Change: Enchantress's Presence (218) was put into Exile from Battlefield.
+Zone Change: Honden of Infinite Rage (244) was put into Exile from Battlefield.
+Zone Change: The Spirit Oasis (291) was put into Exile from Battlefield.
+Zone Change: Honden of Night's Reach (246) was put into Exile from Battlefield.
+Zone Change: Thassa, Deep-Dwelling (290) was put into Exile from Battlefield.
+Zone Change: Sanctum of Stone Fangs (276) was put into Exile from Battlefield.
+Zone Change: Sanctum of All (272) was put into Exile from Battlefield.
+Zone Change: Oblivion Ring (349) was put into Exile from Battlefield.
+Zone Change: Tocasia's Welcome (396) was put into Exile from Battlefield.
+Zone Change: Honden of Seeing Winds (35) was put into Exile from Battlefield.
+Zone Change: Southern Air Temple (83) was put into Exile from Battlefield.
+Zone Change: Sanctum of All (54) was put into Exile from Battlefield.
+Zone Change: Kyoshi Island Plaza (40) was put into Exile from Battlefield.
+Zone Change: Purphoros, God of the Forge (51) was put into Exile from Battlefield.
+Zone Change: Sanctum of Calm Waters (55) was put into Exile from Battlefield.
+Zone Change: Gleaming Splendor (132) was put into Exile from Battlefield.
+Add To Stack: Ai(4)-Seluma-Sample triggered Oblivion Ring
+Add To Stack: Ai(3)-HeiBai-Built cast Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Discard: Ai(3)-HeiBai-Built discards Plains (265).
+Discard: Ai(3)-HeiBai-Built discards Spara's Headquarters (282).
+Discard: Ai(3)-HeiBai-Built discards Verdant Catacombs (296).
+Discard: Ai(3)-HeiBai-Built discards Path of Ancestry (264).
+Discard: Ai(3)-HeiBai-Built discards Flooded Strand (226).
+Discard: Ai(3)-HeiBai-Built discards Temple Garden (289).
+Discard: Ai(3)-HeiBai-Built discards Thought Vessel (293).
+Discard: Ai(3)-HeiBai-Built discards Greater Auramancy (239).
+Discard: Ai(3)-HeiBai-Built discards Weaver of Harmony (297).
+Discard: Ai(3)-HeiBai-Built discards Sanctum Weaver (278).
+Discard: Ai(3)-HeiBai-Built discards Go-Shintai of Ancient Wars (232).
+Discard: Ai(3)-HeiBai-Built discards Sanctum of Shattered Heights (275).
+Turn: Turn 37 (Ai(4)-Seluma-Sample)
+Add To Stack: Ai(4)-Seluma-Sample cast Get Lost targeting [Destiny Spinner (214)]
+Zone Change: Destiny Spinner (214) was put into Graveyard from Battlefield.
+Add To Stack: Ai(4)-Seluma-Sample cast Youthful Valkyrie
+Turn: Turn 38 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User cast Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered The Spirit Oasis
+Land: Ai(1)-HeiBai-User played Snow-Covered Swamp (81)
+Add To Stack: Ai(1)-HeiBai-User cast Parting Gust targeting [Hei Bai, Forest Guardian (100)]
+Zone Change: Hei Bai, Forest Guardian (100) was put into Exile from Battlefield.
+Add To Stack: Ai(1)-HeiBai-User triggered Parting Gust
+Turn: Turn 39 (Ai(2)-Seluma-Built)
+Land: Ai(2)-Seluma-Built played Cavern of Souls (115)
+Add To Stack: Ai(2)-Seluma-Built cast Seluma, Light of Aysen
+Turn: Turn 40 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built cast Three Visits
+Add To Stack: Ai(3)-HeiBai-Built cast Noble Hierarch
+Zone Change: Map Token (743) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built activated Map Token targeting [Noble Hierarch (261)]
+Land: Ai(3)-HeiBai-Built played Reliquary Tower (270)
+Zone Change: Map Token (744) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built activated Map Token targeting [Noble Hierarch (261)]
+Add To Stack: Ai(3)-HeiBai-Built cast Honden of Life's Web
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built cast Sphere of Safety
+Turn: Turn 41 (Ai(4)-Seluma-Sample)
+Combat: Ai(4)-Seluma-Sample assigned Youthful Valkyrie (402) to attack Ai(3)-HeiBai-Built.
+Combat: Ai(3)-HeiBai-Built didn't block Youthful Valkyrie (402).
+Damage: Youthful Valkyrie (402) deals 1 combat damage to Ai(3)-HeiBai-Built.
+Life: Life: Ai(3)-HeiBai-Built 12 > 11
+Turn: Turn 42 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User cast Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered The Spirit Oasis
+Land: Ai(1)-HeiBai-User played Snow-Covered Mountain (73)
+Add To Stack: Ai(1)-HeiBai-User cast Azorius Signet
+Turn: Turn 43 (Ai(2)-Seluma-Built)
+Combat: Ai(2)-Seluma-Built assigned Seluma, Light of Aysen (201) to attack Ai(3)-HeiBai-Built.
+Combat: Ai(3)-HeiBai-Built didn't block Seluma, Light of Aysen (201).
+Damage: Seluma, Light of Aysen (201) deals 4 combat damage to Ai(3)-HeiBai-Built.
+Life: Life: Ai(3)-HeiBai-Built 11 > 7
+Land: Ai(2)-Seluma-Built played Plains (151)
+Turn: Turn 44 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Life's Web
+Add To Stack: Ai(3)-HeiBai-Built cast Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built cast Crescent Island Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Crescent Island Temple
+Add To Stack: Ai(3)-HeiBai-Built cast Essence Flux targeting [Hei Bai, Forest Guardian (302)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Crescent Island Temple
+Turn: Turn 45 (Ai(4)-Seluma-Sample)
+Land: Ai(4)-Seluma-Sample played Plains (367)
+Add To Stack: Ai(4)-Seluma-Sample cast Akroma's Will
+Turn: Turn 46 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Sanctum of Stone Fangs
+Life: Life: Ai(2)-Seluma-Built 19 > 17
+Life: Life: Ai(3)-HeiBai-Built 7 > 5
+Life: Life: Ai(4)-Seluma-Sample 19 > 17
+Life: Life: Ai(1)-HeiBai-User 25 > 27
+Add To Stack: Ai(1)-HeiBai-User cast Paradise Druid
+Turn: Turn 47 (Ai(2)-Seluma-Built)
+Add To Stack: Ai(1)-HeiBai-User activated Hei Bai, Forest Guardian
+Land: Ai(2)-Seluma-Built played Plains (160)
+Add To Stack: Ai(2)-Seluma-Built cast Patchwork Banner
+Turn: Turn 48 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Seeing Winds
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Life's Web
+Add To Stack: Ai(3)-HeiBai-Built triggered Sanctum of Calm Waters
+Discard: Ai(3)-HeiBai-Built discards Forest (230).
+Land: Ai(3)-HeiBai-Built played Hall of Heliod's Generosity (240)
+Add To Stack: Ai(3)-HeiBai-Built cast Displacer Kitten
+Add To Stack: Ai(3)-HeiBai-Built cast Honden of Cleansing Fire
+Add To Stack: Ai(3)-HeiBai-Built triggered Displacer Kitten targeting [Hei Bai, Forest Guardian (302)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Crescent Island Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Crescent Island Temple
+Add To Stack: Ai(3)-HeiBai-Built cast Sanctum of Fruitful Harvest
+Add To Stack: Ai(3)-HeiBai-Built triggered Displacer Kitten targeting [Hei Bai, Forest Guardian (302)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Crescent Island Temple
+Add To Stack: Ai(3)-HeiBai-Built cast Northern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Displacer Kitten targeting [Hei Bai, Forest Guardian (302)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Southern Air Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Crescent Island Temple
+Add To Stack: Ai(3)-HeiBai-Built triggered Northern Air Temple
+Life: Life: Ai(4)-Seluma-Sample 17 > 8
+Life: Life: Ai(1)-HeiBai-User 27 > 18
+Life: Life: Ai(2)-Seluma-Built 17 > 8
+Life: Life: Ai(3)-HeiBai-Built 5 > 14
+Combat: Ai(3)-HeiBai-Built assigned Monk Token (883), Monk Token (884), Monk Token (885), Monk Token (886), Noble Hierarch (261), Monk Token (905), Spirit Token (860) and Spirit Token (861) to attack Ai(2)-Seluma-Built.
+Combat: Ai(2)-Seluma-Built assigned Seluma, Light of Aysen (201) to block Monk Token (883).
+Ai(2)-Seluma-Built didn't block Monk Token (884).
+Ai(2)-Seluma-Built didn't block Monk Token (885).
+Ai(2)-Seluma-Built didn't block Monk Token (886).
+Ai(2)-Seluma-Built didn't block Noble Hierarch (261).
+Ai(2)-Seluma-Built didn't block Monk Token (905).
+Ai(2)-Seluma-Built didn't block Spirit Token (860).
+Ai(2)-Seluma-Built didn't block Spirit Token (861).
+Add To Stack: Ai(2)-Seluma-Built cast Flawless Maneuver
+Damage: Monk Token (883) deals 10 damage to Seluma, Light of Aysen (201).
+Damage: Monk Token (884) deals 10 combat damage to Ai(2)-Seluma-Built.
+Damage: Monk Token (885) deals 10 combat damage to Ai(2)-Seluma-Built.
+Damage: Monk Token (886) deals 10 combat damage to Ai(2)-Seluma-Built.
+Damage: Noble Hierarch (261) deals 9 combat damage to Ai(2)-Seluma-Built.
+Damage: Monk Token (905) deals 9 combat damage to Ai(2)-Seluma-Built.
+Damage: Spirit Token (860) deals 8 combat damage to Ai(2)-Seluma-Built.
+Damage: Spirit Token (861) deals 8 combat damage to Ai(2)-Seluma-Built.
+Damage: Seluma, Light of Aysen (201) deals 5 damage to Monk Token (883).
+Life: Life: Ai(2)-Seluma-Built 8 > -56
+Add To Stack: Ai(3)-HeiBai-Built cast Jukai Naturalist
+Add To Stack: Ai(3)-HeiBai-Built cast Delighted Halfling
+Add To Stack: Ai(3)-HeiBai-Built cast Aang's Journey
+Add To Stack: Ai(3)-HeiBai-Built triggered Displacer Kitten targeting [Hei Bai, Forest Guardian (302)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Life: Life: Ai(3)-HeiBai-Built 14 > 16
+Add To Stack: Ai(3)-HeiBai-Built cast Birds of Paradise
+Turn: Turn 49 (Ai(4)-Seluma-Sample)
+Add To Stack: Ai(4)-Seluma-Sample cast Valkyrie Harbinger
+Add To Stack: Ai(4)-Seluma-Sample triggered Youthful Valkyrie
+Turn: Turn 50 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Sanctum of Stone Fangs
+Life: Life: Ai(3)-HeiBai-Built 16 > 14
+Life: Life: Ai(4)-Seluma-Sample 8 > 6
+Life: Life: Ai(1)-HeiBai-User 18 > 20
+Add To Stack: Ai(1)-HeiBai-User cast Swords to Plowshares targeting [Noble Hierarch (261)]
+Zone Change: Noble Hierarch (261) was put into Exile from Battlefield.
+Life: Life: Ai(3)-HeiBai-Built 14 > 23
+Turn: Turn 51 (Ai(3)-HeiBai-Built)
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Cleansing Fire
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Seeing Winds
+Add To Stack: Ai(3)-HeiBai-Built triggered Honden of Life's Web
+Life: Life: Ai(3)-HeiBai-Built 23 > 41
+Add To Stack: Ai(3)-HeiBai-Built triggered Sanctum of Fruitful Harvest
+Add To Stack: Ai(3)-HeiBai-Built triggered Sanctum of Calm Waters
+Discard: Ai(3)-HeiBai-Built discards Plains (267).
+Land: Ai(3)-HeiBai-Built played Command Tower (210)
+Add To Stack: Ai(3)-HeiBai-Built cast Mesa Enchantress
+Add To Stack: Ai(3)-HeiBai-Built cast Dryad of the Ilysian Grove
+Add To Stack: Ai(3)-HeiBai-Built triggered Mesa Enchantress
+Land: Ai(3)-HeiBai-Built played Forest (229)
+Add To Stack: Ai(3)-HeiBai-Built cast Entity Tracker
+Add To Stack: Ai(3)-HeiBai-Built cast Setessan Champion
+Add To Stack: Ai(3)-HeiBai-Built cast Sterling Grove
+Add To Stack: Ai(3)-HeiBai-Built triggered Displacer Kitten targeting [Hei Bai, Forest Guardian (302)]
+Add To Stack: Ai(3)-HeiBai-Built triggered Mesa Enchantress
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Add To Stack: Ai(3)-HeiBai-Built triggered Monk Token
+Zone Change: Hei Bai, Forest Guardian (302) was put into Exile from Battlefield.
+Add To Stack: Ai(3)-HeiBai-Built triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(3)-HeiBai-Built triggered Entity Tracker
+Add To Stack: Ai(3)-HeiBai-Built triggered Setessan Champion
+Add To Stack: Ai(1)-HeiBai-User activated Hei Bai, Forest Guardian
+Turn: Turn 52 (Ai(4)-Seluma-Sample)
+Add To Stack: Ai(4)-Seluma-Sample cast Emeria Shepherd
+Add To Stack: Ai(4)-Seluma-Sample triggered Youthful Valkyrie
+Turn: Turn 53 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Sanctum of Stone Fangs
+Life: Life: Ai(4)-Seluma-Sample 6 > 4
+Life: Life: Ai(1)-HeiBai-User 20 > 22
+Combat: Ai(1)-HeiBai-User assigned Hei Bai, Forest Guardian (100), Paradise Druid (47), Spirit Token (963), Spirit Token (964), Spirit Token (1150) and Spirit Token (1151) to attack Ai(4)-Seluma-Sample.
+Combat: Ai(4)-Seluma-Sample assigned Youthful Valkyrie (402) and Valkyrie Harbinger (397) to block Hei Bai, Forest Guardian (100).
+Ai(4)-Seluma-Sample assigned Emeria Shepherd (322) to block Paradise Druid (47).
+Ai(4)-Seluma-Sample didn't block Spirit Token (963).
+Ai(4)-Seluma-Sample didn't block Spirit Token (964).
+Ai(4)-Seluma-Sample didn't block Spirit Token (1150).
+Ai(4)-Seluma-Sample didn't block Spirit Token (1151).
+Damage: Hei Bai, Forest Guardian (100) deals 4 damage to Valkyrie Harbinger (397).
+Damage: Paradise Druid (47) deals 2 damage to Emeria Shepherd (322).
+Damage: Spirit Token (963) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Spirit Token (964) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Spirit Token (1150) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Spirit Token (1151) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Youthful Valkyrie (402) deals 3 damage to Hei Bai, Forest Guardian (100).
+Damage: Valkyrie Harbinger (397) deals 4 damage to Hei Bai, Forest Guardian (100).
+Life: Life: Ai(4)-Seluma-Sample 4 > 8
+Damage: Emeria Shepherd (322) deals 4 damage to Paradise Druid (47).
+Life: Life: Ai(4)-Seluma-Sample 8 > 4
+Zone Change: Hei Bai, Forest Guardian (100) was put into Graveyard from Battlefield.
+Zone Change: Paradise Druid (47) was put into Graveyard from Battlefield.
+Add To Stack: Ai(1)-HeiBai-User cast Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered The Spirit Oasis
+Add To Stack: Ai(1)-HeiBai-User triggered Crescent Island Temple
+Land: Ai(1)-HeiBai-User played Snow-Covered Swamp (80)
+Add To Stack: Ai(4)-Seluma-Sample triggered Valkyrie Harbinger
+Add To Stack: Ai(4)-Seluma-Sample triggered Youthful Valkyrie
+Turn: Turn 54 (Ai(4)-Seluma-Sample)
+Combat: Ai(4)-Seluma-Sample assigned Angel Token (1169) to attack Ai(1)-HeiBai-User.
+Combat: Ai(1)-HeiBai-User didn't block Angel Token (1169).
+Damage: Angel Token (1169) deals 4 combat damage to Ai(1)-HeiBai-User.
+Life: Life: Ai(1)-HeiBai-User 22 > 18
+Add To Stack: Ai(4)-Seluma-Sample cast Platinum Angel
+Add To Stack: Ai(1)-HeiBai-User cast Counterspell targeting [Platinum Angel - Creature 4 / 4]
+Add To Stack: Ai(1)-HeiBai-User triggered Monk Token
+Add To Stack: Ai(1)-HeiBai-User triggered Monk Token
+Add To Stack: Ai(1)-HeiBai-User triggered Monk Token
+Zone Change: Send countered spell to Graveyard
+Turn: Turn 55 (Ai(1)-HeiBai-User)
+Add To Stack: Ai(1)-HeiBai-User triggered Sanctum of Stone Fangs
+Life: Life: Ai(4)-Seluma-Sample 4 > 1
+Life: Life: Ai(1)-HeiBai-User 18 > 21
+Land: Ai(1)-HeiBai-User played Cavern of Souls (8)
+Combat: Ai(1)-HeiBai-User assigned Hei Bai, Forest Guardian (100), Spirit Token (963), Spirit Token (964), Spirit Token (1150), Spirit Token (1151), Monk Token (1164), Monk Token (1165) and Monk Token (1166) to attack Ai(4)-Seluma-Sample.
+Combat: Ai(4)-Seluma-Sample assigned Angel Token (1169) to block Hei Bai, Forest Guardian (100).
+Ai(4)-Seluma-Sample didn't block Spirit Token (963).
+Ai(4)-Seluma-Sample didn't block Spirit Token (964).
+Ai(4)-Seluma-Sample didn't block Spirit Token (1150).
+Ai(4)-Seluma-Sample didn't block Spirit Token (1151).
+Ai(4)-Seluma-Sample assigned Youthful Valkyrie (402) to block Monk Token (1164).
+Ai(4)-Seluma-Sample assigned Emeria Shepherd (322) to block Monk Token (1165).
+Ai(4)-Seluma-Sample assigned Valkyrie Harbinger (397) to block Monk Token (1166).
+Damage: Hei Bai, Forest Guardian (100) deals 4 damage to Angel Token (1169).
+Damage: Spirit Token (963) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Spirit Token (964) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Spirit Token (1150) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Spirit Token (1151) deals 1 combat damage to Ai(4)-Seluma-Sample.
+Damage: Monk Token (1164) deals 1 damage to Youthful Valkyrie (402).
+Damage: Monk Token (1165) deals 1 damage to Emeria Shepherd (322).
+Damage: Monk Token (1166) deals 1 damage to Valkyrie Harbinger (397).
+Damage: Angel Token (1169) deals 4 damage to Hei Bai, Forest Guardian (100).
+Damage: Youthful Valkyrie (402) deals 4 damage to Monk Token (1164).
+Damage: Emeria Shepherd (322) deals 4 damage to Monk Token (1165).
+Damage: Valkyrie Harbinger (397) deals 4 damage to Monk Token (1166).
+Life: Life: Ai(4)-Seluma-Sample 1 > 5
+Life: Life: Ai(4)-Seluma-Sample 5 > 1
+Zone Change: Hei Bai, Forest Guardian (100) was put into Graveyard from Battlefield.
+Zone Change: Monk Token (1164) was put into Graveyard from Battlefield.
+Zone Change: Monk Token (1165) was put into Graveyard from Battlefield.
+Zone Change: Monk Token (1166) was put into Graveyard from Battlefield.
+Zone Change: Angel Token (1169) was put into Graveyard from Battlefield.
+Add To Stack: Ai(1)-HeiBai-User cast Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered Hei Bai, Forest Guardian
+Add To Stack: Ai(1)-HeiBai-User triggered The Spirit Oasis
+Add To Stack: Ai(1)-HeiBai-User triggered Crescent Island Temple
+Add To Stack: Ai(1)-HeiBai-User triggered Northern Air Temple
+Life: Life: Ai(4)-Seluma-Sample 1 > -3
+Life: Life: Ai(1)-HeiBai-User 21 > 25
+Game Outcome: Match Duration 1m : 14s
+Game Outcome: Turn 28
+Game Outcome: Ai(1)-HeiBai-User has won because all opponents have lost
+Game Outcome: Ai(2)-Seluma-Built has lost because life total reached 0
+Game Outcome: Ai(3)-HeiBai-Built has lost trying to draw cards from empty library
+Game Outcome: Ai(4)-Seluma-Sample has lost because life total reached 0
+Match Result: Ai(1)-HeiBai-User: 1 Ai(2)-Seluma-Built: 0 Ai(3)-HeiBai-Built: 0 Ai(4)-Seluma-Sample: 0 
+
+Game Result: Game 1 ended in 76040 ms. Ai(1)-HeiBai-User has won!
+

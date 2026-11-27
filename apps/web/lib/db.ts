@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS sims (
   json       TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sim_games (
+  sim_id     INTEGER NOT NULL REFERENCES sims(id) ON DELETE CASCADE,
+  game       INTEGER NOT NULL,
+  json       TEXT NOT NULL,
+  PRIMARY KEY (sim_id, game)
+);
 CREATE TABLE IF NOT EXISTS query_cache (
   key        TEXT PRIMARY KEY,
   json       TEXT NOT NULL,

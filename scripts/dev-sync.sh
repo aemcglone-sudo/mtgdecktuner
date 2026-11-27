@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the dev server and pull new commits from GitHub every SYNC_INTERVAL seconds.
 # Next.js dev reloads changed files on its own; if dependencies change, this
-# reinstalls them and restarts the server. Stop everything with Ctrl+C.
+# reinstalls them. The server restarts after every update. Stop everything with Ctrl+C.
 set -u
 set -m # background jobs get their own process group, so we can stop the whole server
 cd "$(dirname "$0")/.."
@@ -61,10 +61,13 @@ while true; do
   after=$(git rev-parse HEAD)
   [ "$before" = "$after" ] && continue
   echo "[sync] Updated: $(git log -1 --format='%h %s')"
+  # Restart on every update: the dev server's live reload can get stuck reloading a page in a loop
+  # when new pages arrive while it runs. A restart takes a few seconds; refresh the browser after.
+  echo "[sync] Restarting the app with the update."
+  stop_server
   if git diff --name-only "$before" "$after" | grep -qE '(^|/)package(-lock)?\.json$'; then
-    echo "[sync] Dependencies changed: reinstalling and restarting the app."
-    stop_server
+    echo "[sync] Dependencies changed: reinstalling."
     ensure_deps
-    start_server
   fi
+  start_server
 done

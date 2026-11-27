@@ -147,6 +147,24 @@ Setup on a Mac (once):
 3. Add `FORGE_DIR=/Users/<you>/forge` to `apps/web/.env.local`. Optional: `FORGE_JAVA` (path to java),
    `FORGE_MEMORY` (default `3g`).
 
+### Simulation reports (/sims)
+
+Every run now records each game's full log. The **Simulations** page lists all runs and starts new ones; open a run to see:
+
+- **Each deck's results** with a 95% range for its win rate, so small samples aren't over-read.
+- **What the games show**, per deck, counted from the logs: missed land drops, how fast it starts, how often the commander
+  is cast and recast, cards discarded at hand size, how it loses and to whom, which of its cards did the damage, which
+  opponent cards hurt it most, and card-by-card numbers (games cast, wins when cast). Forge doesn't log draws, so "never
+  cast" can mean "never drawn".
+- **Every game**, with a life-total chart and a round-by-round replay (lands, spells, attacks, damage, cards lost,
+  eliminations); tick "every event" for the full log.
+- **Improve this deck from these games** opens the deck's tuning with that run selected. The findings add candidate
+  searches for the roles they point to (e.g. removal and wipes when it dies to attacks), and Claude gets the evidence:
+  problems to fix, cards that did the work (never cut), cards rarely cast or often discarded (cut first), and threats.
+  Every swap still goes through the usual checks.
+
+Runs made before this update keep their totals but have no game logs.
+
 ## Gauntlet: opponents you didn't build (/gauntlet)
 
 Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:

@@ -29,4 +29,5 @@ export * from "./edhrec/client";
 export * from "./builder/build";
 export * from "./builder/prompt";
 export * from "./forge/forge";
+export * from "./forge/gamelog";
 export * from "./gauntlet/sources";
