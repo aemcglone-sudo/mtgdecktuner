@@ -7,6 +7,7 @@ import { CardNameInput } from "@/components/CardNameInput";
 import { fetchJson } from "@/components/fetchJson";
 import { panel } from "@/components/ui";
 import type { GauntletSource } from "@/lib/gauntlet";
+import { BracketBadge, useBracketFits } from "@/components/BracketBadge";
 
 interface DeckItem {
   id: number;
@@ -42,14 +43,14 @@ export default function GauntletPage() {
     setBusy(key);
     setMsg(null);
     try {
-      const r = await fetchJson<{ deckId: number; name: string; unverified: string[] }>("/api/gauntlet/import", {
+      const r = await fetchJson<{ deckId: number; name: string; unverified: string[]; note?: string }>("/api/gauntlet/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       setMsg({
-        tone: r.unverified.length ? "bad" : "ok",
-        text: `Added “${r.name}”.${r.unverified.length ? ` ${r.unverified.length} card(s) could not be verified on Scryfall: ${r.unverified.slice(0, 4).join(", ")}. Fix them on the deck page before simulating.` : ""}`,
+        tone: r.unverified.length || r.note ? "bad" : "ok",
+        text: `Added “${r.name}”.${r.note ? ` ${r.note}` : ""}${r.unverified.length ? ` ${r.unverified.length} card(s) could not be verified on Scryfall: ${r.unverified.slice(0, 4).join(", ")}. Fix them on the deck page before simulating.` : ""}`,
       });
       await loadDecks();
     } catch (e) {
@@ -64,6 +65,7 @@ export default function GauntletPage() {
     await loadDecks();
   };
   const have = new Set(decks.map((d) => d.name));
+  const fits = useBracketFits(decks.map((d) => d.id));
 
   return (
     <div className="space-y-5">
@@ -78,11 +80,18 @@ export default function GauntletPage() {
 
       <section className={`${panel} p-4 space-y-2`}>
         <h2 className="font-semibold">Your gauntlet ({decks.length})</h2>
+        {decks.length > 0 && (
+          <p className="text-xs text-[var(--muted)]">
+            “B3 · measures B3” = the bracket it was imported as · the bracket its cards fit (Game Changers, mass land denial, extra
+            turns, two-card combos). Hover a badge for the cards behind it. ⚠ means the two disagree.
+          </p>
+        )}
         {decks.length ? (
           <ul className="text-sm divide-y divide-[var(--line)]">
             {decks.map((d) => (
               <li key={d.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5">
                 <Link href={`/decks/${d.id}`} className="hover:underline font-medium">{d.name}</Link>
+                <BracketBadge fit={fits[d.id]} />
                 <span className="text-xs text-[var(--muted)]">
                   {d.gauntlet!.label}
                   {d.gauntlet!.record ? ` · ${d.gauntlet!.record} (W-D-L)` : ""} ·{" "}
@@ -123,7 +132,9 @@ export default function GauntletPage() {
         </div>
         <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {popular.map((c) => {
-            const added = [...have].some((n) => n.startsWith(`${c.name} (EDHREC`));
+            // Added at this bracket (or as an all-brackets average, which is the same deck whatever bracket you pick).
+            const bl = BRACKET_PRESETS.find((p) => p.id === bracketId)?.name.split(" · ")[0];
+            const added = [...have].some((n) => n === `${c.name} (EDHREC average, ${bl})` || n === `${c.name} (EDHREC average, all brackets)`);
             return (
               <li key={c.slug} className="flex items-baseline gap-2">
                 <span className="min-w-0 truncate">{c.name}</span>

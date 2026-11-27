@@ -6,6 +6,8 @@ import type { GameLog, SeatInsights, SimEvent, SimFinding } from "@commander-tun
 import type { SimReport } from "@/lib/simReport";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 import { SimLiveStatus } from "@/components/SimLiveStatus";
+import { BracketBadge, matchupWarnings, useBracketFits } from "@/components/BracketBadge";
+import type { BracketFit } from "@/lib/bracketFit";
 import { fetchJson } from "@/components/fetchJson";
 import { Badge, panel } from "@/components/ui";
 
@@ -42,6 +44,7 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
   }, [running, load]);
 
   const extra = useMemo(() => Object.entries(r?.images ?? {}).map(([name, images]) => ({ name, images })), [r?.images]);
+  const fits = useBracketFits(r?.seats.filter((s) => s.exists).map((s) => s.deckId) ?? []);
   if (error) return <p className="text-[var(--bad)]">{error}</p>;
   if (!r) return <p className="text-sm text-[var(--muted)]">Loading…</p>;
 
@@ -79,6 +82,7 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
                 <th className="py-1">Wins</th>
                 <th className="py-1">Win rate (95% range)</th>
                 <th className="py-1">Knocked out, avg round</th>
+                <th className="py-1">Bracket</th>
               </tr>
             </thead>
             <tbody>
@@ -98,13 +102,24 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
                     <td className="py-1.5">{w} of {n}</td>
                     <td className="py-1.5">{i ? `${pct(i.winRate.rate)} (${pct(i.winRate.low)}–${pct(i.winRate.high)})` : n ? pct(w / n) : "–"}</td>
                     <td className="py-1.5">{i?.avgEliminationRound ?? "–"}</td>
+                    <td className="py-1.5">{s.exists ? <BracketBadge fit={fits[s.deckId]} /> : "–"}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          {(() => {
+            const get = (id: number) => (typeof fits[id] === "object" ? (fits[id] as BracketFit) : undefined);
+            const warn = matchupWarnings(get(seats[0]!.deckId), seats.slice(1).map((o) => ({ name: o.name, fit: get(o.deckId) })));
+            return warn.length > 0 ? (
+              <div className="mt-2 rounded border-l-4 border-[var(--warn)] bg-[var(--bg)] px-3 py-2 text-sm">
+                <span className="font-medium">Uneven table.</span> {warn.join(" ")} Wins and losses partly reflect the power gap, not just
+                how well the deck is built.
+              </div>
+            ) : null;
+          })()}
           <p className="mt-2 text-xs text-[var(--muted)]">
-            A fair share at a {seats.length}-player table is {pct(1 / seats.length)}. With few games the range is wide: a difference only means
+            Brackets are measured from each deck as it is now. A fair share at a {seats.length}-player table is {pct(1 / seats.length)}. With few games the range is wide: a difference only means
             something when the ranges barely overlap.
           </p>
         </section>

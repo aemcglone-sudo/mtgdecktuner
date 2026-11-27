@@ -16,6 +16,8 @@ export interface GauntletSource {
   date?: string;
   players?: number;
   standing?: number;
+  /** EDHREC had no deck for the chosen bracket, so its all-brackets average was imported. */
+  allBrackets?: boolean;
 }
 
 const ua = () => process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)";
@@ -43,7 +45,14 @@ export async function importAverageDeck(commander: string, bracketId: string) {
   const preset = getPreset(bracketId);
   const avg = await edhrecDecks().averageDeck([card.name], EDHREC_BRACKET_SLUGS[preset.bracket]);
   if (!avg) throw new Error(`EDHREC has no average deck for ${card.name}.`);
-  return importText(`${card.name} (EDHREC average)`, externalDeckToText(avg), avg.commanders, { type: "edhrec-average", label: "EDHREC average deck", url: avg.url }, preset.id);
+  // Without a deck for the chosen bracket, EDHREC's overall average mixes every bracket: say so.
+  const label = avg.allBrackets ? "EDHREC average deck (all brackets)" : `EDHREC average deck (${preset.name.split(" · ")[0]})`;
+  const name = avg.allBrackets ? `${card.name} (EDHREC average, all brackets)` : `${card.name} (EDHREC average, ${preset.name.split(" · ")[0]})`;
+  const r = await importText(name, externalDeckToText(avg), avg.commanders, { type: "edhrec-average", label, url: avg.url, allBrackets: avg.allBrackets }, preset.id);
+  return {
+    ...r,
+    note: avg.allBrackets ? `EDHREC has no ${preset.name.split(" · ")[0]} average deck for ${card.name}, so this is its average across all brackets. Check its measured bracket before using it.` : undefined,
+  };
 }
 
 /** Import one tournament deck (found again in the cached TopDeck.gg list by event id and standing). */

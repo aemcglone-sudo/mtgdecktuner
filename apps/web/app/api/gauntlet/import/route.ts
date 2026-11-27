@@ -11,7 +11,7 @@ export async function POST(req: Request) {
       b.kind === "average"
         ? await importAverageDeck(String(b.commander ?? ""), b.bracketId ?? "bracket-3")
         : await importTournamentDeck(String(b.tid ?? ""), Number(b.standing), Number(b.days ?? 30));
-    return NextResponse.json({ deckId: r.deck.id, name: r.deck.name, unverified: r.unverified });
+    return NextResponse.json({ deckId: r.deck.id, name: r.deck.name, unverified: r.unverified, note: "note" in r ? r.note : undefined });
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 400 });
   }

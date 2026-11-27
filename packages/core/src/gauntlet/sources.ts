@@ -59,7 +59,8 @@ export class EdhrecDecks {
   }
 
   /** Average deck for a commander, optionally for an EDHREC bracket slug ("upgraded"...). */
-  async averageDeck(commanders: string[], bracketSlug?: string): Promise<(ExternalDeck & { url: string }) | undefined> {
+  /** `allBrackets` is true when EDHREC had no deck for the requested bracket and its overall average was used. */
+  async averageDeck(commanders: string[], bracketSlug?: string): Promise<(ExternalDeck & { url: string; allBrackets: boolean }) | undefined> {
     const base = `/average-decks/${commanderPath(commanders)}`;
     let raw = bracketSlug ? await this.json(`${base}/${bracketSlug}.json`) : null;
     let path = bracketSlug ? `${base}/${bracketSlug}` : base;
@@ -68,7 +69,7 @@ export class EdhrecDecks {
       path = base;
     }
     const deck = parseEdhrecAverageDeck(raw);
-    return deck ? { ...deck, url: `https://edhrec.com${path}` } : undefined;
+    return deck ? { ...deck, url: `https://edhrec.com${path}`, allBrackets: path === base } : undefined;
   }
 
   async popularCommanders(): Promise<PopularCommander[]> {

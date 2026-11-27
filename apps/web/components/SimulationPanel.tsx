@@ -5,6 +5,8 @@ import { winRateInterval } from "@commander-tuner/core";
 import type { ForgeStatus, SimRecord } from "@/lib/forge";
 import { panel } from "./ui";
 import { SimLiveStatus } from "./SimLiveStatus";
+import { BracketBadge, matchupWarnings, useBracketFits } from "./BracketBadge";
+import type { BracketFit } from "@/lib/bracketFit";
 import { fetchJson } from "./fetchJson";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -22,6 +24,8 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
   const [sims, setSims] = useState<SimRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const fits = useBracketFits(status?.ready ? [Number(deckId), ...opponents] : []);
+  const fitOf = (id: number) => (typeof fits[id] === "object" ? (fits[id] as BracketFit) : undefined);
 
   const refresh = useCallback(async () => {
     try {
@@ -124,6 +128,20 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
               <p className="text-[var(--muted)]">Save or build at least one other deck to play against.</p>
             )}
           </div>
+          {opponents.length > 0 && (
+            <div className="rounded bg-[var(--bg)] p-2 text-xs space-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium">Power check:</span>
+                <span className="flex items-center gap-1">This deck <BracketBadge fit={fits[Number(deckId)]} /></span>
+                {opponents.map((o) => (
+                  <span key={o} className="flex items-center gap-1">{label(decks.find((d) => d.id === o) ?? { id: o, name: `#${o}` }, decks)} <BracketBadge fit={fits[o]} /></span>
+                ))}
+              </div>
+              {matchupWarnings(fitOf(Number(deckId)), opponents.map((o) => ({ name: decks.find((d) => d.id === o)?.name ?? `#${o}`, fit: fitOf(o) }))).map((w) => (
+                <p key={w} className="text-[var(--warn)]">⚠ {w}</p>
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <label>
               Games{" "}
