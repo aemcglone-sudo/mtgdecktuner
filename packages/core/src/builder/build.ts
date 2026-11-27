@@ -306,16 +306,35 @@ export function splitBasics(total: number, identity: Color[], spells: Card[], mi
 export function repairRoles(result: BuildResult, pool: PoolCard[], preset: BracketPreset, tags?: TagMap, maxSwaps = 10): BuildResult {
   // The phases can unblock each other (e.g. trimming draw lets the curve swaps through), so repeat
   // until a round changes nothing.
+  // Cards the repair removed never come back, and cards it added are never removed again, so swaps
+  // cannot ping-pong between roles.
+  const memory: RepairMemory = { removed: new Set(), added: new Set() };
   let r = result;
   for (let round = 0; round < 4; round++) {
-    const next = repairOnce(r, pool, preset, tags, maxSwaps);
+    const next = repairOnce(r, pool, preset, tags, maxSwaps, memory);
     if (next.entries === r.entries) break;
     r = next;
   }
   return r;
 }
 
-function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset, tags?: TagMap, maxSwaps = 10): BuildResult {
+interface RepairMemory {
+  removed: Set<string>;
+  added: Set<string>;
+}
+
+function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset, tags: TagMap | undefined, maxSwaps: number, memory: RepairMemory): BuildResult {
+  const fresh = (p: PoolCard) => !memory.removed.has(p.card.oracleId);
+  const removable = (c: ChosenCard) => !memory.added.has(c.card.oracleId);
+  const totalDistance = (a: ReturnType<typeof auditDeck>) =>
+    fixes.reduce((sum, f) => {
+      const t = preset.targets[f.check as "ramp"];
+      return sum + (t ? distance(Number(a.checks.find((x) => x.id === f.check)?.value), t) : 0);
+    }, 0);
+  const remember = (cut: ChosenCard, add: PoolCard) => {
+    memory.removed.add(cut.card.oracleId);
+    memory.added.add(add.card.oracleId);
+  };
   const fixes: Array<{ check: string; role: Role }> = [
     { check: "ramp", role: "ramp" },
     { check: "draw", role: "draw" },
@@ -328,12 +347,13 @@ function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset
     const low = fixes.find((f) => audit.checks.find((c) => c.id === f.check)?.status === "fail" && Number(audit.checks.find((c) => c.id === f.check)!.value) < (preset.targets[f.check as "ramp"]?.min ?? 0));
     if (!low) break;
     const usedIds = new Set(r.chosen.map((c) => c.card.oracleId));
-    const add = pool.find((p) => !usedIds.has(p.card.oracleId) && p.roles.includes(low.role) && !isLandCard(p.card) && !(p.card.gameChanger && preset.gameChangers.max !== null && audit.metrics.gameChangers!.value >= preset.gameChangers.max));
+    const add = pool.find((p) => fresh(p) && !usedIds.has(p.card.oracleId) && p.roles.includes(low.role) && !isLandCard(p.card) && !(p.card.gameChanger && preset.gameChangers.max !== null && audit.metrics.gameChangers!.value >= preset.gameChangers.max));
     const victims = r.chosen
-      .filter((c) => c.slot === "theme" && !c.card.gameChanger)
+      .filter((c) => c.slot === "theme" && !c.card.gameChanger && removable(c))
       .sort((a, b) => a.inclusion + a.synergy * 0.5 - (b.inclusion + b.synergy * 0.5));
     const cut = victims.find((v) => !audit.cards.find((c) => c.name === v.card.name)?.classification.roles.some((x) => ["ramp", "draw", "removal", "wipe"].includes(x)));
     if (!add || !cut) break;
+    remember(cut, add);
     r = swapChosen(r, cut, add, ([...SLOT_NAMES].find((s) => SLOT_ROLE[s] === low.role) ?? "theme") as SlotName, `Added to reach the ${ROLE_LABELS[low.role].toLowerCase()} target`);
   }
 
@@ -351,7 +371,7 @@ function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset
     const bad = new Set(over.map((o) => o.role));
     const hit = (roles: Role[]) => roles.some((x) => bad.has(x) || (bad.has("removal") && x === "wipe"));
     const usedIds = new Set(r.chosen.map((c) => c.card.oracleId));
-    const ok = (p: PoolCard) => !usedIds.has(p.card.oracleId) && !isLandCard(p.card) && !hit(p.roles) && !p.card.gameChanger;
+    const ok = (p: PoolCard) => fresh(p) && !usedIds.has(p.card.oracleId) && !isLandCard(p.card) && !hit(p.roles) && !p.card.gameChanger;
     // When the curve is already high, replace with a cheap card.
     const avgHigh = audit.checks.find((x) => x.id === "avgManaValue")?.status === "fail";
     const add = (avgHigh ? pool.find((p) => ok(p) && p.card.cmc <= 3) : undefined) ?? pool.find(ok);
@@ -359,7 +379,7 @@ function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset
     // Weakest cards in an over-max role first (theme slot before role slots); accept the first swap that
     // leaves every role at or above its minimum.
     const victims = r.chosen
-      .filter((c) => !isLandCard(c.card) && hit(roleOf(c.card.name, audit)))
+      .filter((c) => !isLandCard(c.card) && removable(c) && hit(roleOf(c.card.name, audit)))
       .sort((x, y) => (x.slot === "theme" ? 0 : 1) - (y.slot === "theme" ? 0 : 1) || x.inclusion + x.synergy * 0.5 - (y.inclusion + y.synergy * 0.5));
     let swapped = false;
     for (const cut of victims) {
@@ -369,7 +389,9 @@ function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset
         const min = preset.targets[f.check as "ramp"]?.min;
         return min !== undefined && Number(ta.checks.find((x) => x.id === f.check)?.value) < min;
       });
-      if (!belowMin) {
+      // Only accept swaps that move the role counts closer to their targets overall.
+      if (!belowMin && totalDistance(ta) < totalDistance(audit)) {
+        remember(cut, add);
         r = trial;
         swapped = true;
         break;
@@ -385,8 +407,8 @@ function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset
     const audit = auditDeck({ entries: r.entries, preset, tags });
     if (Number(audit.checks.find((x) => x.id === "avgManaValue")?.value) <= maxAvg) break;
     const usedIds = new Set(r.chosen.map((c) => c.card.oracleId));
-    const victims = r.chosen.filter((c) => c.slot === "theme" && !isLandCard(c.card) && c.card.cmc > 3).sort((x, y) => y.card.cmc - x.card.cmc || x.inclusion - y.inclusion);
-    const cheap = pool.filter((p) => !usedIds.has(p.card.oracleId) && !isLandCard(p.card) && p.card.cmc <= 3 && !p.card.gameChanger);
+    const victims = r.chosen.filter((c) => c.slot === "theme" && !isLandCard(c.card) && removable(c) && c.card.cmc > 3).sort((x, y) => y.card.cmc - x.card.cmc || x.inclusion - y.inclusion);
+    const cheap = pool.filter((p) => fresh(p) && !usedIds.has(p.card.oracleId) && !isLandCard(p.card) && p.card.cmc <= 3 && !p.card.gameChanger);
     let swapped = false;
     for (const cut of victims.slice(0, 12)) {
       for (const add of cheap.slice(0, 30)) {
@@ -400,6 +422,7 @@ function repairOnce(result: BuildResult, pool: PoolCard[], preset: BracketPreset
           return !t || distance(v, t) <= distance(before, t);
         });
         if (inRange) {
+          remember(cut, add);
           r = trial;
           swapped = true;
           break;

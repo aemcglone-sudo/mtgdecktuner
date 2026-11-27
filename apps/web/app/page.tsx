@@ -259,8 +259,8 @@ export default function ImportPage() {
               </div>
               {data.warnings.length > 0 && (
                 <ul className="mt-2 text-sm text-[var(--warn)] list-disc pl-5">
-                  {data.warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                  {data.warnings.map((w, i) => (
+                    <li key={`w${i}`}>{w}</li>
                   ))}
                 </ul>
               )}

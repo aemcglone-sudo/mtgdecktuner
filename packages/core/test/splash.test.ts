@@ -110,6 +110,9 @@ describe("built decks pass every check in every bracket (Seluma with splash, Hei
         const a = auditDeck({ entries: r.entries, preset: p, validation: v });
         expect(v.totalCards).toBe(100);
         expect(a.checks.filter((x) => x.status === "fail").map((x) => `${x.label} ${x.value}`)).toEqual([]);
+        const ids = r.chosen.map((x) => x.card.oracleId);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(new Set(r.notes).size).toBe(r.notes.length);
       });
     }
   }
@@ -149,6 +152,10 @@ describe("greedy model picks are repaired to pass every check", () => {
         const a = auditDeck({ entries: r.entries, preset: p, validation: v });
         expect(v.totalCards).toBe(100);
         expect(a.checks.filter((x) => x.status === "fail").map((x) => `${x.label} ${x.value} (${x.target})`)).toEqual([]);
+        const ids = r.chosen.map((x) => x.card.oracleId);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(new Set(r.notes).size).toBe(r.notes.length);
+        expect(v.issues.find((i) => i.code === "singleton")).toBeUndefined();
       });
     }
   }

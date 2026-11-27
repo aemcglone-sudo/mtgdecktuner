@@ -57,7 +57,7 @@ export function BuildNotesPanel({ deckId }: { deckId: string }) {
           {b.plan}
         </p>
       )}
-      {b.notes.length > 0 && <ul className="text-sm text-[var(--warn)] list-disc pl-5">{b.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {b.notes.length > 0 && <ul className="text-sm text-[var(--warn)] list-disc pl-5">{b.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       {open && (
         <div className="grid gap-4 md:grid-cols-2">
           {bySlot.filter((g) => g.cards.length).map((g) => (

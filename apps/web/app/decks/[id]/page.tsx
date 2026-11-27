@@ -235,8 +235,8 @@ export default function DeckReportPage() {
 
       {(a.warnings.length > 0 || r.notes.length > 0) && (
         <ul className="text-sm space-y-0.5">
-          {a.warnings.map((w) => <li key={w} className="text-[var(--warn)]">⚠ {w}</li>)}
-          {r.notes.map((n) => <li key={n} className="text-[var(--muted)]">{n}</li>)}
+          {a.warnings.map((w, i) => <li key={`w${i}`} className="text-[var(--warn)]">⚠ {w}</li>)}
+          {r.notes.map((n, i) => <li key={`n${i}`} className="text-[var(--muted)]">{n}</li>)}
         </ul>
       )}
 
