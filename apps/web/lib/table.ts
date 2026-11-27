@@ -1,0 +1,268 @@
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { toForgeDck } from "@commander-tuner/core";
+import { getDb } from "./db";
+import { getDeck } from "./decks";
+import { analyze } from "./analyze";
+import { forgeStatus } from "./forge";
+import { imagesFor } from "./simReport";
+
+/**
+ * Game tables: live games run by Forge's engine through our bridge (apps/web/forge-bridge), streamed to
+ * the browser. Phase 1 is spectating: every seat is a Forge AI player.
+ */
+
+export interface TableSeat {
+  seat: number;
+  deckId: number;
+  name: string;
+}
+
+export interface TableState {
+  type: "state";
+  cause: string;
+  turn: number;
+  phase: string | null;
+  activePlayer: number | null;
+  priorityPlayer: number | null;
+  players: Array<{
+    id: number;
+    name: string;
+    life: number;
+    poison: number;
+    lost: boolean;
+    library: number;
+    hand: TableCard[];
+    graveyard: TableCard[];
+    exile: TableCard[];
+    command: TableCard[];
+    battlefield: TableCard[];
+    commanderDamage: Array<{ from: string; fromPlayer: number; amount: number }>;
+    commanders: Array<{ name: string; casts: number }>;
+  }>;
+  stack: Array<{ card: string | null; id: number | null; player: number | null; text: string }>;
+  log: string[];
+}
+
+export interface TableCard {
+  id: number;
+  name: string;
+  tapped?: boolean;
+  token?: boolean;
+  commander?: boolean;
+  land?: boolean;
+  creature?: boolean;
+  power?: number;
+  toughness?: number;
+  damage?: number;
+  sick?: boolean;
+  attacking?: boolean;
+  attachedTo?: number;
+  counters?: Record<string, number>;
+  controller?: number;
+}
+
+export interface TableInfo {
+  id: number;
+  seats: TableSeat[];
+  status: "starting" | "running" | "finished" | "failed" | "stopped";
+  message?: string;
+  winner?: string | null;
+  delayMs: number;
+  paused: boolean;
+  startedAt: string;
+  images: Record<string, string[]>;
+}
+
+interface Session extends TableInfo {
+  child?: ChildProcess;
+  state?: TableState;
+  listeners: Set<(event: string, data: unknown) => void>;
+  dir: string;
+}
+
+const g = globalThis as unknown as { __ctTables?: Map<number, Session>; __ctTableSeq?: number };
+const tables = (g.__ctTables ??= new Map());
+
+const BRIDGE_SRC = resolve(process.cwd(), "forge-bridge", "src");
+
+/** Compile the bridge against the Forge jar in use (once per source/jar version); returns the class folder. */
+function bridgeClasses(jarPath: string): string {
+  const files = readdirSync(join(BRIDGE_SRC, "ct", "bridge")).filter((f) => f.endsWith(".java")).sort();
+  const hash = createHash("sha1");
+  hash.update(jarPath);
+  for (const f of files) hash.update(readFileSync(join(BRIDGE_SRC, "ct", "bridge", f)));
+  const out = resolve(dirname(process.env.DB_PATH ?? "./data/commander-tuner.db"), "bridge", hash.digest("hex").slice(0, 12));
+  if (existsSync(join(out, "ct", "bridge", "Spectate.class"))) return out;
+  mkdirSync(out, { recursive: true });
+  const java = process.env.FORGE_JAVA || "java";
+  const javac = java.endsWith("java") && java.includes("/") ? java.replace(/java$/, "javac") : "javac";
+  const r = spawnSync(javac, ["-nowarn", "-encoding", "UTF-8", "-cp", jarPath, "-d", out, ...files.map((f) => join(BRIDGE_SRC, "ct", "bridge", f))], { encoding: "utf8" });
+  if (r.error) throw new Error(`Couldn't run the Java compiler (javac): ${r.error.message}. Install a Java JDK (not just a JRE), e.g. Temurin 21.`);
+  if (r.status !== 0) {
+    rmSync(out, { recursive: true, force: true });
+    throw new Error(`The game bridge didn't compile against this Forge version: ${(r.stderr || r.stdout).split("\n").filter((l) => /error/.test(l)).slice(0, 3).join(" ")}`);
+  }
+  return out;
+}
+
+const publicInfo = (s: Session): TableInfo => {
+  const { child: _c, state: _s, listeners: _l, dir: _d, ...info } = s;
+  return info;
+};
+
+function broadcast(s: Session, event: string, data: unknown) {
+  for (const l of s.listeners) {
+    try {
+      l(event, data);
+    } catch {
+      /* a closed stream */
+    }
+  }
+}
+
+export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number }): Promise<TableInfo> {
+  if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
+  // Each game is a Java process with up to FORGE_MEMORY of RAM: keep it to two at a time.
+  const running = [...tables.values()].filter((t) => t.status === "running" || t.status === "starting");
+  if (running.length >= 2) throw new Error(`Two games are already running (tables ${running.map((t) => `#${t.id}`).join(", ")}). Stop one first.`);
+  const st = forgeStatus();
+  if (!st.ready || !st.jar || !st.dir) throw new Error(st.problem ?? "Forge is not set up.");
+  const jarPath = join(st.dir, st.jar);
+  const classes = bridgeClasses(jarPath);
+
+  const dir = mkdtempSync(join(tmpdir(), "ct-table-"));
+  const seats: TableSeat[] = [];
+  const files: string[] = [];
+  const names: string[] = [];
+  for (const [i, id] of opts.deckIds.entries()) {
+    const d = getDeck(getDb(), id);
+    if (!d) throw new Error(`Deck ${id} no longer exists.`);
+    const a = await analyze(d.text, d.settings);
+    const unverified = a.entries.filter((e) => !e.card).map((e) => e.inputName);
+    if (unverified.length) throw new Error(`${d.name} has unverified cards (${unverified.slice(0, 3).join(", ")}); fix them first.`);
+    const file = join(dir, `seat${i + 1}.dck`);
+    writeFileSync(file, toForgeDck(d.name, a.entries));
+    files.push(file);
+    seats.push({ seat: i + 1, deckId: id, name: d.name });
+    names.push(...a.entries.map((e) => e.card!.faces?.[0]?.name ?? e.card!.name), ...a.entries.map((e) => e.card!.name));
+  }
+
+  const id = (g.__ctTableSeq = (g.__ctTableSeq ?? 0) + 1);
+  const session: Session = {
+    id,
+    seats,
+    status: "starting",
+    message: "Starting Forge",
+    delayMs: opts.delayMs ?? 700,
+    paused: false,
+    startedAt: new Date().toISOString(),
+    images: imagesFor(names),
+    listeners: new Set(),
+    dir,
+  };
+  tables.set(id, session);
+
+  const java = process.env.FORGE_JAVA || "java";
+  const mem = process.env.FORGE_MEMORY || "3g";
+  const child = spawn(
+    java,
+    [`-Xmx${mem}`, "-Djava.awt.headless=true", "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
+    { cwd: st.dir, stdio: ["pipe", "pipe", "pipe"] },
+  );
+  session.child = child;
+  let buf = "";
+  let errTail = "";
+  child.stdout!.setEncoding("utf8");
+  child.stdout!.on("data", (chunk: string) => {
+    buf += chunk;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith("CT>")) continue;
+      let msg: { type: string; message?: string; winner?: string | null };
+      try {
+        msg = JSON.parse(line.slice(3));
+      } catch {
+        continue;
+      }
+      if (msg.type === "state") {
+        session.state = msg as unknown as TableState;
+        if (session.status !== "running") {
+          session.status = "running";
+          session.message = undefined;
+          broadcast(session, "info", publicInfo(session));
+        }
+        broadcast(session, "state", msg);
+      } else if (msg.type === "status") {
+        session.message = msg.message;
+        broadcast(session, "info", publicInfo(session));
+      } else if (msg.type === "finished") {
+        session.status = "finished";
+        session.winner = msg.winner ?? null;
+        broadcast(session, "info", publicInfo(session));
+      } else if (msg.type === "error") {
+        session.status = "failed";
+        session.message = msg.message;
+        broadcast(session, "info", publicInfo(session));
+      }
+    }
+  });
+  child.stderr!.on("data", (c: Buffer) => {
+    errTail = (errTail + c.toString()).slice(-3000);
+  });
+  child.on("error", (err) => {
+    session.status = "failed";
+    session.message = `Couldn't start Java: ${err.message}`;
+    broadcast(session, "info", publicInfo(session));
+  });
+  child.on("close", (code) => {
+    rmSync(dir, { recursive: true, force: true });
+    if (session.status === "running" || session.status === "starting") {
+      session.status = code === 0 ? "finished" : "failed";
+      if (code !== 0) session.message = `Forge stopped (exit ${code}). ${errTail.split("\n").filter((l) => /exception|error/i.test(l)).slice(-2).join(" ")}`;
+    }
+    broadcast(session, "info", publicInfo(session));
+  });
+  return publicInfo(session);
+}
+
+export function getTable(id: number): (TableInfo & { state?: TableState }) | undefined {
+  const s = tables.get(id);
+  return s ? { ...publicInfo(s), state: s.state } : undefined;
+}
+
+export function subscribeTable(id: number, fn: (event: string, data: unknown) => void): (() => void) | undefined {
+  const s = tables.get(id);
+  if (!s) return undefined;
+  s.listeners.add(fn);
+  fn("info", publicInfo(s));
+  if (s.state) fn("state", s.state);
+  return () => s.listeners.delete(fn);
+}
+
+export function controlTable(id: number, cmd: { action: "pause" | "resume" | "speed" | "stop"; delayMs?: number }): TableInfo | undefined {
+  const s = tables.get(id);
+  if (!s) return undefined;
+  const send = (line: string) => s.child?.stdin?.writable && s.child.stdin.write(line + "\n");
+  if (cmd.action === "pause") {
+    s.paused = true;
+    send("pause");
+  } else if (cmd.action === "resume") {
+    s.paused = false;
+    send("resume");
+  } else if (cmd.action === "speed" && cmd.delayMs !== undefined) {
+    s.delayMs = Math.max(0, Math.min(5000, cmd.delayMs));
+    send(`speed ${s.delayMs}`);
+  } else if (cmd.action === "stop") {
+    send("stop");
+    s.child?.kill("SIGTERM");
+    s.status = "stopped";
+  }
+  broadcast(s, "info", publicInfo(s));
+  return publicInfo(s);
+}

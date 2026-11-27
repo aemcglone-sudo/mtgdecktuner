@@ -84,6 +84,34 @@ export default function PlayPage() {
         </p>
       </div>
 
+      {status?.ready && (
+        <section className={`${panel} p-4 space-y-2 border-l-4`} style={{ borderLeftColor: "var(--accent)" }}>
+          <h2 className="font-semibold">New: the app&apos;s own game table (preview)</h2>
+          <p className="text-sm text-[var(--muted)]">
+            We&apos;re building our own table so you never need Forge&apos;s window. Step one is watching: Forge&apos;s engine plays all the
+            decks you pick below, and the game is shown here live. Playing a seat yourself comes next.
+          </p>
+          <button
+            disabled={!mine || !!busy}
+            onClick={async () => {
+              setBusy("watch");
+              setMsg(null);
+              try {
+                const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...opponents] }) });
+                window.location.href = `/table/${r.table.id}`;
+              } catch (e) {
+                setMsg({ tone: "bad", text: (e as Error).message });
+                setBusy(null);
+              }
+            }}
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {busy === "watch" ? "Starting…" : `Watch a robot game with these ${1 + opponents.length} decks`}
+          </button>
+          {msg && busy === null && msg.tone === "bad" && <p className="text-sm text-[var(--bad)]">{msg.text}</p>}
+        </section>
+      )}
+
       {status && !status.ready && (
         <p className="rounded bg-[var(--bg)] p-3 text-sm text-[var(--warn)]">Forge is not set up yet: {status.problem} (see “Simulated games” in the README).</p>
       )}

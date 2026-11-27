@@ -124,3 +124,8 @@ export function CardName({ name, children, className }: { name: string; children
     </span>
   );
 }
+
+/** Hover-preview controls and the image map, for custom card visuals (e.g. the game table). */
+export function useCardPreview() {
+  return useContext(Ctx);
+}

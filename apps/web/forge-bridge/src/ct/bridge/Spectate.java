@@ -1,0 +1,272 @@
+package ct.bridge;
+
+import com.google.common.eventbus.Subscribe;
+import forge.deck.Deck;
+import forge.deck.io.DeckSerializer;
+import forge.game.Game;
+import forge.game.GameLogEntryType;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.card.Card;
+import forge.game.event.GameEvent;
+import forge.game.event.GameEventAddLog;
+import forge.game.event.GameEventAttackersDeclared;
+import forge.game.event.GameEventBlockersDeclared;
+import forge.game.event.GameEventCardChangeZone;
+import forge.game.event.GameEventGameFinished;
+import forge.game.event.GameEventPlayerLivesChanged;
+import forge.game.event.GameEventSpellAbilityCast;
+import forge.game.event.GameEventSpellResolved;
+import forge.game.event.GameEventTurnBegan;
+import forge.game.event.GameEventTurnPhase;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.zone.ZoneType;
+import forge.gui.GuiBase;
+import forge.model.FModel;
+import forge.player.GamePlayerUtil;
+import forge.screens.home.sanctioned.ConstructedGameMenu;
+import forge.util.MyRandom;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Commander Tuner bridge, phase 1: plays a Commander game between Forge AI players and streams the
+ * table as JSON lines ("CT>{...}") on stdout so the app can draw it. Commands on stdin, one per line:
+ * "speed <ms>", "pause", "resume", "stop".
+ *
+ * Usage: java -cp forge.jar:bridge ct.bridge.Spectate <delayMs> <seed|-> <deck.dck> <deck.dck> [...]
+ */
+public final class Spectate {
+    private static volatile int delayMs = 600;
+    private static volatile boolean paused = false;
+    private static volatile boolean stopped = false;
+    private static final PrintStream OUT = System.out;
+    private static final Object LOCK = new Object();
+    private static final Deque<String> LOG = new ArrayDeque<>();
+    private static long lastEmit = 0;
+
+    public static void main(String[] args) throws Exception {
+        if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true");
+        // Forge prints a lot while loading; keep stdout for our protocol only.
+        System.setOut(new PrintStream(System.err, true));
+        if (args.length < 4) {
+            emit(Map.of("type", "error", "message", "usage: <delayMs> <seed|-> <deck.dck> <deck.dck> [...]"));
+            System.exit(2);
+        }
+        delayMs = Integer.parseInt(args[0]);
+        if (!"-".equals(args[1])) MyRandom.setRandom(new Random(Long.parseLong(args[1])));
+
+        emit(Map.of("type", "status", "message", "Loading Forge's card database"));
+        GuiBase.setInterface(new forge.GuiDesktop());
+        FModel.initialize(null, null);
+
+        List<RegisteredPlayer> players = new ArrayList<>();
+        for (int i = 2; i < args.length; i++) {
+            Deck d = DeckSerializer.fromFile(new File(args[i]));
+            if (d == null) {
+                emit(Map.of("type", "error", "message", "Could not load deck " + args[i]));
+                System.exit(3);
+            }
+            RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
+            rp.setPlayer(GamePlayerUtil.createAiPlayer(d.getName(), i - 2));
+            players.add(rp);
+        }
+        GameRules rules = new GameRules(GameType.Commander);
+        rules.setAppliedVariants(EnumSet.of(GameType.Commander));
+        Match match = new Match(rules, players, "Commander Tuner");
+        Game game = match.createGame();
+        game.setNoGUIUser();
+        game.subscribeToEvents(new Listener(game));
+
+        Thread input = new Thread(Spectate::readCommands, "ct-commands");
+        input.setDaemon(true);
+        input.start();
+
+        emit(Map.of("type", "status", "message", "Game starting"));
+        try {
+            match.startGame(game);
+        } catch (Throwable t) {
+            if (!stopped) emit(Map.of("type", "error", "message", "Forge stopped: " + t));
+        }
+        snapshot(game, "end", true);
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("type", "finished");
+        end.put("winner", game.getOutcome() != null && !game.getOutcome().isDraw() && game.getOutcome().getWinningLobbyPlayer() != null
+                ? game.getOutcome().getWinningLobbyPlayer().getName() : null);
+        emit(end);
+        System.exit(0);
+    }
+
+    private static void readCommands() {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(System.in))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (line.startsWith("speed ")) delayMs = Math.max(0, Integer.parseInt(line.substring(6).trim()));
+                else if (line.equals("pause")) paused = true;
+                else if (line.equals("resume")) paused = false;
+                else if (line.equals("stop")) {
+                    stopped = true;
+                    System.exit(0);
+                }
+            }
+        } catch (Exception ignored) {
+            // stdin closed: the app went away, so stop too
+        }
+        System.exit(0);
+    }
+
+    static void emit(Map<String, Object> msg) {
+        synchronized (LOCK) {
+            OUT.println("CT>" + Json.of(msg));
+            OUT.flush();
+        }
+    }
+
+    /** Runs on the game thread (Guava's EventBus delivers synchronously), so sleeping here paces the game. */
+    static void pace(int factor) {
+        try {
+            long end = System.currentTimeMillis() + (long) delayMs * factor;
+            while (paused || System.currentTimeMillis() < end) {
+                if (stopped) return;
+                Thread.sleep(paused ? 100 : Math.max(1, Math.min(100, end - System.currentTimeMillis())));
+            }
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public static final class Listener {
+        private final Game game;
+
+        Listener(Game game) {
+            this.game = game;
+        }
+
+        @Subscribe
+        public void on(GameEvent ev) {
+            try {
+                if (ev instanceof GameEventAddLog log) {
+                    // Mana taps and phase steps drown out the story; card ids mean nothing to people.
+                    var t = log.type();
+                    if (t == GameLogEntryType.MANA || t == GameLogEntryType.PHASE || t == GameLogEntryType.STACK_RESOLVE || t == GameLogEntryType.EFFECT_REPLACED) return;
+                    synchronized (LOCK) {
+                        LOG.addLast(log.message().replaceAll(" \\(\\d+\\)", ""));
+                        while (LOG.size() > 60) LOG.removeFirst();
+                    }
+                    return;
+                }
+                int factor = ev instanceof GameEventSpellAbilityCast || ev instanceof GameEventAttackersDeclared ? 2
+                        : ev instanceof GameEventTurnPhase || ev instanceof GameEventSpellResolved || ev instanceof GameEventBlockersDeclared
+                        || ev instanceof GameEventTurnBegan ? 1 : 0;
+                boolean interesting = factor > 0 || ev instanceof GameEventCardChangeZone || ev instanceof GameEventPlayerLivesChanged
+                        || ev instanceof GameEventGameFinished;
+                if (!interesting) return;
+                snapshot(game, ev.getClass().getSimpleName().replace("GameEvent", ""), factor > 0);
+                if (factor > 0) pace(factor);
+            } catch (Throwable t) {
+                emit(Map.of("type", "warning", "message", "snapshot failed: " + t));
+            }
+        }
+    }
+
+    /** The whole table: players, zones, battlefield, stack, phase. Spectators see every hand. */
+    static void snapshot(Game game, String cause, boolean force) {
+        long now = System.currentTimeMillis();
+        if (!force && now - lastEmit < 80) return;
+        lastEmit = now;
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("type", "state");
+        s.put("cause", cause);
+        var ph = game.getPhaseHandler();
+        s.put("turn", ph.getTurn());
+        s.put("phase", ph.getPhase() == null ? null : ph.getPhase().nameForUi);
+        s.put("activePlayer", ph.getPlayerTurn() == null ? null : ph.getPlayerTurn().getId());
+        s.put("priorityPlayer", ph.getPriorityPlayer() == null ? null : ph.getPriorityPlayer().getId());
+
+        List<Object> ps = new ArrayList<>();
+        for (Player p : game.getRegisteredPlayers()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.getId());
+            m.put("name", p.getName());
+            m.put("life", p.getLife());
+            m.put("poison", p.getPoisonCounters());
+            m.put("lost", p.hasLost());
+            m.put("library", p.getCardsIn(ZoneType.Library).size());
+            m.put("hand", cards(p.getCardsIn(ZoneType.Hand)));
+            m.put("graveyard", cards(p.getCardsIn(ZoneType.Graveyard)));
+            m.put("exile", cards(p.getCardsIn(ZoneType.Exile)));
+            m.put("command", cards(p.getCardsIn(ZoneType.Command)));
+            m.put("battlefield", cards(p.getCardsIn(ZoneType.Battlefield)));
+            List<Object> cd = new ArrayList<>();
+            for (Map.Entry<Card, Integer> e : p.getCommanderDamage()) {
+                cd.add(Map.of("from", e.getKey().getName(), "fromPlayer", e.getKey().getOwner().getId(), "amount", e.getValue()));
+            }
+            m.put("commanderDamage", cd);
+            List<Object> casts = new ArrayList<>();
+            for (Card c : p.getCommanders()) casts.add(Map.of("name", c.getName(), "casts", p.getCommanderCast(c)));
+            m.put("commanders", casts);
+            ps.add(m);
+        }
+        s.put("players", ps);
+
+        List<Object> stack = new ArrayList<>();
+        for (SpellAbilityStackInstance si : game.getStack()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("card", si.getSourceCard() == null ? null : si.getSourceCard().getName());
+            m.put("id", si.getSourceCard() == null ? null : si.getSourceCard().getId());
+            m.put("player", si.getActivatingPlayer() == null ? null : si.getActivatingPlayer().getId());
+            m.put("text", si.getStackDescription());
+            stack.add(m);
+        }
+        s.put("stack", stack);
+        synchronized (LOCK) {
+            s.put("log", new ArrayList<>(LOG));
+        }
+        emit(s);
+    }
+
+    static List<Object> cards(Iterable<Card> cs) {
+        List<Object> out = new ArrayList<>();
+        for (Card c : cs) {
+            // Forge keeps rules bookkeeping as invisible "effect" cards (e.g. "Commander Effect"); emblems stay.
+            if (c.isImmutable() && !c.isEmblem()) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.getId());
+            m.put("name", c.isFaceDown() ? "Face-down card" : c.getName());
+            if (c.isTapped()) m.put("tapped", true);
+            if (c.isToken()) m.put("token", true);
+            if (c.isCommander()) m.put("commander", true);
+            if (c.isLand()) m.put("land", true);
+            if (c.isCreature()) {
+                m.put("creature", true);
+                m.put("power", c.getNetPower());
+                m.put("toughness", c.getNetToughness());
+                if (c.getDamage() > 0) m.put("damage", c.getDamage());
+                if (c.isSick()) m.put("sick", true);
+                if (c.getGame() != null && c.getGame().getCombat() != null && c.getGame().getCombat().isAttacking(c)) m.put("attacking", true);
+            }
+            if (c.getAttachedTo() != null) m.put("attachedTo", c.getAttachedTo().getId());
+            Map<String, Object> counters = new LinkedHashMap<>();
+            for (var e : c.getCounters().entrySet()) counters.put(String.valueOf(e.getElement()), e.getCount());
+            if (!counters.isEmpty()) m.put("counters", counters);
+            if (c.getController() != null && c.getOwner() != null && c.getController() != c.getOwner()) m.put("controller", c.getController().getId());
+            out.add(m);
+        }
+        return out;
+    }
+}

@@ -206,6 +206,18 @@ You play your deck yourself against Forge's computer players, in Forge's own gam
 
 Games you play yourself aren't recorded in the app.
 
+## Our own game table (/table, in progress)
+
+The goal is to play in the app instead of Forge's window. Forge's engine and AI still run every rule; a small Java
+bridge (`apps/web/forge-bridge`) runs the game and streams the table to the browser as JSON.
+
+- **Phase 1 (now): watch.** Play page → "Watch a robot game": all seats are Forge AI. The table shows life, poison,
+  commander damage and tax, command zone, creatures, other permanents, lands (grouped), hands, graveyard/exile, the stack,
+  the phase and a game log, with pause, speed and stop. Hover a card for its image.
+- The bridge is compiled automatically with your Java's `javac` against the Forge you use (the first game takes a few
+  seconds longer). At most two games run at once.
+- **Next: play a seat yourself**: priority, casting, attacking/blocking, targets, then every other kind of decision.
+
 ## Gauntlet: opponents you didn't build (/gauntlet)
 
 Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:
