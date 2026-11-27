@@ -11,7 +11,9 @@ import {
   buildBuildPrompt,
   buildPool,
   buildToText,
+  chooseSplash,
   computeSlots,
+  limitPoolToColors,
   detectCustomRules,
   fetchCardTags,
   getPreset,
@@ -39,6 +41,8 @@ export interface BuildRequest {
   maxPrice?: number;
   /** Model id for Claude picks, or null for the basic (no AI) build. */
   model: string | null;
+  /** For commanders whose rule allows off-color cards (e.g. Rulebreaker): how many colors to splash. Default 2. */
+  splashMax?: number;
 }
 
 export interface BuildNotes {
@@ -46,6 +50,8 @@ export interface BuildNotes {
   edhrec?: { url: string; decks: number; label: string };
   poolSize: number;
   excludedCount: number;
+  /** Colors splashed with basic lands under the commander's deck-building rule. */
+  splash?: string[];
   slots: ReturnType<typeof computeSlots>;
   chosen: Array<{ name: string; slot: string; source: "claude" | "filled"; reason?: string; inclusion: number; synergy: number }>;
   basics: Array<{ name: string; qty: number }>;
@@ -112,6 +118,13 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     ...SEARCH_ROLES.map((s) => ({ q: `otag:${s.tag} -t:land ${idc} legal:commander game:paper`, role: s.role })),
     { q: `t:land -t:basic ${idc} legal:commander game:paper` },
   ];
+  // Rule-allowed off-color types (e.g. Angels for Rulebreaker): search them directly, plus colorless
+  // rocks that make any color, which help cast a splash.
+  const ruleTypes = [...new Set(rules.flatMap((r) => JSON.stringify(r.match).match(/"subtype":"([^"]+)"/g) ?? []).map((m) => m.split(":")[1]!.replace(/"/g, "")))];
+  if (ruleTypes.length && (req.splashMax ?? 2) > 0) {
+    for (const t of ruleTypes) searches.push({ q: `t:${t.toLowerCase()} legal:commander game:paper` });
+    searches.push({ q: `otag:ramp -t:land id<=c o:"any color" legal:commander game:paper`, role: "ramp" });
+  }
   const searchRole = new Map<string, Role>();
   const cards: Card[] = [];
   for (const [i, s] of searches.entries()) {
@@ -131,7 +144,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
   const tags = await fetchCardTags(scryfall, unique, ROLE_OTAGS, undefined, (done, total) =>
     onProgress({ pct: 28 + Math.round((total ? done / total : 1) * 30), stage: total ? `Looking up card roles on Scryfall · ${done} of ${total}` : "Card roles cached" }),
   );
-  const { pool, excluded } = buildPool({
+  const { pool: fullPool, excluded } = buildPool({
     commanders,
     cards: unique,
     edhrec: edhrec?.cards,
@@ -140,6 +153,10 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     ctx: { deck: [], preset, identity, rules, gameChangers: 0 },
     maxPrice: req.maxPrice,
   });
+  // Splash: rule-allowed off-color cards are paid for with basics; keep the pool to the chosen colors.
+  const splash = ruleTypes.length ? chooseSplash(fullPool, identity, req.splashMax ?? 2) : [];
+  const manaColors = [...identity, ...splash] as Color[];
+  const pool = limitPoolToColors(fullPool, manaColors);
   if (pool.length < 60) throw new Error(`Only ${pool.length} usable candidate cards were found; try without a price cap or another theme.`);
 
   const slots = computeSlots(preset, commanders.length);
@@ -158,6 +175,8 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
       nonbasicLands,
       theme: req.themeLabel ?? req.theme,
       plan: req.plan,
+      rules: rules.map((r) => r.description ?? r.label),
+      splash,
     });
     const stage = `${m.label} is choosing cards from ${Math.min(pool.length, 260)} candidates (this can take a minute or two)`;
     onProgress({ pct: 62, stage });
@@ -176,7 +195,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
   onProgress({ pct: 92, stage: "Assembling exactly 100 cards and checking role counts" });
   const basicsRes = await scryfall.resolveNames(["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"]);
   const basicCards = Object.fromEntries([...basicsRes.found.entries()]);
-  let result = assembleBuild({ commanders, pool, slots, preset, identity, picks, basicCards });
+  let result = assembleBuild({ commanders, pool, slots, preset, identity, picks, basicCards, manaColors });
   result = repairRoles(result, pool, preset, tags.tags);
   const text = buildToText(result);
 
@@ -193,6 +212,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     edhrec: edhrec ? { url: edhrec.url, decks: edhrec.decks, label: req.themeLabel ?? (req.theme ? req.theme : "all decks") } : undefined,
     poolSize: pool.length,
     excludedCount: excluded.length,
+    splash,
     slots,
     chosen: result.chosen.map((c) => ({ name: c.card.name, slot: c.slot, source: c.source, reason: c.reason, inclusion: c.inclusion, synergy: c.synergy })),
     basics: result.basics,

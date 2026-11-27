@@ -124,6 +124,12 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
    by EDHREC inclusion and synergy. Code fills open slots, keeps the Game Changer cap, avoids pushing
    roles over their maximum, adds nonbasics, splits basics by color pips, then re-audits and repairs role
    counts. The result is always exactly 100 cards, saved as a new deck with notes on why each card is in.
+5. **Deck-building rules:** for commanders like Seluma (Rulebreaker: Angels of any color, any basics) the
+   builder splashes up to N colors (chosen in the form, default 2) for the off-color cards the rule allows,
+   picks the colors the best candidates need, and pays for them with basic lands only.
+6. **Repair (code):** after picking, roles below their minimum are filled, roles over their maximum are
+   trimmed, and the curve is brought inside the bracket's average, without pushing any count out of range.
+   Tests build Seluma and Hei Bai in every bracket (and with greedy picks) and require no failing checks.
 
 ## Milestones
 

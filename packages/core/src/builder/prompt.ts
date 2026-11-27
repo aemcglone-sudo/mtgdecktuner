@@ -19,6 +19,10 @@ export function buildBuildPrompt(input: {
   theme?: string;
   plan?: string;
   combos?: SpellbookCombo[];
+  /** Deck-building rules from the commander (e.g. Rulebreaker text). */
+  rules?: string[];
+  /** Splash colors the app chose (paid for with basic lands only). */
+  splash?: string[];
 }): { system: string; user: string } {
   const s = input.slots;
   const system = `You build a Magic: The Gathering Commander deck for ${input.preset.name} from a verified card POOL.
@@ -41,6 +45,9 @@ How to build:
 
   const user = `COMMANDER
 ${input.commanders.map((c) => `${c.name} | ${c.manaCost} | ${c.typeLine}\n  ${c.oracleText.replace(/\n/g, " / ")}`).join("\n")}
+
+DECK-BUILDING RULE
+${input.rules?.length ? `${input.rules.join("\n")}\n${input.splash?.length ? `This build splashes ${input.splash.join(", ")} using basic lands only (off-color dual lands are not allowed). Off-color cards in POOL are allowed by the rule and castable with those basics; favor ones with few off-color mana symbols.` : "This build stays in the commander's colors."}` : "- None"}
 
 THEME
 ${input.theme || "- (none chosen)"}

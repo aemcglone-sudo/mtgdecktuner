@@ -48,6 +48,7 @@ export function BuildNotesPanel({ deckId }: { deckId: string }) {
             </a>
           </>
         )}
+        {b.splash?.length ? ` · splash ${b.splash.join("")} via basic lands` : ""}
         {b.request.maxPrice ? ` · max $${b.request.maxPrice} per card` : ""} · basics: {b.basics.map((x) => `${x.qty} ${x.name}`).join(", ")}
       </p>
       {b.plan && (

@@ -13,7 +13,16 @@ export async function POST(req: Request) {
   const maxPrice = body.maxPrice !== undefined && body.maxPrice !== null && Number(body.maxPrice) > 0 ? Number(body.maxPrice) : undefined;
   return ndjsonStream(async (progress) =>
     runBuild(
-      { commanders, bracketId: body.bracketId, theme: body.theme || undefined, themeLabel: body.themeLabel, plan: body.plan, maxPrice, model: body.model ?? null },
+      {
+        commanders,
+        bracketId: body.bracketId,
+        theme: body.theme || undefined,
+        themeLabel: body.themeLabel,
+        plan: body.plan,
+        maxPrice,
+        model: body.model ?? null,
+        splashMax: body.splashMax === undefined ? undefined : Math.max(0, Math.min(4, Number(body.splashMax))),
+      },
       progress,
     ),
   );

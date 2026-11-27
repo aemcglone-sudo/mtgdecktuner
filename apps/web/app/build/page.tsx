@@ -24,6 +24,8 @@ export default function BuildPage() {
   const [bracketId, setBracketId] = useState(DEFAULT_PRESET_ID);
   const [themes, setThemes] = useState<Theme[]>([]);
   const [themeInfo, setThemeInfo] = useState<{ decks: number; url?: string; enabled: boolean } | null>(null);
+  const [rules, setRules] = useState<Array<{ label: string; description?: string }>>([]);
+  const [splashMax, setSplashMax] = useState(2);
   const [theme, setTheme] = useState("");
   const [plan, setPlan] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -46,12 +48,16 @@ export default function BuildPage() {
     setThemes([]);
     setTheme("");
     setThemeInfo(null);
+    setRules([]);
     if (!commander.trim() || commander.trim().length < 4) return;
     const t = setTimeout(() => {
-      fetchJson<{ themes: Theme[]; decks: number; url?: string; enabled: boolean }>(`/api/edhrec/themes?names=${encodeURIComponent(key)}`)
+      fetchJson<{ themes: Theme[]; decks: number; url?: string; enabled: boolean; rules: Array<{ label: string; description?: string }> }>(
+        `/api/edhrec/themes?names=${encodeURIComponent(key)}`,
+      )
         .then((j) => {
           setThemes(j.themes);
           setThemeInfo({ decks: j.decks, url: j.url, enabled: j.enabled });
+          setRules(j.rules ?? []);
         })
         .catch(() => {});
     }, 700);
@@ -75,6 +81,7 @@ export default function BuildPage() {
           plan,
           maxPrice: maxPrice ? Number(maxPrice) : undefined,
           model: withModel,
+          splashMax: rules.length ? splashMax : undefined,
         }),
       });
       const out = await readNdjson<{ deckId?: number }>(res, setProgress);
@@ -162,6 +169,25 @@ export default function BuildPage() {
             </div>
           )}
         </div>
+
+        {rules.length > 0 && (
+          <div className="rounded bg-[var(--bg)] p-3 text-sm space-y-1">
+            <div className="font-medium">{rules[0]!.label}</div>
+            {rules[0]!.description && <p className="text-[var(--muted)] italic">“{rules[0]!.description}”</p>}
+            <label className="flex flex-wrap items-center gap-2">
+              Splash
+              <select value={splashMax} onChange={(e) => setSplashMax(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+                <option value={0}>no extra colors</option>
+                <option value={1}>up to 1 color</option>
+                <option value={2}>up to 2 colors</option>
+                <option value={3}>up to 3 colors</option>
+              </select>
+              <span className="text-[var(--muted)]">
+                for off-color cards the rule allows, paid for with basic lands. The app picks the colors the best candidates need.
+              </span>
+            </label>
+          </div>
+        )}
 
         <label className="block text-sm space-y-1">
           <span className="font-medium block">Your plan (optional)</span>
