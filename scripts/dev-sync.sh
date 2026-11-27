@@ -4,8 +4,10 @@
 # reinstalls them. The server restarts after every update. Stop everything with Ctrl+C.
 set -u
 set -m # background jobs get their own process group, so we can stop the whole server
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
 INTERVAL="${SYNC_INTERVAL:-30}"
+APP_URL="http://localhost:${PORT:-3000}/api/decks"
 STAMP="node_modules/.ct-lock-hash"
 
 # Files that tools rewrite on their own; local changes to them must never block an update.
@@ -47,11 +49,36 @@ git pull --ff-only -q 2>&1 | sed 's/^/[sync] /'
 ensure_deps
 start_server
 echo "[sync] Running $(git log -1 --format='%h %s'). Checking GitHub for updates every ${INTERVAL}s."
+STARTED=$(date +%s)
+FAILS=0
 while true; do
   # Sleep in the background and wait: a foreground sleep would take the terminal's
   # Ctrl+C for itself, and bash would only run the trap after it finished.
   sleep "$INTERVAL" &
   wait $!
+
+  # Watchdog: bring the app back if it stopped (e.g. a crash or running out of memory), or if it has
+  # stopped answering for three checks in a row. Skipped during the first two minutes after a start.
+  if ! kill -0 "$DEV_PID" 2>/dev/null; then
+    echo "[sync] The app stopped; starting it again."
+    start_server
+    STARTED=$(date +%s)
+    FAILS=0
+  elif [ $(( $(date +%s) - STARTED )) -gt 120 ]; then
+    if curl -s -o /dev/null --max-time 15 "$APP_URL"; then
+      FAILS=0
+    else
+      FAILS=$((FAILS + 1))
+      if [ "$FAILS" -ge 3 ]; then
+        echo "[sync] The app isn't answering; restarting it."
+        stop_server
+        start_server
+        STARTED=$(date +%s)
+        FAILS=0
+      fi
+    fi
+  fi
+
   before=$(git rev-parse HEAD)
   discard_generated
   if ! out=$(git pull --ff-only -q 2>&1); then
@@ -65,9 +92,17 @@ while true; do
   # when new pages arrive while it runs. A restart takes a few seconds; refresh the browser after.
   echo "[sync] Restarting the app with the update."
   stop_server
+  # This script itself changed: run the new version (bash keeps the old one in memory otherwise).
+  if git diff --name-only "$before" "$after" | grep -q '^scripts/dev-sync.sh$'; then
+    echo "[sync] The update changed this script; reloading it."
+    ensure_deps
+    exec /bin/bash "$SELF"
+  fi
   if git diff --name-only "$before" "$after" | grep -qE '(^|/)package(-lock)?\.json$'; then
     echo "[sync] Dependencies changed: reinstalling."
     ensure_deps
   fi
   start_server
+  STARTED=$(date +%s)
+  FAILS=0
 done
