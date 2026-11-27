@@ -188,6 +188,19 @@ Runs made before this update keep their totals but have no game logs.
 - **Brackets**: every deck shows the bracket it's labeled with and the bracket its cards measure as (Game Changers, mass land
   denial, extra-turn loops, two-card combos). Uneven tables are flagged.
 
+## Play against the robots (/play)
+
+You play your deck yourself against Forge's computer players, in Forge's own game window.
+
+1. Choose your deck and up to three opponents (with a power check), then **Send decks to Forge**. They're written to
+   Forge's Commander deck folder (macOS: `~/Library/Application Support/Forge/decks/commander`) as `CT - <deck name>.dck`;
+   sending again replaces them, and a renamed deck replaces its old file. Override the folder with `FORGE_DECKS_DIR`.
+2. **Open Forge** (or double-click `forge.command` in your Forge folder). Reopen Forge if it was already open.
+3. In Forge: Sanctioned → Constructed → Variants → Commander; you are the Human player, the others are AI; pick decks
+   from **Commander Decks** (the app's start with "CT - ") and press Start.
+
+Games you play yourself aren't recorded in the app.
+
 ## Gauntlet: opponents you didn't build (/gauntlet)
 
 Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:

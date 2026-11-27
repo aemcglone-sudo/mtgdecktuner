@@ -1,0 +1,182 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import type { ForgeStatus } from "@/lib/forge";
+import type { BracketFit } from "@/lib/bracketFit";
+import type { ExportResult } from "@/lib/forgePlay";
+import { BracketBadge, matchupWarnings, useBracketFits } from "@/components/BracketBadge";
+import { fetchJson } from "@/components/fetchJson";
+import { panel } from "@/components/ui";
+
+interface DeckItem {
+  id: number;
+  name: string;
+  gauntlet?: { label: string };
+}
+
+const step = "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-white";
+
+/** Play your deck yourself against Forge's computer players, in Forge's own game window. */
+export default function PlayPage() {
+  const [status, setStatus] = useState<ForgeStatus | null>(null);
+  const [decks, setDecks] = useState<DeckItem[]>([]);
+  const [mine, setMine] = useState<number | null>(null);
+  const [opponents, setOpponents] = useState<number[]>([]);
+  const [sent, setSent] = useState<ExportResult | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+
+  useEffect(() => {
+    fetchJson<ForgeStatus>("/api/forge/status").then(setStatus).catch(() => {});
+    fetchJson<{ decks: DeckItem[] }>("/api/decks")
+      .then((j) => {
+        const sorted = [...j.decks].sort((a, b) => Number(!!b.gauntlet) - Number(!!a.gauntlet));
+        setDecks(sorted);
+        const first = j.decks.find((d) => !d.gauntlet);
+        if (first) setMine(first.id);
+        setOpponents(sorted.filter((d) => d.gauntlet).slice(0, 3).map((d) => d.id));
+      })
+      .catch(() => {});
+  }, []);
+
+  const fits = useBracketFits(mine ? [mine, ...opponents] : []);
+  const fitOf = (id: number) => (typeof fits[id] === "object" ? (fits[id] as BracketFit) : undefined);
+  const nameOf = (id: number) => decks.find((d) => d.id === id)?.name ?? `#${id}`;
+  const warnings = mine ? matchupWarnings(fitOf(mine), opponents.map((o) => ({ name: nameOf(o), fit: fitOf(o) }))) : [];
+
+  const send = async (ids: number[], key: string) => {
+    setBusy(key);
+    setMsg(null);
+    try {
+      const r = await fetchJson<ExportResult>("/api/forge/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: ids }) });
+      setSent(r);
+      setMsg({ tone: r.problems.length ? "bad" : "ok", text: `Sent ${r.written.length} deck${r.written.length === 1 ? "" : "s"} to Forge.${r.problems.length ? ` ${r.problems.join(" ")}` : ""}` });
+    } catch (e) {
+      setMsg({ tone: "bad", text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const open = async () => {
+    setBusy("open");
+    try {
+      const r = await fetchJson<{ ok: boolean; message: string }>("/api/forge/launch", { method: "POST" });
+      setMsg({ tone: "ok", text: r.message });
+    } catch (e) {
+      setMsg({ tone: "bad", text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const yours = decks.filter((d) => !d.gauntlet);
+  return (
+    <div className="max-w-4xl space-y-5">
+      <div>
+        <h1 className="text-lg font-semibold">Play against the robots</h1>
+        <p className="text-sm text-[var(--muted)]">
+          You play your deck yourself, against Forge&apos;s computer players, in Forge&apos;s own game window: a full table with every rule
+          enforced. This page sends the decks there and opens Forge for you.
+        </p>
+      </div>
+
+      {status && !status.ready && (
+        <p className="rounded bg-[var(--bg)] p-3 text-sm text-[var(--warn)]">Forge is not set up yet: {status.problem} (see “Simulated games” in the README).</p>
+      )}
+
+      <section className={`${panel} p-4 space-y-3`}>
+        <div className="flex items-center gap-2">
+          <span className={step}>1</span>
+          <h2 className="font-semibold">Choose the decks</h2>
+        </div>
+        <label className="block text-sm">
+          <span className="font-medium">You play</span>{" "}
+          <select value={mine ?? ""} onChange={(e) => setMine(Number(e.target.value) || null)} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+            {yours.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </label>
+        <div className="text-sm">
+          <span className="font-medium">Robot opponents</span> <span className="text-[var(--muted)]">(up to 3)</span>
+          <div className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            {decks.filter((d) => d.id !== mine).map((d) => (
+              <label key={d.id} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={opponents.includes(d.id)}
+                  disabled={!opponents.includes(d.id) && opponents.length >= 3}
+                  onChange={(e) => setOpponents(e.target.checked ? [...opponents, d.id] : opponents.filter((x) => x !== d.id))}
+                />
+                <span className="truncate">{d.name}</span>
+                {d.gauntlet && <span className="text-xs text-[var(--muted)]">gauntlet</span>}
+              </label>
+            ))}
+          </div>
+        </div>
+        {mine && (
+          <div className="rounded bg-[var(--bg)] p-2 text-xs space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-medium">Power check:</span>
+              <span className="flex items-center gap-1">You <BracketBadge fit={fits[mine]} /></span>
+              {opponents.map((o) => <span key={o} className="flex items-center gap-1">{nameOf(o)} <BracketBadge fit={fits[o]} /></span>)}
+            </div>
+            {warnings.map((w) => <p key={w} className="text-[var(--warn)]">⚠ {w}</p>)}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            disabled={!mine || !!busy || !status?.ready}
+            onClick={() => void send([mine!, ...opponents], "send")}
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {busy === "send" ? "Sending…" : `Send ${1 + opponents.length} decks to Forge`}
+          </button>
+          <button disabled={!!busy || !decks.length || !status?.ready} onClick={() => void send(decks.map((d) => d.id), "all")} className="text-sm text-[var(--accent)] hover:underline disabled:opacity-50">
+            {busy === "all" ? "Sending…" : `or send all ${decks.length} decks`}
+          </button>
+        </div>
+        {sent && (
+          <p className="text-xs text-[var(--muted)]">
+            Saved in <code>{sent.dir}</code>: {sent.written.map((w) => w.name).join(", ")}. Sending again replaces them with the current versions.
+          </p>
+        )}
+      </section>
+
+      <section className={`${panel} p-4 space-y-3`}>
+        <div className="flex items-center gap-2">
+          <span className={step}>2</span>
+          <h2 className="font-semibold">Open Forge</h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button disabled={!!busy || !status?.ready} onClick={() => void open()} className="rounded-md border border-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50">
+            {busy === "open" ? "Opening…" : "Open Forge"}
+          </button>
+          <span className="text-xs text-[var(--muted)]">
+            Or open it yourself: double-click <code>forge.command</code> in your Forge folder{status?.dir ? ` (${status.dir})` : ""}. If Forge was already open, close
+            and reopen it so it sees the new decks.
+          </span>
+        </div>
+      </section>
+
+      <section className={`${panel} p-4 space-y-2`}>
+        <div className="flex items-center gap-2">
+          <span className={step}>3</span>
+          <h2 className="font-semibold">Start a Commander game in Forge</h2>
+        </div>
+        <ol className="ml-8 list-decimal space-y-1 text-sm">
+          <li>On Forge&apos;s home screen, choose <b>Sanctioned → Constructed</b> in the menu on the left.</li>
+          <li>Click <b>Variants</b> and choose <b>Commander</b>.</li>
+          <li>Player 1 is you (<b>Human</b>). In its deck list open <b>Commander Decks</b> and pick your deck: the app&apos;s decks start with <b>“CT - ”</b>.</li>
+          <li>Add players until there are {1 + opponents.length}; set each to <b>AI</b> and pick an opponent deck the same way.</li>
+          <li>Click <b>Start</b>. Hover a card to read it; Forge asks you for each decision (mulligans, targets, blocks).</li>
+        </ol>
+        <p className="text-xs text-[var(--muted)]">
+          Forge downloads card pictures the first time it shows them, so the first game needs internet and can look plain for a moment.
+          Games you play yourself aren&apos;t recorded in this app; use <Link className="underline" href="/sims">Simulations</Link> for measured results.
+        </p>
+      </section>
+
+      {msg && <p className="text-sm" style={{ color: msg.tone === "ok" ? "var(--ok)" : "var(--bad)" }}>{msg.text}</p>}
+    </div>
+  );
+}
