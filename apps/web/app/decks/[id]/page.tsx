@@ -461,6 +461,7 @@ export default function DeckReportPage() {
                   <th className="py-1 text-right">Share</th>
                   <th className="py-1 text-right">Land sources</th>
                   <th className="py-1 text-right">All sources</th>
+                <th className="py-1 text-right" title="Splash colors: sources that serve no other splash color (basics of that type, single-color sources)">Dedicated</th>
                 <th className="py-1 text-right" title="Rule of thumb: about 8 sources for one pip, 12 for two, 15 for three or more">Needs</th>
                 </tr>
               </thead>
@@ -475,6 +476,9 @@ export default function DeckReportPage() {
                     <td className="py-1 text-right">{Math.round(c.pipShare * 100)}%</td>
                     <td className="py-1 text-right">{c.landSources}</td>
                     <td className="py-1 text-right" title={c.sourceCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.allSources}</td>
+                  <td className="py-1 text-right" title={c.splash ? `${c.basics ?? 0} basic${c.basics === 1 ? "" : "s"} · ${c.fetchers ?? 0} source(s) that fetch basics` : undefined}>
+                    {c.splash ? c.dedicated ?? 0 : "–"}
+                  </td>
                   <td
                     className="py-1 text-right"
                     style={{ color: c.recommended && c.allSources < c.recommended ? (c.allSources < Math.ceil(c.recommended * 0.6) ? "var(--bad)" : "var(--warn)") : undefined }}

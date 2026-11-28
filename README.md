@@ -218,6 +218,18 @@ bridge (`apps/web/forge-bridge`) runs the game and streams the table to the brow
   seconds longer). At most two games run at once.
 - **Next: play a seat yourself**: priority, casting, attacking/blocking, targets, then every other kind of decision.
 
+### Splash colors (Rulebreaker and similar rules)
+
+- Sources count what each card really gives: Command Tower, Arcane Signet and other "commander's color identity" cards
+  make only the commander's colors; Exotic Orchard-style cards count only for those too; basic-land fetchers count for
+  every basic you run. The colors table shows **Dedicated** sources (not shared with another splash color) and **Needs**.
+- Checks: **Splash colors: mana sources** (about 8 sources for one pip, 12 for two, 15 for three), **basics for your
+  fetch lands** (3+ basics where fetchers rely on them) and **worth their mana** (a splash color supporting only one or
+  two cards).
+- Tuning: when a splash is short, the tuner searches for fixing that works outside your colors, tells Claude which
+  splash colors are short or narrow, and adds **basic land swaps computed by the app** (e.g. Plains → Swamp) marked
+  "computed by the app". Swaps that would make a splash check fail are rejected.
+
 ## Gauntlet: opponents you didn't build (/gauntlet)
 
 Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:

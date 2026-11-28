@@ -128,8 +128,24 @@ export function planCandidateQueries(ctx: CandidateContext): CandidateQuery[] {
     const rs = ROLE_SEARCH.find((r) => r.role === n.role)!;
     queries.push({ role: rs.role, tag: rs.tag, query: parts(rs.tag) });
   }
+  // Splash colors short of sources (or of basics for their fetch lands): search for fixing that works
+  // outside the commander's identity. Commander-identity and opponent-dependent producers can't help.
+  const manaFlag = ctx.audit.checks.some((c) => (c.id === "splashMana" || c.id === "splashBasics") && (c.status === "fail" || c.status === "warn"));
+  if (manaFlag) {
+    const legal = ["legal:commander", "game:paper", '-o:"commander\'s color identity"', '-o:"opponent controls could produce"', atCap ? "-is:gamechanger" : ""].filter(Boolean).join(" ");
+    queries.push({
+      role: "land",
+      tag: "fixing",
+      query: `t:land -t:basic (o:"mana of any color" or o:"search your library for a basic land" or o:"basic land card") ${identityClause(ctx.identity)} ${legal}`,
+    });
+    queries.push({
+      role: "ramp",
+      tag: "fixing",
+      query: `-t:land (o:"mana of any color" or o:"search your library for a basic land" or o:"basic land types") ${identityClause(ctx.identity)} ${legal}`,
+    });
+  }
   for (const role of ctx.extraRoles ?? []) {
-    if (queries.some((q) => q.role === role)) continue;
+    if (queries.some((q) => q.role === role && q.tag !== "fixing")) continue;
     if (role === "land") {
       queries.push({ role: "land", tag: "land", query: [`t:land -t:basic`, identityClause(ctx.identity), "legal:commander", "game:paper", atCap ? "-is:gamechanger" : ""].filter(Boolean).join(" ") });
       continue;
@@ -137,9 +153,10 @@ export function planCandidateQueries(ctx: CandidateContext): CandidateQuery[] {
     const rs = ROLE_SEARCH.find((r) => r.role === role);
     if (rs) queries.push({ role: rs.role, tag: rs.tag, query: parts(rs.tag) });
   }
-  if (!queries.length || highCurve) {
+  const roleQueries = () => queries.filter((q) => q.tag !== "fixing");
+  if (!roleQueries().length || highCurve) {
     for (const rs of ROLE_SEARCH.slice(0, 3)) {
-      if (!queries.some((q) => q.role === rs.role)) queries.push({ role: rs.role, tag: rs.tag, query: parts(rs.tag, highCurve ? "" : "mv<=3") });
+      if (!roleQueries().some((q) => q.role === rs.role)) queries.push({ role: rs.role, tag: rs.tag, query: parts(rs.tag, highCurve ? "" : "mv<=3") });
     }
   }
   return queries;

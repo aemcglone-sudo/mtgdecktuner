@@ -225,6 +225,7 @@ function SwapRow({
           <CardName name={s.addName ?? s.add} className="font-medium" />
         </span>
         <Badge tone="muted">{s.role}</Badge>
+        {s.computed && <Badge tone="accent" title="Worked out by the app from your mana sources, not chosen by Claude">computed by the app</Badge>}
         {s.decision === "accepted" && <Badge tone="ok">applied</Badge>}
         {s.decision === "rejected" && <Badge tone="muted">rejected by you</Badge>}
         <span className="ml-auto flex gap-2 text-sm">

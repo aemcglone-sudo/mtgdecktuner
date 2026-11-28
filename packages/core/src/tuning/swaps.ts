@@ -145,6 +145,14 @@ export function applySwapToText(text: string, cut: string, add: string): string 
   const target = parsed.cards.find((l) => l.section !== "commander" && (normalizeName(l.name) === normalizeName(cut) || normalizeName(frontFace(l.name)) === normalizeName(frontFace(cut))));
   if (!target) throw new Error(`"${cut}" is not in the deck's 99`);
   const idx = target.line - 1;
+  // A basic land already in the list (e.g. "4 Swamp") gets one more instead of a second line.
+  const existing = parsed.cards.find((l) => l.section !== "commander" && normalizeName(l.name) === normalizeName(add) && l.line !== target.line);
+  if (existing && /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i.test(add.trim())) {
+    if (target.quantity > 1) lines[idx] = `${target.quantity - 1} ${target.name}`;
+    else lines[idx] = "\u0000";
+    lines[existing.line - 1] = `${existing.quantity + 1} ${existing.name}`;
+    return lines.filter((l) => l !== "\u0000").join("\n");
+  }
   if (target.quantity > 1) {
     lines[idx] = `${target.quantity - 1} ${target.name}`;
     const insertAt = lines.length && lines[lines.length - 1] === "" ? lines.length - 1 : lines.length;

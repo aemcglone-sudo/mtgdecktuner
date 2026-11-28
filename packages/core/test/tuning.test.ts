@@ -64,7 +64,12 @@ describe("candidate queries", () => {
   });
   it("searches cheap ramp/draw/removal when the curve is high, excluding Game Changers at the cap", async () => {
     const { audit, validation } = await setup();
-    const qs = planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules });
+    const all = planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules });
+    // This Seluma deck splashes Angels and is short of splash sources, so fixing searches come too.
+    const fixing = all.filter((q) => q.tag === "fixing");
+    expect(fixing.map((q) => q.role)).toEqual(["land", "ramp"]);
+    for (const q of fixing) expect(q.query).toContain('-o:"commander\'s color identity"');
+    const qs = all.filter((q) => q.tag !== "fixing");
     expect(qs.map((q) => q.role)).toEqual(["ramp", "draw", "removal"]);
     for (const q of qs) {
       expect(q.query).toContain("legal:commander");
@@ -204,7 +209,7 @@ describe("prompt and final gate", () => {
 describe("review fixes", () => {
   it("role searches exclude lands; only basic lands may be added again", async () => {
     const { audit, validation, ctx } = await setup();
-    for (const q of planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules })) expect(q.query).toContain("-t:land");
+    for (const q of planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules }).filter((x) => x.tag !== "fixing")) expect(q.query).toContain("-t:land");
     expect(addProblem(card("Myriad Landscape"), ctx)).toBe("Already in the deck");
     expect(addProblem(card("Plains"), ctx)).toBeUndefined();
   });

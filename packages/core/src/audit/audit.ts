@@ -107,6 +107,13 @@ export interface AuditReport {
     /** Most pips of this color on one card, and the rule-of-thumb source count for it. */
     maxPips?: number;
     recommended?: number;
+    /** Sources that serve no other splash color (basics of this type, single-color sources). */
+    dedicated?: number;
+    /** Basic lands of this type, and sources that only work by fetching one. */
+    basics?: number;
+    fetchers?: number;
+    /** Cards that need this color. */
+    cardsNeeding?: number;
   }>;
   landAdjustment: LandAdjustment;
   checks: Check[];
@@ -234,16 +241,21 @@ export function auditDeck(input: AuditInput): AuditReport {
     // Rule of thumb for a 99-card deck: about 8 sources for a color you need one pip of, 12 for two,
     // 15 for three or more (the more pips on a card, the harder it is to cast on time).
     const recommended = maxPip[color] >= 3 ? 15 : maxPip[color] === 2 ? 12 : 8;
+    const all = [...landSrc, ...otherSrc];
+    const splashColors = COLORS.filter((x) => commanderCards.length > 0 && !identity.includes(x) && pips[x] > 0);
+    const dedicated = all.filter((c) => (eff.get(c.name)?.colors ?? []).filter((x) => splashColors.includes(x)).length <= 1);
+    const basics = library.filter((c) => basicLandColors([c.name]).has(color));
+    const fetchers = all.filter((c) => /fetches/.test(eff.get(c.name)?.note ?? ""));
     return {
       color,
       pips: round2(pips[color]),
       pipShare: totalPips ? round2(pips[color] / totalPips) : 0,
       landSources: sumQty(landSrc.map((c) => ref(c))),
-      allSources: sumQty([...landSrc, ...otherSrc].map((c) => ref(c))),
+      allSources: sumQty(all.map((c) => ref(c))),
       pipCards: pipCards[color],
       sourceCards: [...landSrc.map((c) => ref(c, detail(c, "land"))), ...otherSrc.map((c) => ref(c, detail(c, "ramp")))],
-      ...(splash ? { splash: true } : {}),
-      ...(pips[color] > 0 ? { maxPips: maxPip[color], recommended } : {}),
+      ...(splash ? { splash: true, dedicated: sumQty(dedicated.map((c) => ref(c))), basics: sumQty(basics.map((c) => ref(c))), fetchers: sumQty(fetchers.map((c) => ref(c))) } : {}),
+      ...(pips[color] > 0 ? { maxPips: maxPip[color], recommended, cardsNeeding: pipCards[color].reduce((a, r) => a + r.qty, 0) } : {}),
     };
   }).filter((c) => c.pips > 0 || c.allSources > 0);
 
@@ -307,6 +319,34 @@ export function auditDeck(input: AuditInput): AuditReport {
       note:
         `Colors outside the commander's identity (${identity.join("") || "C"}) can only be paid with basics of that type, basic-land fetchers, and lands or rocks that make any color. ` +
         `Command Tower, Arcane Signet and other "commander's color identity" cards don't help a splash. Targets are a rule of thumb: about 8 sources for one pip, 12 for two, 15 for three.`,
+    });
+
+    // Fetch lands only reach a color while basics of that type remain in the library.
+    const thin = splashes.filter((c) => (c.fetchers ?? 0) > 0 && (c.basics ?? 0) < 3);
+    checks.push({
+      id: "splashBasics",
+      label: "Splash colors: basics for your fetch lands",
+      status: thin.length ? "warn" : "pass",
+      value: splashes.map((c) => `${c.color} ${c.basics ?? 0}`).join(" · "),
+      target: "3+ basics each where fetchers rely on them",
+      cards: thin.flatMap((c) => c.sourceCards.filter((r) => /fetches/.test(r.detail ?? "")).map((r) => ({ ...r, detail: `${c.color}: ${r.detail}` }))),
+      note: thin.length
+        ? thin.map((c) => `${c.color}: ${c.fetchers} card(s) fetch basics but you run ${c.basics} basic${c.basics === 1 ? "" : "s"} of that type, so they can find ${c.color} at most ${c.basics} time${c.basics === 1 ? "" : "s"}.`).join(" ")
+        : "Each splash color has enough basics for the cards that fetch them.",
+    });
+
+    // A splash color that supports one or two cards costs basics and fixing for little.
+    const narrow = splashes.filter((c) => (c.cardsNeeding ?? 0) <= 2 && c.pips <= 2);
+    checks.push({
+      id: "splashNarrow",
+      label: "Splash colors: worth their mana",
+      status: narrow.length && splashes.length > 1 ? "warn" : "pass",
+      value: splashes.map((c) => `${c.color} ${c.cardsNeeding ?? 0} card${c.cardsNeeding === 1 ? "" : "s"}`).join(" · "),
+      target: "each splash color supports 3+ cards, or keep it deliberately",
+      cards: narrow.flatMap((c) => c.pipCards.map((r) => ({ ...r, detail: `only ${c.color} card${(c.cardsNeeding ?? 0) === 1 ? "" : "s"}` }))),
+      note: narrow.length && splashes.length > 1
+        ? `${narrow.map((c) => `${c.color} supports ${c.cardsNeeding} card${c.cardsNeeding === 1 ? "" : "s"} (${c.pips} pip${c.pips === 1 ? "" : "s"})`).join("; ")}. Cutting ${narrow.length === 1 ? "it" : "them"} frees basics and fixing for your main splash; keep ${narrow.length === 1 ? "it" : "them"} if the card is central to the plan.`
+        : "Every splash color supports several cards.",
     });
   }
   rangeCheck("ramp", "Ramp", "ramp", preset.targets.ramp);

@@ -80,3 +80,62 @@ export function basicLandColors(names: string[]): Set<Color> {
   }
   return out;
 }
+
+const BASIC_OF: Record<Color, string> = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
+
+export interface BasicSwapPlan {
+  cut: string;
+  add: string;
+  color: Color;
+  reason: string;
+}
+
+/**
+ * Basic land swaps that move sources toward splash colors that are short of their rule-of-thumb
+ * target, paid for by the commander color with the most spare sources (never below its own target + 3)
+ * or by basics of a splash color that is already well covered. Computed by code, not the model.
+ */
+export function planBasicSwaps(
+  colors: Array<{ color: Color; splash?: boolean; allSources: number; recommended?: number; basics?: number }>,
+  basicCounts: Record<Color, number>,
+  max = 3,
+  /** The basic land names the deck actually uses per color (e.g. "Snow-Covered Plains"). */
+  names: Partial<Record<Color, string>> = {},
+): BasicSwapPlan[] {
+  const nameOf = (c: Color) => names[c] ?? BASIC_OF[c];
+  const plans: BasicSwapPlan[] = [];
+  const src = new Map(colors.map((c) => [c.color, c.allSources]));
+  const need = new Map(colors.map((c) => [c.color, c.recommended ?? 0]));
+  const counts = { ...basicCounts };
+  for (let i = 0; i < max; i++) {
+    const short = colors
+      .filter((c) => c.splash && (c.recommended ?? 0) > (src.get(c.color) ?? 0))
+      .sort((a, b) => (src.get(a.color)! - need.get(a.color)!) - (src.get(b.color)! - need.get(b.color)!))[0];
+    if (!short) break;
+    const donor = colors
+      .filter((c) => c.color !== short.color && counts[c.color] > (c.splash ? 3 : 0) && (src.get(c.color) ?? 0) - 1 >= (need.get(c.color) ?? 0) + (c.splash ? 0 : 3))
+      .sort((a, b) => ((src.get(b.color) ?? 0) - (need.get(b.color) ?? 0)) - ((src.get(a.color) ?? 0) - (need.get(a.color) ?? 0)))[0];
+    if (!donor) break;
+    plans.push({
+      cut: nameOf(donor.color),
+      add: nameOf(short.color),
+      color: short.color,
+      reason: `${short.color} has ${src.get(short.color)} sources (needs about ${need.get(short.color)}); ${donor.color} has ${src.get(donor.color)} (needs ${need.get(donor.color)}), so a ${nameOf(donor.color)} can become a ${nameOf(short.color)}.`,
+    });
+    src.set(short.color, (src.get(short.color) ?? 0) + 1);
+    src.set(donor.color, (src.get(donor.color) ?? 0) - 1);
+    counts[donor.color]--;
+    counts[short.color]++;
+  }
+  return plans;
+}
+
+/** Basic land counts by color in a list of entries. */
+export function basicCounts(entries: Array<{ quantity: number; card?: { name: string } }>): Record<Color, number> {
+  const out: Record<Color, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  for (const e of entries) {
+    if (!e.card) continue;
+    for (const c of basicLandColors([e.card.name])) out[c] += e.quantity;
+  }
+  return out;
+}

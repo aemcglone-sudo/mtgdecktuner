@@ -14,6 +14,10 @@ import {
   isVerified,
   planCandidateQueries,
   simEvidence,
+  basicCounts,
+  basicLandColors,
+  planBasicSwaps,
+  type Color,
   type Role,
   type SimEvidence,
 } from "@commander-tuner/core";
@@ -36,6 +40,8 @@ export interface StoredSwap extends CheckedSwap {
   addImages?: string[];
   addManaCost?: string;
   addTypeLine?: string;
+  /** Computed by the app (e.g. a basic land swap for a short splash color), not chosen by the model. */
+  computed?: boolean;
 }
 
 export interface Suggestion {
@@ -156,6 +162,38 @@ export async function generateSuggestion(
     const card = s.addName ? byName.get(s.addName) : undefined;
     return { ...s, decision: "pending", addImages: card ? imagesOf(card) : undefined, addManaCost: card?.manaCost, addTypeLine: card?.typeLine };
   });
+
+  // Basic land swaps for splash colors short of sources: computed by code from the audit's colors.
+  const names: Partial<Record<Color, string>> = {};
+  for (const e of a.entries) {
+    if (!e.card) continue;
+    for (const col of basicLandColors([e.card.name])) if (!names[col] || /^snow-covered/i.test(names[col]!)) names[col] = e.card.name;
+  }
+  const plans = planBasicSwaps(a.audit.colors, basicCounts(a.entries), 3, names);
+  if (plans.length) {
+    const found = (await scryfall.resolveNames([...new Set(plans.map((p) => p.add))])).found;
+    const basicSwaps: StoredSwap[] = [];
+    plans.forEach((p, i) => {
+      const card = found.get(p.add);
+      basicSwaps.push({
+        id: `basic-${i}-${Date.now()}`,
+        cut: p.cut,
+        add: p.add,
+        cutName: p.cut,
+        addName: card?.name ?? p.add,
+        role: `mana: ${p.color}`,
+        reason: p.reason,
+        status: "ok",
+        problems: [],
+        decision: "pending",
+        computed: true,
+        addImages: card ? imagesOf(card) : undefined,
+        addManaCost: card?.manaCost,
+        addTypeLine: card?.typeLine,
+      });
+    });
+    swaps.unshift(...basicSwaps);
+  }
 
   const createdAt = new Date().toISOString();
   const data = {

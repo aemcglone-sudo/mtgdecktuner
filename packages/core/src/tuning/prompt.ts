@@ -63,6 +63,11 @@ Hard rules:
 - Do not state counts, totals, percentages or averages. The app computes and shows all numbers.
 - Respect the bracket: no mass land denial, no extra-turn chains, no new two-card infinite combos, and stay within the Game Changer cap (candidates have already been filtered for this).
 
+Mana for splash colors (a deck rule such as Rulebreaker lets cards outside the commander's colors in; they are paid for with basics of that type, basic-land fetchers, and any-color lands or rocks):
+- Never cut a basic land or a fixing source of a splash color listed as SHORT under MANA.
+- When MANA lists a NARROW splash color, you may cut its only card(s) to simplify the mana, unless they are under NEVER CUT or central to the PLAN; say so in the reason.
+- Prefer fixing that makes any color, or fetches basics, over sources tied to the commander's color identity (those never help a splash).
+
 The player's PLAN, when given, comes first: never cut cards that carry it out or that work with the commander's abilities.
 Cuts should come from roles under SURPLUS, or from cards that do little for the plan or the commander. Do not cut lands unless Lands is under SURPLUS. Do not cut a role to below its target; the app re-checks every swap and rejects any that make a passing check fail.
 
@@ -123,7 +128,7 @@ ${input.simulation.weakCards.join(", ") || "- (none)"}
 THREATS (opponent cards that dealt it the most damage)
 ${input.simulation.threats.join(", ") || "- (none)"}
 
-` : ""}GAPS (computed by the app)
+` : ""}${manaSection(input.audit)}GAPS (computed by the app)
 ${gapLines}
 
 SURPLUS (computed by the app)
@@ -153,4 +158,16 @@ export function finalListGate(validation: ValidationResult, audit: AuditReport):
   const gc = audit.checks.find((c) => c.id === "gameChangers");
   if (gc?.status === "fail") problems.push(`Game Changers ${gc.value} (cap ${gc.target})`);
   return { ready: problems.length === 0, problems };
+}
+
+/** The splash colors and their sources, as computed by the audit (empty when the deck has no splash). */
+function manaSection(audit: AuditReport): string {
+  const splashes = audit.colors.filter((c) => c.splash);
+  if (!splashes.length) return "";
+  const narrow = new Set(audit.checks.find((c) => c.id === "splashNarrow" && c.status === "warn") ? splashes.filter((c) => (c.cardsNeeding ?? 0) <= 2 && c.pips <= 2).map((c) => c.color) : []);
+  const lines = splashes.map((c) => {
+    const tags = [c.allSources < (c.recommended ?? 0) ? "SHORT" : "", narrow.has(c.color) ? "NARROW" : ""].filter(Boolean).join(", ");
+    return `- ${c.color}${tags ? ` [${tags}]` : ""}: ${c.cardsNeeding ?? 0} card(s) need it (${c.pips} pips; most on one card ${c.maxPips}); ${c.allSources} sources (about ${c.recommended} needed), ${c.dedicated ?? 0} serve no other splash color; ${c.basics ?? 0} basics, ${c.fetchers ?? 0} source(s) that fetch basics. Cards: ${c.pipCards.map((r) => r.name).join(", ")}`;
+  });
+  return `MANA: SPLASH COLORS (computed by the app)\n${lines.join("\n")}\n\n`;
 }
