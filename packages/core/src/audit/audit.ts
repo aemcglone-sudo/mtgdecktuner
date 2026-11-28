@@ -241,19 +241,37 @@ export function auditDeck(input: AuditInput): AuditReport {
     // Rule of thumb for a 99-card deck: about 8 sources for a color you need one pip of, 12 for two,
     // 15 for three or more (the more pips on a card, the harder it is to cast on time).
     const recommended = maxPip[color] >= 3 ? 15 : maxPip[color] === 2 ? 12 : 8;
+    // Cards that only reach a color by fetching a basic count at most once per basic of that type:
+    // with one Swamp, three fetch lands are still only one way to find black.
+    const isFetcher = (c: { name: string }) => /fetches/.test(eff.get(c.name)?.note ?? "");
+    const basicsOfColor = sumQty(library.filter((c) => basicLandColors([c.name]).has(color)).map((c) => ref(c)));
+    let fetchBudget = basicsOfColor;
+    const capFetch = (cs: typeof library) =>
+      cs.filter((c) => {
+        if (!isFetcher(c) || basicLandColors([c.name]).size) return true;
+        if (fetchBudget <= 0) return false;
+        fetchBudget -= c.qty;
+        return true;
+      });
+    const landCapped = capFetch(landSrc);
+    const otherCapped = capFetch(otherSrc);
     const all = [...landSrc, ...otherSrc];
+    const counted = [...landCapped, ...otherCapped];
     const splashColors = COLORS.filter((x) => commanderCards.length > 0 && !identity.includes(x) && pips[x] > 0);
-    const dedicated = all.filter((c) => (eff.get(c.name)?.colors ?? []).filter((x) => splashColors.includes(x)).length <= 1);
+    const dedicated = counted.filter((c) => (eff.get(c.name)?.colors ?? []).filter((x) => splashColors.includes(x)).length <= 1);
     const basics = library.filter((c) => basicLandColors([c.name]).has(color));
     const fetchers = all.filter((c) => /fetches/.test(eff.get(c.name)?.note ?? ""));
     return {
       color,
       pips: round2(pips[color]),
       pipShare: totalPips ? round2(pips[color] / totalPips) : 0,
-      landSources: sumQty(landSrc.map((c) => ref(c))),
-      allSources: sumQty(all.map((c) => ref(c))),
+      landSources: sumQty(landCapped.map((c) => ref(c))),
+      allSources: sumQty(counted.map((c) => ref(c))),
       pipCards: pipCards[color],
-      sourceCards: [...landSrc.map((c) => ref(c, detail(c, "land"))), ...otherSrc.map((c) => ref(c, detail(c, "ramp")))],
+      sourceCards: [
+        ...landSrc.map((c) => ref(c, detail(c, "land") + (landCapped.includes(c) ? "" : `; not counted: only ${basicsOfColor} basic(s) of this type to fetch`))),
+        ...otherSrc.map((c) => ref(c, detail(c, "ramp") + (otherCapped.includes(c) ? "" : `; not counted: only ${basicsOfColor} basic(s) of this type to fetch`))),
+      ],
       ...(splash ? { splash: true, dedicated: sumQty(dedicated.map((c) => ref(c))), basics: sumQty(basics.map((c) => ref(c))), fetchers: sumQty(fetchers.map((c) => ref(c))) } : {}),
       ...(pips[color] > 0 ? { maxPips: maxPip[color], recommended, cardsNeeding: pipCards[color].reduce((a, r) => a + r.qty, 0) } : {}),
     };

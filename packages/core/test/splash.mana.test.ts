@@ -39,3 +39,28 @@ describe("effective mana sources for a Rulebreaker splash", () => {
     expect(effectiveSource(confluence, ctx).colors).toHaveLength(5);
   });
 });
+
+describe("fetch lands count only as often as there are basics to find", () => {
+  it("three basic-land fetchers and one Swamp are one black source, not three", async () => {
+    const { auditDeck, getPreset } = await import("../src");
+    const mk = (name: string, typeLine: string, oracleText = "", producedMana: string[] = [], manaCost = "", colorIdentity: string[] = []) =>
+      ({ id: name, oracleId: name, name, typeLine, oracleText, producedMana, manaCost, cmc: 0, colors: [], colorIdentity, layout: "normal", faces: [], keywords: [], legalities: { commander: "legal" }, commanderLegality: "legal" }) as unknown as Card;
+    const fetch = (n: string) => mk(n, "Land", "{T}, Sacrifice this: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.");
+    const entries = [
+      { inputName: "Seluma", quantity: 1, isCommander: true, card: mk("Seluma", "Legendary Creature — Angel", "", [], "{2}{W}{W}", ["W"]) },
+      { inputName: "Plains", quantity: 30, isCommander: false, card: mk("Plains", "Basic Land — Plains", "({T}: Add {W}.)", ["W"]) },
+      { inputName: "Swamp", quantity: 1, isCommander: false, card: mk("Swamp", "Basic Land — Swamp", "({T}: Add {B}.)", ["B"]) },
+      { inputName: "Evolving Wilds", quantity: 1, isCommander: false, card: fetch("Evolving Wilds") },
+      { inputName: "Terramorphic Expanse", quantity: 1, isCommander: false, card: fetch("Terramorphic Expanse") },
+      { inputName: "Fabled Passage", quantity: 1, isCommander: false, card: fetch("Fabled Passage") },
+      { inputName: "Liesa", quantity: 1, isCommander: false, card: mk("Liesa", "Legendary Creature — Angel", "Flying", [], "{2}{W}{W}{B}", ["W", "B"]) },
+    ];
+    const a = auditDeck({ entries, preset: getPreset("bracket-3") });
+    const b = a.colors.find((c) => c.color === "B")!;
+    expect(b.splash).toBe(true);
+    expect(b.allSources).toBe(2); // the Swamp and one fetcher
+    expect(b.fetchers).toBe(3);
+    expect(b.sourceCards.filter((r) => /not counted/.test(r.detail ?? ""))).toHaveLength(2);
+    expect(a.checks.find((c) => c.id === "splashBasics")!.status).toBe("warn");
+  });
+});
