@@ -34,18 +34,51 @@ ensure_deps() {
   fi
 }
 
+APP_PORT="${PORT:-3000}"
+STATUS="apps/web/data/sync-status.json"
+# Recorded for the app's footer: when updates were last checked, and why one failed.
+write_status() {
+  mkdir -p "$(dirname "$STATUS")"
+  local msg
+  msg=$(printf '%s' "${2:-}" | tr '\n"\\' "  '" | cut -c1-300)
+  printf '{"checkedAt":"%s","ok":%s,"message":"%s","commit":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$msg" "$(git rev-parse --short HEAD)" > "$STATUS"
+}
+
+# Anything still listening on the app's port (e.g. a server left over from an earlier start).
+port_pids() { lsof -ti "tcp:$APP_PORT" -sTCP:LISTEN 2>/dev/null; }
+
 start_server() {
+  # A leftover server on the port would keep serving old code while the new one can't start.
+  local stale
+  stale=$(port_pids)
+  if [ -n "$stale" ]; then
+    echo "[sync] Port $APP_PORT is busy with an old server; stopping it."
+    kill $stale 2>/dev/null; sleep 2; kill -9 $(port_pids) 2>/dev/null
+  fi
   npm run dev &
   DEV_PID=$!
 }
+# Stop the app and wait at most 15 s; then force it. Never wait forever (that used to stall updates).
 stop_server() {
+  [ -n "${DEV_PID:-}" ] || return 0
   kill -- "-$DEV_PID" 2>/dev/null
+  local i=0
+  while kill -0 "$DEV_PID" 2>/dev/null && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
+  if kill -0 "$DEV_PID" 2>/dev/null; then
+    echo "[sync] The app didn't stop within 15 s; forcing it."
+    kill -9 -- "-$DEV_PID" 2>/dev/null
+  fi
   wait "$DEV_PID" 2>/dev/null
+  local left
+  left=$(port_pids)
+  [ -n "$left" ] && kill -9 $left 2>/dev/null
+  DEV_PID=""
 }
 trap 'echo; echo "[sync] Stopping."; stop_server; exit 0' INT TERM HUP
 
 discard_generated
 git pull --ff-only -q 2>&1 | sed 's/^/[sync] /'
+write_status true ""
 ensure_deps
 start_server
 echo "[sync] Running $(git log -1 --format='%h %s'). Checking GitHub for updates every ${INTERVAL}s."
@@ -83,8 +116,10 @@ while true; do
   discard_generated
   if ! out=$(git pull --ff-only -q 2>&1); then
     echo "[sync] Could not pull updates: $out"
+    write_status false "Could not download updates: $out"
     continue
   fi
+  write_status true ""
   after=$(git rev-parse HEAD)
   [ "$before" = "$after" ] && continue
   echo "[sync] Updated: $(git log -1 --format='%h %s')"
