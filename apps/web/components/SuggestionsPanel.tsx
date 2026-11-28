@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Check, FinalGate } from "@commander-tuner/core";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { Badge, StatusPill, panel } from "./ui";
-import { CardName } from "./CardPreview";
+import { CardName, useCardPreview } from "./CardPreview";
 import { ProgressBar } from "./ProgressBar";
 import { TUNING_MODELS, formatUsd, runCost } from "@/lib/models";
 
@@ -44,7 +44,7 @@ export function SuggestionsPanel({
   progress: { pct: number; stage: string };
   error: string | null;
   onGenerate: () => void;
-  onDecide: (swap: StoredSwap, action: "accept" | "reject" | "undo") => void;
+  onDecide: (swap: StoredSwap, action: "accept" | "reject" | "undo") => void | Promise<void>;
   busySwap: string | null;
   /** True while the report re-audits after a change. */
   auditing: boolean;
@@ -58,6 +58,7 @@ export function SuggestionsPanel({
   simId?: number | null;
   onSimChange?: (id: number | null) => void;
 }) {
+  const [filter, setFilter] = useState<string | null>(null);
   const cost = suggestion ? runCost(suggestion.model, suggestion.usage) : undefined;
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
   const blocked = suggestion?.swaps.filter((s) => s.status === "rejected") ?? [];
@@ -150,8 +151,11 @@ export function SuggestionsPanel({
               click “Suggest again” for more.
             </p>
           )}
+          <SwapFilters swaps={ok} filter={filter} onFilter={setFilter} onAcceptAll={async (list) => {
+            for (const x of list) await onDecide(x, "accept");
+          }} busy={!!busySwap} />
           <ul className="space-y-3">
-            {ok.map((s) => (
+            {ok.filter((s) => !filter || swapCategory(s) === filter).map((s) => (
               <SwapRow
                 key={s.id}
                 swap={s}
@@ -204,6 +208,78 @@ export function SuggestionsPanel({
   );
 }
 
+/** A swap's kind, for filtering: mana swaps together, otherwise its role. */
+export const swapCategory = (s: StoredSwap) => (s.role.startsWith("mana") || s.computed ? "Mana" : s.role.charAt(0).toUpperCase() + s.role.slice(1));
+
+function SwapFilters({
+  swaps,
+  filter,
+  onFilter,
+  onAcceptAll,
+  busy,
+}: {
+  swaps: StoredSwap[];
+  filter: string | null;
+  onFilter: (f: string | null) => void;
+  onAcceptAll: (list: StoredSwap[]) => Promise<void>;
+  busy: boolean;
+}) {
+  const [working, setWorking] = useState(false);
+  const cats = [...swaps.reduce((m, s) => m.set(swapCategory(s), (m.get(swapCategory(s)) ?? 0) + 1), new Map<string, number>())];
+  const pending = swaps.filter((s) => s.decision === "pending" && (!filter || swapCategory(s) === filter));
+  if (swaps.length < 2) return null;
+  const chip = (on: boolean) => `rounded-full border px-3 py-1 text-sm ${on ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]" : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]"}`;
+  return (
+    <div role="toolbar" aria-label="Filter swaps" className="flex flex-wrap items-center gap-2">
+      <button type="button" aria-pressed={!filter} onClick={() => onFilter(null)} className={chip(!filter)}>All {swaps.length}</button>
+      {cats.map(([c, n]) => (
+        <button key={c} type="button" aria-pressed={filter === c} onClick={() => onFilter(filter === c ? null : c)} className={chip(filter === c)}>{c} {n}</button>
+      ))}
+      {pending.length > 1 && (
+        <button
+          type="button"
+          disabled={busy || working}
+          onClick={async () => {
+            setWorking(true);
+            try {
+              await onAcceptAll(pending);
+            } finally {
+              setWorking(false);
+            }
+          }}
+          className="ml-auto rounded-lg border border-[var(--line)] bg-[var(--panel-2)] px-3 py-1.5 text-sm disabled:opacity-50"
+        >
+          {working ? "Accepting…" : `Accept all ${pending.length}${filter ? ` ${filter.toLowerCase()}` : ""} swaps`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A card face for the swap view: its image when known, else a name tile. */
+function SwapCard({ name, images, tone }: { name: string; images?: string[]; tone: "out" | "in" }) {
+  const preview = useCardPreview();
+  const img = images?.[0] ?? preview?.images.get(name)?.[0];
+  const hover = img && preview ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide } : {};
+  return (
+    <figure className="m-0 w-[92px] text-center">
+      <div
+        className="flex h-[128px] w-[92px] items-center justify-center overflow-hidden rounded-md border p-1 text-xs"
+        style={{ borderColor: tone === "out" ? "color-mix(in srgb, var(--bad) 50%, var(--line))" : "color-mix(in srgb, var(--ok) 50%, var(--line))", opacity: tone === "out" ? 0.8 : 1 }}
+        {...hover}
+      >
+        {img ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={img} alt={name} className="h-full w-full rounded object-cover" loading="lazy" />
+        ) : (
+          <span className={tone === "out" ? "line-through" : "font-semibold"}>{name}</span>
+        )}
+      </div>
+      <figcaption className="mt-1 text-xs" style={{ color: tone === "out" ? "var(--bad)" : "var(--ok)" }}>{tone === "out" ? "Out" : "In"}</figcaption>
+    </figure>
+  );
+}
+
 function SwapRow({
   swap: s,
   busy,
@@ -212,68 +288,79 @@ function SwapRow({
 }: {
   swap: StoredSwap;
   busy: boolean;
-  onDecide: (s: StoredSwap, a: "accept" | "reject" | "undo") => void;
+  onDecide: (s: StoredSwap, a: "accept" | "reject" | "undo") => void | Promise<void>;
   onNeverCut: () => void;
 }) {
   const [showText, setShowText] = useState(false);
+  const cut = s.cutName ?? s.cut;
+  const add = s.addName ?? s.add;
   return (
-    <li className={`rounded border border-[var(--line)] p-3 ${s.decision === "rejected" ? "opacity-60" : ""}`}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-sm">
-          <span className="text-[var(--muted)]">Cut</span> <CardName name={s.cutName ?? s.cut} />
-          <span className="text-[var(--muted)]"> → Add </span>
-          <CardName name={s.addName ?? s.add} className="font-medium" />
-        </span>
-        <Badge tone="muted">{s.role}</Badge>
-        {s.computed && <Badge tone="accent" title="Worked out by the app from your mana sources, not chosen by Claude">computed by the app</Badge>}
-        {s.decision === "accepted" && <Badge tone="ok">applied</Badge>}
-        {s.decision === "rejected" && <Badge tone="muted">rejected by you</Badge>}
-        <span className="ml-auto flex gap-2 text-sm">
-          {s.decision === "pending" ? (
-            <>
-              <button disabled={busy} onClick={() => onDecide(s, "accept")} className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
+    <li className={`flex flex-wrap items-center gap-4 rounded-xl border p-4 ${s.decision === "accepted" ? "border-[color-mix(in_srgb,var(--ok)_45%,var(--line))]" : "border-[var(--line)]"} ${s.decision === "rejected" ? "opacity-60" : ""}`}>
+      <div className="flex flex-none items-center gap-3">
+        <SwapCard name={cut} tone="out" />
+        <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-[var(--muted)]"><path d="M4 12h15M14 6l6 6-6 6" /></svg>
+        <SwapCard name={add} images={s.addImages} tone="in" />
+      </div>
+      <div className="min-w-0 flex-[999_1_340px] space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm">
+            <CardName name={cut} /> <span className="text-[var(--muted)]">→</span> <CardName name={add} className="font-semibold" />
+          </span>
+          <Badge tone="muted">{s.role}</Badge>
+          {s.computed && <Badge tone="accent" title="Worked out by the app from your mana sources, not chosen by Claude">computed by the app</Badge>}
+          {s.decision === "accepted" && <Badge tone="ok">applied</Badge>}
+          {s.decision === "rejected" && <Badge tone="muted">rejected by you</Badge>}
+        </div>
+        <p className="text-sm">{s.reason}</p>
+        {!s.computed && (
+          <div className="text-sm">
+            <span className="text-[var(--muted)]">Why this card: </span>
+            {s.verifiedQuote ? (
+              <>
+                <q className="italic">{s.verifiedQuote}</q> <span className="text-xs text-[var(--muted)]">(Scryfall text)</span>
+              </>
+            ) : (
+              <span className="text-[var(--muted)]">{s.quoteRejected ? "Claude's quote did not match the card, so it is not shown." : "No quote given."}</span>
+            )}{" "}
+            <button className="text-xs text-[var(--accent)] hover:underline" onClick={() => setShowText(!showText)}>
+              {showText ? "hide card text" : "show full card text"}
+            </button>
+          </div>
+        )}
+        {showText && s.addOracleText && (
+          <p className="whitespace-pre-line rounded bg-[var(--bg)] p-2 text-xs">
+            {s.addManaCost && <span className="font-mono">{s.addManaCost} · </span>}
+            {s.addTypeLine && <span>{s.addTypeLine}{"\n"}</span>}
+            {s.addOracleText}
+          </p>
+        )}
+      </div>
+      <div className="ml-auto flex flex-none flex-col items-end gap-1.5">
+        {s.decision === "pending" ? (
+          <>
+            <span className="flex gap-2">
+              <button disabled={busy} onClick={() => void onDecide(s, "accept")} className="rounded-lg bg-[var(--accent)] px-4 py-1.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50">
                 {busy ? "Applying…" : "Accept"}
               </button>
-              <button disabled={busy} onClick={() => onDecide(s, "reject")} className="rounded border border-[var(--line)] px-3 py-1 disabled:opacity-50">
+              <button disabled={busy} onClick={() => void onDecide(s, "reject")} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm disabled:opacity-50">
                 Reject
               </button>
-              <button
-                disabled={busy}
-                onClick={onNeverCut}
-                title={`Reject this swap and never suggest cutting ${s.cutName ?? s.cut} in this deck`}
-                className="text-xs text-[var(--muted)] hover:underline disabled:opacity-50"
-              >
-                Never cut {s.cutName ?? s.cut}
-              </button>
-            </>
-          ) : (
-            <button disabled={busy} onClick={() => onDecide(s, "undo")} className="text-[var(--accent)] hover:underline disabled:opacity-50">
-              {busy ? "Working…" : "Undo"}
+            </span>
+            <button
+              disabled={busy}
+              onClick={onNeverCut}
+              title={`Reject this swap and never suggest cutting ${cut} in this deck`}
+              className="text-xs text-[var(--muted)] hover:underline disabled:opacity-50"
+            >
+              Never cut {cut}
             </button>
-          )}
-        </span>
-      </div>
-      <p className="mt-1 text-sm">{s.reason}</p>
-      <div className="mt-1 text-sm">
-        <span className="text-[var(--muted)]">Why this card: </span>
-        {s.verifiedQuote ? (
-          <>
-            <q className="italic">{s.verifiedQuote}</q> <span className="text-xs text-[var(--muted)]">(Scryfall text)</span>
           </>
         ) : (
-          <span className="text-[var(--muted)]">{s.quoteRejected ? "Claude's quote did not match the card, so it is not shown." : "No quote given."}</span>
-        )}{" "}
-        <button className="text-xs text-[var(--accent)] hover:underline" onClick={() => setShowText(!showText)}>
-          {showText ? "hide card text" : "show full card text"}
-        </button>
+          <button disabled={busy} onClick={() => void onDecide(s, "undo")} className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm disabled:opacity-50">
+            {busy ? "Working…" : s.decision === "accepted" ? "✓ Accepted · undo" : "Undo"}
+          </button>
+        )}
       </div>
-      {showText && s.addOracleText && (
-        <p className="mt-1 whitespace-pre-line rounded bg-[var(--bg)] p-2 text-xs">
-          {s.addManaCost && <span className="font-mono">{s.addManaCost} · </span>}
-          {s.addTypeLine && <span>{s.addTypeLine}{"\n"}</span>}
-          {s.addOracleText}
-        </p>
-      )}
     </li>
   );
 }
