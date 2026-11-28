@@ -139,9 +139,9 @@ describe("auditDeck on the sample deck (Bracket 3)", () => {
   it("pips versus sources", async () => {
     const r = await audit(sampleDeck());
     const w = r.colors.find((c) => c.color === "W")!;
-    // 28 Plains + Emeria + Castle Ardenvale + Mistveil Plains + Secluded Steppe (Kor Haven, Field of Ruin,
-    // Myriad Landscape and Rogue's Passage tap for colorless).
-    expect(w.landSources).toBe(32);
+    // 28 Plains + Emeria + Castle Ardenvale + Mistveil Plains + Secluded Steppe + Myriad Landscape (it
+    // fetches basic Plains). Kor Haven, Field of Ruin and Rogue's Passage tap for colorless.
+    expect(w.landSources).toBe(33);
     expect(w.sourceCards.filter((c) => c.detail === "land").map((c) => c.name)).not.toContain("Kor Haven");
     expect(w.pips).toBeGreaterThan(0);
     expect(w.pipShare).toBeGreaterThan(0.9);

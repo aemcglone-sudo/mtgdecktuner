@@ -5,7 +5,7 @@ import type { TagMap } from "../scryfall/tagger";
 import type { ValidationResult } from "../validate/validate";
 import { type BracketPreset, type Range, type TargetId, formatRange, inRange } from "../brackets/presets";
 import { type Classification, type Role, ROLE_LABELS, classifyCard, isArtifactCard, isCreatureCard, isLandCard, wipeKind, type WipeKind } from "./roles";
-import { castableCost, countPips, emptyPips, producedColors } from "./mana";
+import { basicLandColors, castableCost, countPips, effectiveSource, emptyPips } from "./mana";
 import { massLandDenialText } from "./flags";
 import type { SpellbookCombo, SpellbookEstimate } from "../spellbook/client";
 
@@ -94,7 +94,20 @@ export interface AuditReport {
   unverified: string[];
   metrics: Record<string, Metric>;
   curve: { buckets: Array<{ label: string; count: number; cards: CardRef[] }>; average: number; nonlandCount: number };
-  colors: Array<{ color: Color; pips: number; pipShare: number; landSources: number; allSources: number; pipCards: CardRef[]; sourceCards: CardRef[] }>;
+  colors: Array<{
+    color: Color;
+    pips: number;
+    pipShare: number;
+    landSources: number;
+    allSources: number;
+    pipCards: CardRef[];
+    sourceCards: CardRef[];
+    /** Outside the commander's color identity (a splash allowed by a deck rule such as Rulebreaker). */
+    splash?: boolean;
+    /** Most pips of this color on one card, and the rule-of-thumb source count for it. */
+    maxPips?: number;
+    recommended?: number;
+  }>;
   landAdjustment: LandAdjustment;
   checks: Check[];
   notes: string[];
@@ -201,9 +214,26 @@ export function auditDeck(input: AuditInput): AuditReport {
     }
   }
   const totalPips = COLORS.reduce((s, c) => s + pips[c], 0);
+  // What each card really provides here (see effectiveSource): commander-identity rocks make only the
+  // commander's colors; basic-land fetchers make any basic the deck runs.
+  const commanderCards = cards.filter((c) => c.isCommander).map((c) => cardOf.get(c.name)!).filter(Boolean);
+  const identity = [...new Set(commanderCards.flatMap((c) => c.colorIdentity as Color[]))];
+  const srcCtx = { identity, basicColors: basicLandColors(library.map((c) => c.name)) };
+  const eff = new Map(library.map((c) => [c.name, effectiveSource(cardOf.get(c.name)!, srcCtx)]));
+  const maxPip: Record<Color, number> = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  for (const c of nonland) {
+    const p = countPips(castableCost(cardOf.get(c.name)!));
+    for (const col of COLORS) maxPip[col] = Math.max(maxPip[col], Math.ceil(p[col]));
+  }
   const colors = COLORS.map((color) => {
-    const landSrc = library.filter((c) => c.classification.roles.includes("land") && producedColors(cardOf.get(c.name)!).includes(color));
-    const otherSrc = ramp.filter((c) => !c.classification.roles.includes("land") && producedColors(cardOf.get(c.name)!).includes(color));
+    const provides = (c: { name: string }) => eff.get(c.name)?.colors.includes(color) ?? false;
+    const detail = (c: { name: string }, kind: string) => [kind, eff.get(c.name)?.note].filter(Boolean).join(", ");
+    const landSrc = library.filter((c) => c.classification.roles.includes("land") && provides(c));
+    const otherSrc = ramp.filter((c) => !c.classification.roles.includes("land") && provides(c));
+    const splash = commanderCards.length > 0 && !identity.includes(color) && pips[color] > 0;
+    // Rule of thumb for a 99-card deck: about 8 sources for a color you need one pip of, 12 for two,
+    // 15 for three or more (the more pips on a card, the harder it is to cast on time).
+    const recommended = maxPip[color] >= 3 ? 15 : maxPip[color] === 2 ? 12 : 8;
     return {
       color,
       pips: round2(pips[color]),
@@ -211,7 +241,9 @@ export function auditDeck(input: AuditInput): AuditReport {
       landSources: sumQty(landSrc.map((c) => ref(c))),
       allSources: sumQty([...landSrc, ...otherSrc].map((c) => ref(c))),
       pipCards: pipCards[color],
-      sourceCards: [...landSrc.map((c) => ref(c, "land")), ...otherSrc.map((c) => ref(c, "ramp"))],
+      sourceCards: [...landSrc.map((c) => ref(c, detail(c, "land"))), ...otherSrc.map((c) => ref(c, detail(c, "ramp")))],
+      ...(splash ? { splash: true } : {}),
+      ...(pips[color] > 0 ? { maxPips: maxPip[color], recommended } : {}),
     };
   }).filter((c) => c.pips > 0 || c.allSources > 0);
 
@@ -259,6 +291,24 @@ export function auditDeck(input: AuditInput): AuditReport {
     });
   };
   rangeCheck("lands", "Lands", "lands", landAdjustment.effective, 0, landAdjustment.source !== "none" ? landAdjustment.reason : undefined);
+
+  // Splash colors (allowed by a deck rule such as Rulebreaker) need their own sources.
+  const splashes = colors.filter((c) => c.splash);
+  if (splashes.length) {
+    const short = splashes.filter((c) => c.allSources < (c.recommended ?? 8));
+    const bad = splashes.filter((c) => c.allSources < Math.ceil((c.recommended ?? 8) * 0.6));
+    checks.push({
+      id: "splashMana",
+      label: "Splash colors: mana sources",
+      status: bad.length ? "fail" : short.length ? "warn" : "pass",
+      value: splashes.map((c) => `${c.color} ${c.allSources}`).join(" · "),
+      target: splashes.map((c) => `${c.color} ${c.recommended}+`).join(" · "),
+      cards: splashes.flatMap((c) => [...c.pipCards.map((r) => ({ ...r, detail: `needs ${c.color} (${r.detail} pip${r.detail === "1" ? "" : "s"})` })), ...c.sourceCards.map((r) => ({ ...r, detail: `${c.color} source: ${r.detail}` }))]),
+      note:
+        `Colors outside the commander's identity (${identity.join("") || "C"}) can only be paid with basics of that type, basic-land fetchers, and lands or rocks that make any color. ` +
+        `Command Tower, Arcane Signet and other "commander's color identity" cards don't help a splash. Targets are a rule of thumb: about 8 sources for one pip, 12 for two, 15 for three.`,
+    });
+  }
   rangeCheck("ramp", "Ramp", "ramp", preset.targets.ramp);
   rangeCheck("draw", "Card draw", "draw", preset.targets.draw);
   rangeCheck("interaction", "Removal / interaction", "interaction", preset.targets.interaction);

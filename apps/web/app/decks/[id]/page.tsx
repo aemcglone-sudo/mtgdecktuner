@@ -461,22 +461,35 @@ export default function DeckReportPage() {
                   <th className="py-1 text-right">Share</th>
                   <th className="py-1 text-right">Land sources</th>
                   <th className="py-1 text-right">All sources</th>
+                <th className="py-1 text-right" title="Rule of thumb: about 8 sources for one pip, 12 for two, 15 for three or more">Needs</th>
                 </tr>
               </thead>
               <tbody>
                 {r.colors.map((c) => (
                   <tr key={c.color} className="border-b border-[var(--line)] last:border-0">
-                    <td className="py-1 font-mono">{c.color}</td>
+                    <td className="py-1 font-mono">
+                    {c.color}
+                    {c.splash && <span className="ml-1 font-sans text-[10px] text-[var(--warn)]" title="Outside your commander's color identity: allowed by a deck rule (e.g. Rulebreaker)">splash</span>}
+                  </td>
                     <td className="py-1 text-right" title={c.pipCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.pips}</td>
                     <td className="py-1 text-right">{Math.round(c.pipShare * 100)}%</td>
                     <td className="py-1 text-right">{c.landSources}</td>
                     <td className="py-1 text-right" title={c.sourceCards.map((x) => `${x.name} (${x.detail})`).join("\n")}>{c.allSources}</td>
+                  <td
+                    className="py-1 text-right"
+                    style={{ color: c.recommended && c.allSources < c.recommended ? (c.allSources < Math.ceil(c.recommended * 0.6) ? "var(--bad)" : "var(--warn)") : undefined }}
+                    title={c.maxPips ? `Most ${c.color} pips on one card: ${c.maxPips}` : undefined}
+                  >
+                    {c.recommended ? `${c.recommended}+` : "–"}
+                  </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p className="mt-2 text-xs text-[var(--muted)]">
-              Sources use Scryfall&apos;s produced-mana data. Fetch lands report no colors there, so they are not counted. Hover a number to see its cards.
+              Sources count what each card really gives this deck: Command Tower, Arcane Signet and other “commander&apos;s color identity”
+            cards make only your commander&apos;s colors; lands and spells that fetch basics count for every basic you run; Exotic Orchard-style
+            cards count only for your commander&apos;s colors. Hover a number to see its cards.
             </p>
             {a.rules.length > 0 && (
               <div className="mt-4 border-t border-[var(--line)] pt-3">
