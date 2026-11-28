@@ -18,6 +18,7 @@ import type { DeckLoop } from "@/lib/deckLoop";
 import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
+import { DeckSummary } from "@/components/DeckSummary";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { BuildNotesPanel } from "@/components/BuildNotesPanel";
 import { SimulationPanel } from "@/components/SimulationPanel";
@@ -402,6 +403,7 @@ export default function DeckReportPage() {
 
       {tab === "overview" && (
         <>
+        <DeckSummary deckId={Number(id)} model={model} refreshKey={`${deck.updatedAt}|${loop?.run?.id ?? "-"}`} />
         <ImprovementLoop loop={loop} onRun={() => chooseTab("simulate")} onImprove={startImprove} onReview={() => chooseTab("tuning")} onTest={() => void testSwaps()} testing={testing} />
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <DeckHealth loop={loop} checks={r.checks} onFix={(useSim) => (useSim ? startImprove() : (chooseTab("tuning"), setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50)))} />

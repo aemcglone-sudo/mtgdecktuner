@@ -117,6 +117,15 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
   roles), combos and all numbers are written by code. Optionally Claude writes the idea, how it wins, the
   game plan and a mulligan guide from your deck plan; every `[[link]]` is checked against the list and
   links to cards not in the deck are removed and reported. "Basic primer (no AI)" costs nothing.
+- **Deck summary** (top of the deck page): a few lines on what the deck does, plus sections you open one
+  at a time. *How it wins* (Claude names 1–3 routes and their key cards, checked against the list),
+  *Game Changers* (from the official list, with your bracket's limit), *Infinite combos* (from Commander
+  Spellbook, with whether every piece is in the deck) and *In simulations* (from the latest run: how each
+  win happened, such as combat damage, a combo or outlasting the table, and who knocked you out).
+  The **combo tracker** reads the game logs: for each combo, how many games it was assembled in, the
+  average round, and how many of those games were won. Numbers are counted by code; Claude writes only the
+  prose, once per deck version and latest run (it is saved, so page loads cost nothing). The stamp shows
+  when and with which model it was written; Rewrite asks again.
 - **Versions:** v1 is saved on import; save more with a label; compare any two (cards in/out and every
   check side by side); restore one (the current state is saved first).
 
