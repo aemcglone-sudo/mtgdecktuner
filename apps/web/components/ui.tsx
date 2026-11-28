@@ -21,9 +21,19 @@ const STATUS: Record<CheckStatus, { icon: string; label: string; color: string }
   info: { icon: "i", label: "Info", color: "var(--muted)" },
 };
 
-/** Status is never color alone: icon + word + color. */
-export function StatusPill({ status }: { status: CheckStatus }) {
-  const s = STATUS[status];
+/**
+ * Status is never color alone: icon + word + color. Range checks say which side they miss on:
+ * ↓ Below (a gap, red) or ↑ Above (more than suggested, amber); ✕ Fail is kept for hard rules.
+ */
+export function StatusPill({ status, direction, range }: { status: CheckStatus; direction?: "below" | "above"; range?: boolean }) {
+  const s =
+    status === "pass"
+      ? { icon: "✓", label: range ? "On target" : "Pass", color: "var(--ok)" }
+      : direction === "below"
+        ? { icon: "↓", label: "Below", color: status === "fail" ? "var(--bad)" : "var(--warn)" }
+        : direction === "above"
+          ? { icon: "↑", label: "Above", color: "var(--warn)" }
+          : STATUS[status];
   return (
     <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: s.color }}>
       <span aria-hidden className="inline-flex h-4 w-4 items-center justify-center rounded-full border text-[10px]" style={{ borderColor: s.color }}>

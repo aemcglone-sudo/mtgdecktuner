@@ -51,7 +51,7 @@ export interface Suggestion {
   summary: string;
   swaps: StoredSwap[];
   /** Check values when the suggestion was made, for before/after comparison. */
-  baseline: Array<{ id: string; label: string; value: string; status: CheckStatus; target: string }>;
+  baseline: Array<{ id: string; label: string; value: string; status: CheckStatus; target: string; direction?: "below" | "above"; range?: boolean }>;
   candidateCount: number;
   /** Swaps the gaps call for (computed by the app). */
   needed?: number;
@@ -199,7 +199,7 @@ export async function generateSuggestion(
   const data = {
     summary: plan.summary,
     swaps,
-    baseline: a.audit.checks.map((c) => ({ id: c.id, label: c.label, value: c.value, status: c.status, target: c.target })),
+    baseline: a.audit.checks.map((c) => ({ id: c.id, label: c.label, value: c.value, status: c.status, target: c.target, direction: c.direction, range: c.range })),
     candidateCount: candidates.length,
     needed,
     queries: queries.map((q) => q.query),

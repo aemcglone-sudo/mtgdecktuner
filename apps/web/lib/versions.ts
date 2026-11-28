@@ -59,7 +59,7 @@ export interface Comparison {
   a: { label: string; text: string };
   b: { label: string; text: string };
   diff: DeckDiff;
-  checks: Array<{ id: string; label: string; target: string; a?: Pick<Check, "value" | "status">; b?: Pick<Check, "value" | "status"> }>;
+  checks: Array<{ id: string; label: string; target: string; a?: Pick<Check, "value" | "status" | "direction" | "range">; b?: Pick<Check, "value" | "status" | "direction" | "range"> }>;
   cards: { a: number; b: number };
   /** Images for the cards that changed, for hover previews. */
   images: Record<string, string[]>;
@@ -89,8 +89,8 @@ export async function compare(deck: DeckRow, a: DeckVersion | "current", b: Deck
         id,
         label: (cb ?? ca)!.label,
         target: (cb ?? ca)!.target,
-        a: ca && { value: ca.value, status: ca.status },
-        b: cb && { value: cb.value, status: cb.status },
+        a: ca && { value: ca.value, status: ca.status, direction: ca.direction, range: ca.range },
+        b: cb && { value: cb.value, status: cb.status, direction: cb.direction, range: cb.range },
       };
     }),
     cards: { a: ra.validation.totalCards, b: rb.validation.totalCards },

@@ -198,8 +198,8 @@ function ComparisonView({ c }: { c: Comparison }) {
           {changed.map((x) => (
             <tr key={x.id} className="border-b border-[var(--line)] last:border-0">
               <td className="py-1">{x.label}</td>
-              <td className="py-1">{x.a ? <span className="inline-flex items-center gap-2">{x.a.value} <StatusPill status={x.a.status} /></span> : "—"}</td>
-              <td className="py-1">{x.b ? <span className="inline-flex items-center gap-2">{x.b.value} <StatusPill status={x.b.status} /></span> : "—"}</td>
+              <td className="py-1">{x.a ? <span className="inline-flex items-center gap-2">{x.a.value} <StatusPill status={x.a.status} direction={x.a.direction} range={x.a.range} /></span> : "—"}</td>
+              <td className="py-1">{x.b ? <span className="inline-flex items-center gap-2">{x.b.value} <StatusPill status={x.b.status} direction={x.b.direction} range={x.b.range} /></span> : "—"}</td>
               <td className="py-1 text-[var(--muted)]">{x.target}</td>
             </tr>
           ))}

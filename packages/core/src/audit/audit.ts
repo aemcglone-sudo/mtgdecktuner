@@ -34,6 +34,10 @@ export interface Check {
   target: string;
   cards: CardRef[];
   note?: string;
+  /** For range checks outside their range: which side. Shown as ↓ Below / ↑ Above instead of Fail. */
+  direction?: "below" | "above";
+  /** True for checks against a recommended range (lands, ramp, draw…), false/absent for hard rules. */
+  range?: boolean;
 }
 
 export interface AuditedCard {
@@ -314,6 +318,8 @@ export function auditDeck(input: AuditInput): AuditReport {
       id,
       label,
       status: ok ? "pass" : (range.severity ?? "fail") === "warn" ? "warn" : "fail",
+      range: true,
+      ...(ok ? {} : { direction: range.min !== undefined && mt.value < range.min ? ("below" as const) : ("above" as const) }),
       value: digits ? mt.value.toFixed(digits) : `${mt.value}`,
       target: formatRange(range, digits),
       cards: mt.cards,

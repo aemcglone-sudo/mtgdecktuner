@@ -323,10 +323,10 @@ function BeforeAfter({ baseline, checks, auditing }: { baseline: Suggestion["bas
               <tr key={b.id} className={`border-b border-[var(--line)] last:border-0 ${changed ? "font-medium" : "text-[var(--muted)]"}`}>
                 <td className="py-1">{b.label}</td>
                 <td className="py-1">
-                  <span className="inline-flex items-center gap-2">{b.value} <StatusPill status={b.status} /></span>
+                  <span className="inline-flex items-center gap-2">{b.value} <StatusPill status={b.status} direction={b.direction} range={b.range} /></span>
                 </td>
                 <td className="py-1">
-                  <span className="inline-flex items-center gap-2">{c.value} <StatusPill status={c.status} /></span>
+                  <span className="inline-flex items-center gap-2">{c.value} <StatusPill status={c.status} direction={c.direction} range={c.range} /></span>
                 </td>
                 <td className="py-1">{c.target}</td>
               </tr>

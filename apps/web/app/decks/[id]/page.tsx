@@ -44,8 +44,9 @@ const ROLE_SECTIONS: Array<{ role: Role | "other"; metric: string }> = [
   { role: "other", metric: "other" },
 ];
 
-/** Problems first. */
-const CHECK_ORDER = ["fail", "warn", "pass", "info"];
+/** Problems first: broken rules, then gaps (below), then overs (above), then warnings, passes, info. */
+const checkRank = (c: { status: string; direction?: string }) =>
+  c.status === "fail" && !c.direction ? 0 : c.direction === "below" ? 1 : c.direction === "above" ? 2 : c.status === "warn" ? 3 : c.status === "pass" ? 4 : 5;
 
 type Tab = "overview" | "cards" | "tuning" | "simulate" | "history";
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -369,14 +370,14 @@ export default function DeckReportPage() {
               </tr>
             </thead>
             <tbody>
-              {[...r.checks].sort((x, y) => CHECK_ORDER.indexOf(x.status) - CHECK_ORDER.indexOf(y.status)).map((c) => (
+              {[...r.checks].sort((x, y) => checkRank(x) - checkRank(y)).map((c) => (
                 <FragmentRow key={c.id}>
                   <tr
                     className="border-b border-[var(--line)] cursor-pointer hover:bg-[var(--bg)]"
                     onClick={() => setOpenCheck(openCheck === c.id ? null : c.id)}
                     aria-expanded={openCheck === c.id}
                   >
-                    <td className="px-4 py-2"><StatusPill status={c.status} /></td>
+                    <td className="px-4 py-2"><StatusPill status={c.status} direction={c.direction} range={c.range} /></td>
                     <td className="py-2">
                       {c.label}
                       {c.note && openCheck !== c.id && <span className="block text-xs text-[var(--muted)] truncate max-w-md">{c.note}</span>}
