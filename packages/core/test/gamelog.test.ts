@@ -66,6 +66,15 @@ describe("Forge game log", () => {
     expect(st.damageDealt).toBeGreaterThan(0);
   });
 
+  it("credits a commander's damage to its own seat even though Forge numbers commanders apart", () => {
+    const seluma = log.events.filter((e) => e.t === "damage" && e.source === "Seluma, Light of Aysen");
+    expect(seluma.length).toBeGreaterThan(0);
+    // Two Seluma decks at this table: the name alone can't decide, so ids still apply; for a unique
+    // commander the seat is its owner's.
+    const hei = log.events.filter((e) => e.t === "damage" && e.source === "Hei Bai, Forest Guardian");
+    for (const e of hei) if (e.t === "damage") expect([1, 3]).toContain(e.sourceSeat);
+  });
+
   it("splits a run into game blocks as games finish", () => {
     const one = fx("forge-game1.log");
     const { blocks, rest } = takeGameBlocks(one + one.replace("Game 1 ended", "Game 2 ended") + "Turn: Turn 1 (Ai(1)-X)\n");

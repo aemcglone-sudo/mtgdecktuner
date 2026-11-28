@@ -146,8 +146,14 @@ export function parseGameLog(block: string, seatInfo: SimSeatInfo[]): GameLog | 
     for (const d of deckIds) if (Math.abs(d[0] - id) < Math.abs(best[0] - id)) best = d;
     return best[1];
   };
+  // Commanders are numbered apart from the rest of the deck, so the nearest-id rule would guess wrong:
+  // a commander belongs to the one seat whose commander it is.
+  const commanderSeat = new Map<string, number[]>();
+  seatInfo.forEach((si, i) => si.commanders.forEach((n) => commanderSeat.set(n, [...(commanderSeat.get(n) ?? []), i + 1])));
   const ownerOf = (c: { name: string; id?: string }) => {
     if (c.id && idSeat.has(c.id)) return idSeat.get(c.id);
+    const cmd = commanderSeat.get(c.name);
+    if (cmd?.length === 1) return cmd[0];
     const near = c.id ? nearestSeat(Number(c.id)) : undefined;
     if (near) return near;
     if (nameSeat.has(c.name)) return nameSeat.get(c.name);
