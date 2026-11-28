@@ -184,7 +184,7 @@ export default function ImportPage() {
           <button
             onClick={() => run({ rules: undefined })}
             disabled={loading || !text.trim()}
-            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {loading ? "Checking with Scryfall…" : "Check deck"}
           </button>

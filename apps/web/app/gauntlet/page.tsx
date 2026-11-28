@@ -125,7 +125,7 @@ export default function GauntletPage() {
           <button
             disabled={!custom.trim() || !!busy}
             onClick={() => void imp(`c:${custom}`, { kind: "average", commander: custom.trim(), bracketId })}
-            className="rounded bg-[var(--accent)] px-3 text-sm text-white disabled:opacity-50 shrink-0"
+            className="rounded bg-[var(--accent)] px-3 text-sm text-[var(--on-accent)] disabled:opacity-50 shrink-0"
           >
             {busy === `c:${custom}` ? "Adding…" : "Add"}
           </button>

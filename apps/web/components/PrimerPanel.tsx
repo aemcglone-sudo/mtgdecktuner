@@ -71,7 +71,7 @@ export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckN
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          <button disabled={busy} onClick={() => void generate(model)} className="rounded bg-[var(--accent)] px-3 py-1.5 text-sm text-white disabled:opacity-50">
+          <button disabled={busy} onClick={() => void generate(model)} className="rounded bg-[var(--accent)] px-3 py-1.5 text-sm text-[var(--on-accent)] disabled:opacity-50">
             Write primer with {m.label}
           </button>
           <button disabled={busy} onClick={() => void generate(null)} className="rounded border border-[var(--line)] px-3 py-1.5 text-sm disabled:opacity-50">
@@ -95,7 +95,7 @@ export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckN
           )}
           <textarea readOnly value={primer.markdown} rows={18} className="w-full rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-xs" />
           <div className="flex gap-2 text-sm">
-            <button onClick={() => void copy()} className="rounded bg-[var(--accent)] px-3 py-1 text-white">
+            <button onClick={() => void copy()} className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)]">
               {copied ? "Copied ✓" : "Copy primer"}
             </button>
             <button onClick={download} className="rounded border border-[var(--line)] px-3 py-1">

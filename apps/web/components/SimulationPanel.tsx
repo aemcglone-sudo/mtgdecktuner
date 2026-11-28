@@ -161,7 +161,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
             <button
               disabled={starting || !!live || !opponents.length}
               onClick={() => void start()}
-              className="rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-50"
+              className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50"
             >
               {starting ? "Starting…" : `Play ${games} games`}
             </button>

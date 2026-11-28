@@ -92,7 +92,7 @@ export function VersionsPanel({ deckId, deckVersion, onRestored }: { deckId: str
             placeholder="Label, e.g. after Claude tuning"
             className="w-64 rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-sm"
           />
-          <button disabled={busy === "save"} className="rounded bg-[var(--accent)] px-3 py-1 text-sm text-white disabled:opacity-50">
+          <button disabled={busy === "save"} className="rounded bg-[var(--accent)] px-3 py-1 text-sm text-[var(--on-accent)] disabled:opacity-50">
             {busy === "save" ? "Saving…" : "Save version"}
           </button>
         </form>

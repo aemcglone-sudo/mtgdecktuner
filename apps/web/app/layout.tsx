@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { currentVersion } from "@/lib/version";
+import { AppHeader } from "@/components/AppHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -12,21 +13,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+      </head>
       <body className="min-h-screen antialiased">
-        <header className="border-b border-[var(--line)] bg-[var(--panel)]">
-          <div className="mx-auto max-w-6xl px-4 py-3 flex items-baseline gap-3">
-            <a href="/" className="font-semibold tracking-tight">Commander Tuner</a>
-            <nav className="flex gap-4 text-sm">
-              <a href="/" className="hover:underline">My decks</a>
-              <a href="/import" className="hover:underline">Import</a>
-              <a href="/build" className="hover:underline">Build</a>
-              <a href="/gauntlet" className="hover:underline">Gauntlet</a>
-              <a href="/sims" className="hover:underline">Simulations</a>
-              <a href="/play" className="hover:underline">Play</a>
-            </nav>
-            <span className="ml-auto hidden text-sm text-[var(--muted)] sm:inline">card data from Scryfall · counts computed in code</span>
-          </div>
-        </header>
+        <AppHeader />
         <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
         <Footer />
       </body>

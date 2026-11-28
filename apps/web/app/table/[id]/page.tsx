@@ -288,7 +288,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
           {/* On smaller screens the log floats: a button in the corner opens it over the table. */}
           <div className="lg:hidden">
-            <button onClick={() => setLogOpen(!logOpen)} className="fixed bottom-4 right-4 z-30 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white shadow-lg">
+            <button onClick={() => setLogOpen(!logOpen)} className="fixed bottom-4 right-4 z-30 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] shadow-lg">
               {logOpen ? "Close log" : "Game log"}
             </button>
             {logOpen && (
@@ -316,7 +316,7 @@ function PhaseStrip({ phase }: { phase: string | null }) {
   return (
     <ol className="hidden items-center gap-0.5 text-[11px] md:flex" title={phase ?? undefined}>
       {PHASES.map((p, i) => (
-        <li key={p.label} className={`rounded px-1.5 py-0.5 ${i === idx ? "bg-[var(--accent)] font-medium text-white" : "text-[var(--muted)]"}`}>{p.label}</li>
+        <li key={p.label} className={`rounded px-1.5 py-0.5 ${i === idx ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]" : "text-[var(--muted)]"}`}>{p.label}</li>
       ))}
     </ol>
   );
@@ -544,7 +544,7 @@ function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" }
         </span>
       )}
       {card.counters && (
-        <span className="absolute -left-1 -top-1 z-[1] rounded bg-[var(--accent)] px-1 text-[10px] font-semibold text-white" title={Object.entries(card.counters).map(([k, v]) => `${v} ${k}`).join(", ")}>
+        <span className="absolute -left-1 -top-1 z-[1] rounded bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--on-accent)]" title={Object.entries(card.counters).map(([k, v]) => `${v} ${k}`).join(", ")}>
           {Object.values(card.counters).reduce((a, b) => a + b, 0)}
         </span>
       )}

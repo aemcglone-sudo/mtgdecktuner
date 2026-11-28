@@ -281,7 +281,7 @@ function TestChange({ simId, repeatOf, hasSeed, defaultGames, deckName }: { simI
         two versions are compared game by game.
       </p>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <button disabled={busy || !hasSeed} onClick={() => void repeat()} className="rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-50">
+        <button disabled={busy || !hasSeed} onClick={() => void repeat()} className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
           {busy ? "Starting…" : "Repeat this run with the current decks"}
         </button>
         <label>
@@ -372,7 +372,7 @@ function InsightsView({ ins, seatView, simId, name }: { ins: SeatInsights; seatV
         {seatView.exists && !seatView.gauntlet && (
           <Link
             href={`/decks/${seatView.deckId}?sim=${simId}#tuning`}
-            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white shrink-0"
+            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] shrink-0"
           >
             Improve this deck from these games →
           </Link>

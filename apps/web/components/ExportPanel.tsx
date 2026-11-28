@@ -61,7 +61,7 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
             </div>
             <textarea readOnly value={data.text} rows={14} className="w-full rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-xs" onFocus={(e) => e.target.select()} />
             <div className="flex gap-2 text-sm">
-              <button className="rounded bg-[var(--accent)] px-3 py-1 text-white" onClick={() => copy("list", data.text)}>
+              <button className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)]" onClick={() => copy("list", data.text)}>
                 {copied === "list" ? "Copied ✓" : "Copy list"}
               </button>
               <button className="rounded border border-[var(--line)] px-3 py-1" onClick={() => download(`${safeName}.txt`, data.text)}>

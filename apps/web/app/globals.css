@@ -3,30 +3,43 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 :root {
-  --bg: #f7f6f3;
+  --bg: #f6f5f2;
   --panel: #ffffff;
+  --panel-2: #f0eee9;
   --ink: #1c1b19;
-  --muted: #6b6860;
-  --line: #e4e1da;
-  --accent: #7a4fd6;
-  --ok: #1f7a4d;
+  --muted: #5f5c55;
+  --line: #e2dfd8;
+  --accent: #6d45d0;
+  --on-accent: #ffffff;
+  --accent-soft: #efe9fd;
+  --ok: #1d7350;
   --bad: #b42318;
-  --warn: #a15c07;
+  --warn: #9a5800;
 }
+/* Dark is the designed-for look; it follows the system setting. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141413;
-    --panel: #1d1c1a;
-    --ink: #ecebe7;
-    --muted: #a3a097;
-    --line: #34322e;
-    --accent: #a98bf0;
-    --ok: #4cc38a;
-    --bad: #f07167;
-    --warn: #f0b252;
+    --bg: #101217;
+    --panel: #171a21;
+    --panel-2: #1f2330;
+    --ink: #eceef2;
+    --muted: #a3acba;
+    --line: #262b36;
+    --accent: #8b7cf6;
+    --on-accent: #0e0b1f;
+    --accent-soft: #231f3d;
+    --ok: #7fd6c2;
+    --bad: #f2876a;
+    --warn: #e6b54a;
   }
 }
 body {
   background: var(--bg);
   color: var(--ink);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1, h2, .font-display {
+  font-family: "Space Grotesk", Inter, system-ui, sans-serif;
+  letter-spacing: -0.01em;
 }

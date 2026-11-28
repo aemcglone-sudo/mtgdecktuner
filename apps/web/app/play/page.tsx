@@ -16,7 +16,7 @@ interface DeckItem {
   gauntlet?: { label: string };
 }
 
-const step = "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-white";
+const step = "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-semibold text-[var(--on-accent)]";
 
 /** Play your deck yourself against Forge's computer players, in Forge's own game window. */
 export default function PlayPage() {
@@ -104,7 +104,7 @@ export default function PlayPage() {
                 setBusy(null);
               }
             }}
-            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {busy === "watch" ? "Starting…" : `Watch a robot game with these ${1 + opponents.length} decks`}
           </button>
@@ -158,7 +158,7 @@ export default function PlayPage() {
           <button
             disabled={!mine || !!busy || !status?.ready}
             onClick={() => void send([mine!, ...opponents], "send")}
-            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {busy === "send" ? "Sending…" : `Send ${1 + opponents.length} decks to Forge`}
           </button>
@@ -180,7 +180,7 @@ export default function PlayPage() {
         </div>
         <ForgePicker status={status} onChange={setStatus} />
         <div className="flex flex-wrap items-center gap-3">
-          <button disabled={!!busy || !status?.ready} onClick={() => void open("modern")} className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          <button disabled={!!busy || !status?.ready} onClick={() => void open("modern")} className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50">
             {busy === "open" && ui === "modern" ? "Opening…" : "Open Forge (modern look)"}
           </button>
           <button disabled={!!busy || !status?.ready} onClick={() => void open("classic")} className="text-sm text-[var(--accent)] hover:underline disabled:opacity-50">

@@ -73,7 +73,7 @@ export default function DecksPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold mr-auto">My decks</h1>
         <Link href="/import" className="rounded-md border border-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--accent)]">Import a list</Link>
-        <Link href="/build" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white">Build from a commander</Link>
+        <Link href="/build" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">Build from a commander</Link>
       </div>
       {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
 

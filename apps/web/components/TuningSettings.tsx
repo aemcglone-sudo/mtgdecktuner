@@ -43,7 +43,7 @@ export function TuningSettings({
         <button
           disabled={draft === plan}
           onClick={() => onSavePlan(draft)}
-          className="mt-1 rounded bg-[var(--accent)] px-3 py-1 text-sm text-white disabled:opacity-40"
+          className="mt-1 rounded bg-[var(--accent)] px-3 py-1 text-sm text-[var(--on-accent)] disabled:opacity-40"
         >
           {draft === plan ? "Plan saved" : "Save plan"}
         </button>

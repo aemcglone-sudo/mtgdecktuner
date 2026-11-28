@@ -78,7 +78,7 @@ export function SuggestionsPanel({
           <button
             onClick={onGenerate}
             disabled={generating}
-            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {generating ? "Working…" : suggestion ? "Suggest again" : "Suggest swaps with Claude"}
           </button>
@@ -231,7 +231,7 @@ function SwapRow({
         <span className="ml-auto flex gap-2 text-sm">
           {s.decision === "pending" ? (
             <>
-              <button disabled={busy} onClick={() => onDecide(s, "accept")} className="rounded bg-[var(--accent)] px-3 py-1 text-white disabled:opacity-50">
+              <button disabled={busy} onClick={() => onDecide(s, "accept")} className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
                 {busy ? "Applying…" : "Accept"}
               </button>
               <button disabled={busy} onClick={() => onDecide(s, "reject")} className="rounded border border-[var(--line)] px-3 py-1 disabled:opacity-50">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ROLES, ROLE_LABELS, type Role, describePredicate } from "@commander-tuner/core";
@@ -12,6 +12,9 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
 import { CombosPanel } from "@/components/CombosPanel";
 import { type SimRun, SuggestionsPanel } from "@/components/SuggestionsPanel";
+import { DeckGlance, DeckHealth, DeckHero, ImprovementLoop, artCrop } from "@/components/DeckOverview";
+import { BracketBadge, useBracketFits } from "@/components/BracketBadge";
+import type { DeckLoop } from "@/lib/deckLoop";
 import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
@@ -127,7 +130,7 @@ function DeckTitle({ id, name, onRenamed }: { id: string; name: string; onRename
     );
   return (
     <span className="flex items-baseline gap-3">
-      <h1 className="text-xl font-semibold">{name}</h1>
+      <h1 className="text-3xl font-bold leading-tight sm:text-4xl">{name}</h1>
       <button onClick={() => setEditing(name)} className="text-xs text-[var(--muted)] hover:underline">Rename</button>
       <button onClick={() => void remove()} className="text-xs text-[var(--bad)] hover:underline">Delete</button>
     </span>
@@ -234,6 +237,34 @@ export default function DeckReportPage() {
       .then((j) => setSuggestion(j.suggestion))
       .catch((e: Error) => setSgError(e.message));
   }, [id]);
+  // Where the deck stands in Measure → Diagnose → Improve → Verify; refreshed when swaps or the list change.
+  const [loop, setLoop] = useState<DeckLoop | null>(null);
+  const fitIds = useMemo(() => [Number(id)], [id]);
+  const fits = useBracketFits(fitIds);
+  const [testing, setTesting] = useState(false);
+  const deckVersion = data?.deck?.updatedAt;
+  const swapState = suggestion ? `${suggestion.id}:${suggestion.swaps.map((x) => x.decision).join(",")}` : "";
+  useEffect(() => {
+    fetchJson<DeckLoop>(`/api/decks/${id}/loop`)
+      .then(setLoop)
+      .catch(() => setLoop({ findings: [], history: [], verify: { state: "waiting" } }));
+  }, [id, deckVersion, swapState]);
+  const startImprove = () => {
+    if (loop?.run?.hasLogs) setSimId(loop.run.id);
+    chooseTab("tuning");
+    setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50);
+  };
+  const testSwaps = async () => {
+    if (!loop?.verify.baseRunId) return;
+    setTesting(true);
+    try {
+      const r = await fetchJson<{ sim: { id: number } }>(`/api/sims/${loop.verify.baseRunId}/repeat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      window.location.href = `/sims/${r.sim.id}`;
+    } catch (e) {
+      setSgError((e as Error).message);
+      setTesting(false);
+    }
+  };
   const generate = useCallback(async () => {
     setGenerating(true);
     setSgError(null);
@@ -321,28 +352,44 @@ export default function DeckReportPage() {
   return (
     <CardPreviewProvider entries={a.entries} extra={suggestion?.swaps.map((s) => ({ name: s.addName ?? s.add, images: s.addImages }))}>
     <div className="space-y-5">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← My decks</Link>
-        <DeckTitle id={id} name={deck.name} onRenamed={() => void load()} />
-        <Badge tone={a.validation.valid ? "ok" : "bad"}>{a.validation.valid ? "legal deck" : "not legal yet"}</Badge>
-        <label className="text-sm ml-auto">
-          Rules:{" "}
-          <select
-            className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5"
-            value={r.presetId}
-            onChange={(e) => load({ settings: { bracketId: e.target.value } })}
-          >
-            {data.presets?.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
+      <Link href="/" className="text-sm text-[var(--muted)] hover:underline">← My decks</Link>
+      <DeckHero
+        art={artCrop(a.entries.find((e) => e.isCommander)?.card?.imageUri)}
+        commander={a.entries.filter((e) => e.isCommander).map((e) => e.card?.name ?? e.inputName).join(" + ")}
+        colors={a.validation.commanderIdentity}
+        splash={r.colors.filter((c) => c.splash).map((c) => c.color)}
+        badges={
+          <>
+            <Badge tone={a.validation.valid ? "ok" : "bad"}>{a.validation.valid ? "legal deck" : "not legal yet"}</Badge>
+            <BracketBadge fit={fits[Number(id)]} />
+            {a.rules.filter((x) => x.enabled).map((x) => (
+              <span key={x.id} className="text-xs text-[var(--muted)]">{x.label}</span>
             ))}
-          </select>
-        </label>
-        {busy && (
-          <div className="w-full sm:w-72">
-            <ProgressBar pct={progress.pct} stage={progress.stage} />
-          </div>
-        )}
-      </div>
+          </>
+        }
+        title={<DeckTitle id={id} name={deck.name} onRenamed={() => void load()} />}
+        meta={`${a.entries.filter((e) => e.isCommander).map((e) => e.card?.name ?? e.inputName).join(" + ")} · ${a.validation.totalCards} cards · edited ${new Date(deck.updatedAt).toLocaleDateString()}`}
+        loop={loop}
+        controls={
+          <label className="text-xs text-[var(--muted)]">
+            Rules{" "}
+            <select
+              className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-sm text-[var(--ink)]"
+              value={r.presetId}
+              onChange={(e) => load({ settings: { bracketId: e.target.value } })}
+            >
+              {data.presets?.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </label>
+        }
+      />
+      {busy && (
+        <div className="w-full sm:w-96">
+          <ProgressBar pct={progress.pct} stage={progress.stage} />
+        </div>
+      )}
 
       {(a.warnings.length > 0 || r.notes.length > 0) && (
         <ul className="text-sm space-y-0.5">
@@ -355,6 +402,16 @@ export default function DeckReportPage() {
 
       {tab === "overview" && (
         <>
+        <ImprovementLoop loop={loop} onRun={() => chooseTab("simulate")} onImprove={startImprove} onReview={() => chooseTab("tuning")} onTest={() => void testSwaps()} testing={testing} />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <DeckHealth loop={loop} checks={r.checks} onFix={(useSim) => (useSim ? startImprove() : (chooseTab("tuning"), setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50)))} />
+          <DeckGlance checks={r.checks} colors={r.colors} loop={loop} />
+        </div>
+        <details className="group rounded-xl border border-[var(--line)] bg-[var(--panel)] [&>*:not(summary)]:mt-4">
+          <summary className="cursor-pointer select-none px-4 py-3 font-semibold">
+            All checks and details <span className="font-normal text-[var(--muted)]">({r.checks.length} checks, combos, land target, curve, colors)</span>
+          </summary>
+          <div className="space-y-5 px-4 pb-4">
         <section className={panel}>
           <div className="flex items-baseline justify-between border-b border-[var(--line)] px-4 py-2">
             <h2 className="font-semibold">{r.presetName}: checks</h2>
@@ -517,6 +574,8 @@ export default function DeckReportPage() {
           </section>
         </div>
         <BuildNotesPanel deckId={id} />
+          </div>
+        </details>
         </>
       )}
 
@@ -618,7 +677,7 @@ export default function DeckReportPage() {
               <span className="space-x-3 text-sm">
                 <button className="text-[var(--muted)] hover:underline" onClick={() => setListText(null)}>Cancel</button>
                 <button
-                  className="rounded bg-[var(--accent)] px-3 py-1 text-white"
+                  className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)]"
                   onClick={async () => {
                     await load({ text: listText });
                     setListText(null);
@@ -717,7 +776,7 @@ function RoleEditor({ initial, overridden, onSave, onReset }: { initial: Role[];
         ))}
       </div>
       <div className="mt-2 flex gap-3">
-        <button className="rounded bg-[var(--accent)] px-2 py-0.5 text-white" onClick={() => onSave(ROLES.filter((r) => roles.includes(r)))}>
+        <button className="rounded bg-[var(--accent)] px-2 py-0.5 text-[var(--on-accent)]" onClick={() => onSave(ROLES.filter((r) => roles.includes(r)))}>
           Save override
         </button>
         {overridden && (
