@@ -3,18 +3,39 @@ import { getDb } from "@/lib/db";
 import { createDeck, listDecks, nameProblem } from "@/lib/decks";
 import { listSims } from "@/lib/forge";
 import { saveVersion } from "@/lib/versions";
+import { getScryfall } from "@/lib/scryfall";
+import { latestSuggestion } from "@/lib/tune";
+import type { Card } from "@commander-tuner/core";
 
 export const runtime = "nodejs";
 
 /** All decks, each with its most recent simulation result where it played (any seat). */
 export function GET() {
   const sims = listSims(undefined, 200);
+  const cache = getScryfall().cache;
   const decks = listDecks(getDb()).map((d) => {
+    // Commander art and colors for the deck tile, from cached Scryfall data.
+    const cmd = (d.commanders ?? []).map((n) => {
+      try {
+        return cache.getByName(n) as Card | undefined;
+      } catch {
+        return undefined;
+      }
+    });
+    const first = cmd.find(Boolean);
+    const art = first ? (first.faceImageUris?.[0] ?? first.imageUri)?.replace("/normal/", "/art_crop/") : undefined;
+    const colors = [...new Set(cmd.flatMap((c) => c?.colorIdentity ?? []))];
+    const sug = d.gauntlet ? undefined : latestSuggestion(d.id);
+    const pendingSwaps = sug ? sug.swaps.filter((x) => x.status === "ok" && x.decision === "pending").length : 0;
+    let lastSim: { id: number; games: number; wins: number; players: number; at: string } | undefined;
     for (const s of sims) {
       const seat = s.seats.findIndex((x) => x.deckId === d.id);
-      if (seat >= 0 && s.games.length) return { ...d, lastSim: { id: s.id, games: s.games.length, wins: s.wins[seat] ?? 0, players: s.seats.length, at: s.startedAt } };
+      if (seat >= 0 && s.games.length) {
+        lastSim = { id: s.id, games: s.games.length, wins: s.wins[seat] ?? 0, players: s.seats.length, at: s.startedAt };
+        break;
+      }
     }
-    return d;
+    return { ...d, art, colors, pendingSwaps, ...(lastSim ? { lastSim } : {}) };
   });
   return NextResponse.json({ decks });
 }

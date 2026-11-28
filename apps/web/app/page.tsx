@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BRACKET_PRESETS } from "@commander-tuner/core";
 import { fetchJson } from "@/components/fetchJson";
 import { deckNameProblem } from "@/components/DeckNameInput";
-import { panel } from "@/components/ui";
+import { ColorDots } from "@/components/DeckOverview";
 
 interface DeckItem {
   id: number;
@@ -14,15 +14,20 @@ interface DeckItem {
   commanders?: string[];
   bracketId?: string;
   gauntlet?: unknown;
+  art?: string;
+  colors?: string[];
+  pendingSwaps?: number;
   lastSim?: { id: number; games: number; wins: number; players: number; at: string };
 }
 
-const bracketName = (id?: string) => (BRACKET_PRESETS.find((p) => p.id === id) ?? BRACKET_PRESETS.find((p) => p.id === "bracket-3"))?.name.split(" · ")[0];
+const bracketShort = (id?: string) => `B${(BRACKET_PRESETS.find((p) => p.id === id) ?? BRACKET_PRESETS.find((p) => p.id === "bracket-3"))?.bracket}`;
+const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-/** Your decks: open, rename, delete. Gauntlet decks live on the Gauntlet page. */
+/** Your decks as tiles with commander art, latest result and next step. Gauntlet decks live on the Gauntlet page. */
 export default function DecksPage() {
   const [all, setAll] = useState<DeckItem[] | null>(null);
   const [q, setQ] = useState("");
+  const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [renaming, setRenaming] = useState<{ id: number; value: string; error?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +55,7 @@ export default function DecksPage() {
       if (!res.ok && res.status !== 204) setError(`Could not delete deck ${id}.`);
     }
     setSelected(new Set());
+    setSelecting(false);
     await load();
   };
 
@@ -67,126 +73,157 @@ export default function DecksPage() {
     }
   };
 
-  const allShownSelected = shown.length > 0 && shown.every((d) => selected.has(d.id));
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold mr-auto">My decks</h1>
-        <Link href="/import" className="rounded-md border border-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--accent)]">Import a list</Link>
-        <Link href="/build" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">Build from a commander</Link>
-      </div>
-      {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
-
-      {all && !mine.length && (
-        <section className={`${panel} p-8 text-center space-y-2`}>
-          <p className="font-medium">No decks yet.</p>
-          <p className="text-sm text-[var(--muted)]">Import a list you already have, or let the app build one from a commander.</p>
-        </section>
-      )}
-
-      {mine.length > 0 && (
-        <section className={`${panel}`}>
-          <div className="flex flex-wrap items-center gap-3 border-b border-[var(--line)] px-4 py-2">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search name or commander"
-              className="w-64 max-w-full rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-sm"
-            />
-            <span className="text-sm text-[var(--muted)]">{shown.length} deck{shown.length === 1 ? "" : "s"}</span>
-            {selected.size > 0 && (
-              <button onClick={() => void remove([...selected])} className="ml-auto rounded border border-[var(--bad)] px-2 py-1 text-sm text-[var(--bad)]">
-                Delete selected ({selected.size})
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div>
+          <h1 className="text-3xl font-bold">My decks</h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {mine.length} deck{mine.length === 1 ? "" : "s"}
+            {gauntletCount > 0 && (
+              <>
+                {" · "}
+                <Link className="underline" href="/gauntlet">{gauntletCount} gauntlet opponent{gauntletCount === 1 ? "" : "s"}</Link>
+              </>
+            )}
+          </p>
+        </div>
+        {mine.length > 0 && (
+          <div className="ml-auto flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+              Search
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Name or commander"
+                className="w-64 max-w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm text-[var(--ink)]"
+              />
+            </label>
+            {selecting ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!selected.size}
+                  onClick={() => void remove([...selected])}
+                  className="rounded-lg border border-[var(--bad)] px-3 py-2 text-sm text-[var(--bad)] disabled:opacity-40"
+                >
+                  Delete {selected.size || ""} selected
+                </button>
+                <button type="button" onClick={() => { setSelecting(false); setSelected(new Set()); }} className="px-2 py-2 text-sm text-[var(--muted)] hover:underline">
+                  Done
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setSelecting(true)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--muted)] hover:text-[var(--ink)]">
+                Select
               </button>
             )}
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-[var(--muted)]">
-                <tr className="border-b border-[var(--line)]">
-                  <th className="w-8 px-4 py-2">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all"
-                      checked={allShownSelected}
-                      onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((d) => d.id)) : new Set())}
-                    />
-                  </th>
-                  <th className="py-2">Name</th>
-                  <th className="py-2">Commander</th>
-                  <th className="py-2">Bracket</th>
-                  <th className="py-2">Last simulation</th>
-                  <th className="py-2">Updated</th>
-                  <th className="px-4 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((d) => (
-                  <tr key={d.id} className="border-b border-[var(--line)] last:border-0 hover:bg-[var(--bg)]">
-                    <td className="px-4 py-2">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${d.name}`}
-                        checked={selected.has(d.id)}
-                        onChange={(e) => {
-                          const next = new Set(selected);
-                          if (e.target.checked) next.add(d.id);
-                          else next.delete(d.id);
-                          setSelected(next);
-                        }}
-                      />
-                    </td>
-                    <td className="py-2 pr-3">
-                      {renaming?.id === d.id ? (
-                        <div className="space-y-1">
-                          <div className="flex gap-2">
-                            <input
-                              autoFocus
-                              value={renaming.value}
-                              maxLength={80}
-                              onChange={(e) => setRenaming({ id: d.id, value: e.target.value })}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") void saveName();
-                                if (e.key === "Escape") setRenaming(null);
-                              }}
-                              className="w-64 rounded border border-[var(--accent)] bg-[var(--panel)] px-2 py-0.5"
-                            />
-                            <button onClick={() => void saveName()} className="text-[var(--accent)] hover:underline">Save</button>
-                            <button onClick={() => setRenaming(null)} className="text-[var(--muted)] hover:underline">Cancel</button>
-                          </div>
-                          {renaming.error && <p className="text-xs text-[var(--bad)]">{renaming.error}</p>}
-                        </div>
-                      ) : (
-                        <Link href={`/decks/${d.id}`} className="font-medium hover:underline">{d.name}</Link>
-                      )}
-                    </td>
-                    <td className="py-2 pr-3 text-[var(--muted)]">{d.commanders?.join(" + ") ?? "–"}</td>
-                    <td className="py-2 pr-3 text-[var(--muted)] whitespace-nowrap">{bracketName(d.bracketId)}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
-                      {d.lastSim ? (
-                        <Link href={`/sims/${d.lastSim.id}`} className="hover:underline">won {d.lastSim.wins} of {d.lastSim.games}</Link>
-                      ) : (
-                        <span className="text-[var(--muted)]">–</span>
-                      )}
-                    </td>
-                    <td className="py-2 pr-3 text-[var(--muted)] whitespace-nowrap">{new Date(d.updatedAt).toLocaleDateString()}</td>
-                    <td className="px-4 py-2 text-right whitespace-nowrap space-x-3">
-                      <button onClick={() => setRenaming({ id: d.id, value: d.name })} className="text-[var(--muted)] hover:underline">Rename</button>
-                      <button onClick={() => void remove([d.id])} className="text-[var(--bad)] hover:underline">Delete</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+        )}
+      </div>
+      {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
 
-      {gauntletCount > 0 && (
-        <p className="text-sm text-[var(--muted)]">
-          {gauntletCount} gauntlet deck{gauntletCount === 1 ? "" : "s"} (opponents you didn&apos;t build) are on the <Link className="underline" href="/gauntlet">Gauntlet</Link> page.
-        </p>
-      )}
+      <ul className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(270px,1fr))]">
+        {!all && [0, 1, 2].map((i) => <li key={i} className="h-[300px] animate-pulse rounded-2xl border border-[var(--line)] bg-[var(--panel)]" />)}
+        {shown.map((d) => {
+          const rate = d.lastSim ? d.lastSim.wins / d.lastSim.games : undefined;
+          const next = !d.lastSim ? "Next: run games" : d.pendingSwaps ? `Next: review ${d.pendingSwaps} swap${d.pendingSwaps === 1 ? "" : "s"}` : "Next: get swaps";
+          const isSel = selected.has(d.id);
+          return (
+            <li key={d.id} className="relative">
+              {selecting && (
+                <label className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-md bg-[var(--panel)] px-2 py-1 text-xs shadow">
+                  <input
+                    type="checkbox"
+                    checked={isSel}
+                    onChange={(e) => {
+                      const nx = new Set(selected);
+                      if (e.target.checked) nx.add(d.id);
+                      else nx.delete(d.id);
+                      setSelected(nx);
+                    }}
+                  />
+                  Select
+                </label>
+              )}
+              <div className={`flex h-full flex-col overflow-hidden rounded-2xl border bg-[var(--panel)] transition-colors ${isSel ? "border-[var(--bad)]" : "border-[var(--line)] hover:border-[var(--accent)]"}`}>
+                <Link href={`/decks/${d.id}`} className="block" tabIndex={-1} aria-hidden>
+                  <div className="relative h-36 bg-[var(--panel-2)]">
+                    {d.art && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={d.art} alt="" className="h-full w-full object-cover object-[center_25%]" loading="lazy" />
+                    )}
+                    <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--panel) 90%, transparent) 100%)" }} />
+                  </div>
+                </Link>
+                <div className="flex flex-1 flex-col gap-2 px-4 pb-4 pt-3">
+                  {renaming?.id === d.id ? (
+                    <div className="space-y-1">
+                      <div className="flex gap-2">
+                        <input
+                          autoFocus
+                          aria-label="New name"
+                          value={renaming.value}
+                          maxLength={80}
+                          onChange={(e) => setRenaming({ id: d.id, value: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void saveName();
+                            if (e.key === "Escape") setRenaming(null);
+                          }}
+                          className="min-w-0 flex-1 rounded border border-[var(--accent)] bg-[var(--panel)] px-2 py-1 text-sm"
+                        />
+                        <button type="button" onClick={() => void saveName()} className="text-sm text-[var(--accent)] hover:underline">Save</button>
+                      </div>
+                      {renaming.error && <p className="text-xs text-[var(--bad)]">{renaming.error}</p>}
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-2">
+                      <Link href={`/decks/${d.id}`} className="font-display min-w-0 flex-1 text-lg font-bold leading-snug hover:underline">{d.name}</Link>
+                      <span className="mt-1 rounded border border-[var(--line)] px-1.5 text-xs text-[var(--muted)]">{bracketShort(d.bracketId)}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                    <ColorDots colors={d.colors ?? []} />
+                    <span className="min-w-0 truncate">{d.commanders?.join(" + ") ?? "No commander set"}</span>
+                  </div>
+                  <div className="mt-auto flex items-baseline gap-2 pt-1">
+                    {rate !== undefined ? (
+                      <>
+                        <Link href={`/sims/${d.lastSim!.id}`} className="font-display text-2xl font-bold hover:underline" style={{ color: rate > 0.3 ? "var(--ok)" : rate < 0.15 ? "var(--bad)" : "var(--ink)" }}>
+                          {pct(rate)}
+                        </Link>
+                        <span className="text-xs text-[var(--muted)]">won {d.lastSim!.wins} of {d.lastSim!.games}</span>
+                      </>
+                    ) : (
+                      <span className="text-sm text-[var(--muted)]">Not tested yet</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/decks/${d.id}`} className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--ink)] hover:underline">{next}</Link>
+                    <span className="ml-auto flex gap-3 text-xs">
+                      <button type="button" onClick={() => setRenaming({ id: d.id, value: d.name })} className="text-[var(--muted)] hover:underline">Rename</button>
+                      <button type="button" onClick={() => void remove([d.id])} className="text-[var(--bad)] hover:underline">Delete</button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+        {all && (
+          <li>
+            <Link
+              href="/build"
+              className="flex h-full min-h-[300px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--line)] p-6 text-center text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
+            >
+              <svg aria-hidden width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg>
+              <span className="font-semibold text-[var(--ink)]">New deck</span>
+              <span className="text-sm">Build from a commander, or <span className="underline">import a list</span> from the New deck menu</span>
+            </Link>
+          </li>
+        )}
+      </ul>
     </div>
   );
 }
