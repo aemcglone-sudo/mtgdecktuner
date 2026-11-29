@@ -128,9 +128,12 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
   when and with which model it was written; Rewrite asks again.
 - **Print proxies** (Versions & export tab): a PDF of the deck at real card size (63 × 88 mm) with a 1.5 mm black
   bleed and cut guides, laid out like MTG Print (8 per page, landscape) or 9 per page portrait; US Letter or A4;
-  both faces of double-faced cards; commanders first. *Card art: Classic printings* skips crossover (Universes
-  Beyond) art when a regular printing exists. Images are Scryfall's large scans, cached in `apps/web/data/card-images`.
-  Print at 100% / actual size.
+  commanders first. **Choose printings** shows every card with the art it will print; click one to see all its
+  paper printings (newest first, both faces of double-faced cards, crossover art can be hidden) and pick one. Picks
+  are saved per deck and don't count as a deck edit. Cards you haven't picked use *Default art*: classic printings
+  (no crossover art when a regular printing exists) or the app's. **Double-faced cards** print front and back side by
+  side in the same row (never split across rows or pages), or the front only. Split, adventure and flip cards are one
+  image. Images are Scryfall's large scans, cached in `apps/web/data/card-images`. Print at 100% / actual size.
 - **Versions:** v1 is saved on import; save more with a label; compare any two (cards in/out and every
   check side by side); restore one (the current state is saved first).
 
