@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { currentVersion, syncState } from "@/lib/version";
 import { AppHeader } from "@/components/AppHeader";
+import { themeScript } from "@/components/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Applies a theme you chose before the page draws, so it doesn't flash. */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}

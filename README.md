@@ -41,6 +41,9 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 - A deck's page has tabs: **Overview** (checks, failing first; combos; land target; curve and colors), **Cards** (by role,
   decklist editing), **Tune**, **Simulate**, **Versions & export**. Links can open a tab directly, e.g. `/decks/3#tuning`.
 
+**Light or dark.** The switch in the header (top right) picks *Match my computer*, *Light* or *Dark*. The choice is
+remembered in this browser and applied before the page draws.
+
 ## Scryfall usage
 
 - Descriptive `User-Agent` and `Accept` headers on every request (`SCRYFALL_USER_AGENT`).

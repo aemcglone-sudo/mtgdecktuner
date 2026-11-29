@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   { href: "/", label: "My decks", match: (p: string) => p === "/" || p.startsWith("/decks") },
@@ -58,6 +59,7 @@ export function AppHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3">
+          <ThemeToggle />
           {r && (
             <Link href={`/sims/${r.id}`} className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)] hover:text-[var(--ink)]">
               <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />

@@ -16,7 +16,7 @@
   --bad: #b42318;
   --warn: #9a5800;
 }
-/* Dark is the designed-for look; it follows the system setting. */
+/* Dark follows the computer's setting, unless the header's theme switch chose light or dark. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #101217;
@@ -31,7 +31,26 @@
     --ok: #7fd6c2;
     --bad: #f2876a;
     --warn: #e6b54a;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+    --bg: #101217;
+    --panel: #171a21;
+    --panel-2: #1f2330;
+    --ink: #eceef2;
+    --muted: #a3acba;
+    --line: #262b36;
+    --accent: #8b7cf6;
+    --on-accent: #0e0b1f;
+    --accent-soft: #231f3d;
+    --ok: #7fd6c2;
+    --bad: #f2876a;
+    --warn: #e6b54a;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 body {
   background: var(--bg);
