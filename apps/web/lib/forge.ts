@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { cpus, homedir, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import {
   type ForgeGameResult,
@@ -44,6 +44,8 @@ export interface ForgeStatus {
   installs?: ForgeInstall[];
   /** A newer install than the one in use, if one was found. */
   newer?: ForgeInstall;
+  /** Games this computer plays at once by default. */
+  parallel?: number;
 }
 
 const DESKTOP_JAR = /^forge-gui-desktop-(.+?)-jar-with-dependencies\.jar$/i;
@@ -120,7 +122,7 @@ export function findForgeInstalls(): ForgeInstall[] {
  * FORGE_CLASSPATH (development) runs a source build with FORGE_DIR as its working folder.
  */
 export function forgeStatus(opts: { scan?: boolean } = {}): ForgeStatus {
-  if (process.env.FORGE_CLASSPATH && process.env.FORGE_DIR) return { ready: true, dir: process.env.FORGE_DIR, source: "env" };
+  if (process.env.FORGE_CLASSPATH && process.env.FORGE_DIR) return { ready: true, dir: process.env.FORGE_DIR, source: "env", parallel: defaultWorkers() };
   const chosen = getSetting("forgeDir");
   const installs = opts.scan || !chosen ? findForgeInstalls() : undefined;
   const dir = chosen ?? installs?.[0]?.dir ?? process.env.FORGE_DIR;
@@ -131,7 +133,7 @@ export function forgeStatus(opts: { scan?: boolean } = {}): ForgeStatus {
   const r = inspectForgeDir(dir);
   if (!("jar" in r)) return { ready: false, dir, source, installs, problem: r.problem };
   const newer = installs?.find((i) => i.dir !== r.dir && compareForgeVersions(i.version, r.version) > 0);
-  return { ready: true, dir: r.dir, jar: r.jar, version: r.version, source, installs, newer };
+  return { ready: true, dir: r.dir, jar: r.jar, version: r.version, source, installs, newer, parallel: defaultWorkers() };
 }
 
 /** Use this Forge folder from now on (null = back to FORGE_DIR / automatic). */
@@ -154,6 +156,19 @@ export interface SimRequest {
   seed?: number;
   /** The run this one repeats (same opponents and seed). */
   repeatOf?: number;
+  /**
+   * Forge processes playing at once. Worker k gets seed + k and its share of the games, so the same
+   * seed and worker count replay the same games. Runs saved before this existed used one.
+   */
+  workers?: number;
+}
+
+/** How many games to play at once on this computer: leave a core free, 6 GB for everything else, and 4 GB per game (Forge's 3 GB plus Java's own). */
+export function defaultWorkers(): number {
+  if (process.env.FORGE_PARALLEL) return Math.max(1, Number(process.env.FORGE_PARALLEL) || 1);
+  const byCpu = Math.max(1, cpus().length - 1);
+  const byMem = Math.max(1, Math.floor((totalmem() / 2 ** 30 - 6) / 4));
+  return Math.min(4, byCpu, byMem);
 }
 
 export interface SimSeat {
@@ -179,7 +194,7 @@ export interface SimRecord {
   /** Each seat's Forge label and cards, kept so game logs can be read later even if the decks change. */
   seatInfo?: SimSeatInfo[];
   /** Live status while running: which game is being played and since when. */
-  live?: { game: number; startedAt: string } | { game: 0; startedAt: string };
+  live?: { game: number; startedAt: string; active?: number };
   /** Forge's most recent output lines (noise removed), for diagnosing a stalled run. */
   tail?: string[];
   lastOutputAt?: string;
@@ -275,7 +290,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     seats.push({ deckId: d!.id, name: d!.name, deckUpdatedAt: d!.updatedAt });
   }
 
-  req = { ...req, seed: req.seed ?? Math.floor(Math.random() * 2_000_000_000) };
+  req = { ...req, seed: req.seed ?? Math.floor(Math.random() * 2_000_000_000), workers: Math.max(1, Math.min(req.workers ?? defaultWorkers(), req.games)) };
   const record: SimRecord = {
     id: 0,
     deckId: req.deckIds[0]!,
@@ -295,128 +310,160 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
   save(record);
 
   const java = process.env.FORGE_JAVA || "java";
+  // Each worker is its own Forge process (its own seed, its own share of the games); games are numbered
+  // worker by worker, so a repeat run with the same seed and split plays the same games in the same order.
+  const W = req.workers!;
   const mem = process.env.FORGE_MEMORY || "3g";
-  const simArgs = ["sim", "-D", dir, "-d", ...files, "-f", "Commander", "-n", String(req.games), "-c", String(req.clock), "-s", String(req.seed)];
-  const args = process.env.FORGE_CLASSPATH
-    ? [`-Xmx${mem}`, "-Djava.awt.headless=true", "-cp", process.env.FORGE_CLASSPATH, "forge.view.Main", ...simArgs]
-    : [`-Xmx${mem}`, "-Djava.awt.headless=true", "-jar", join(st.dir!, st.jar!), ...simArgs];
-  const child = spawn(java, args, { cwd: st.dir, stdio: ["ignore", "pipe", "pipe"] });
-  running.set(record.id, child);
+  const shares = Array.from({ length: W }, (_, w) => Math.floor(req.games / W) + (w < req.games % W ? 1 : 0)).filter((n) => n > 0);
+  const offsets = shares.map((_, w) => shares.slice(0, w).reduce((a, b) => a + b, 0));
 
-  // Each game's full log arrives when the game ends; store it and update the totals, then drop it from
-  // memory. Only lines that look like problems are kept for the final error check.
-  let buffer = "";
-  let out = "";
-  let errText = "";
   const results: ForgeGameResult[] = [];
   const insertGame = db.prepare("INSERT OR REPLACE INTO sim_games (sim_id, game, json) VALUES (?, ?, ?)");
-  const takeGames = () => {
-    const { blocks, rest } = takeGameBlocks(buffer);
-    buffer = rest;
+  let out = "";
+  let tail: string[] = [];
+  const launchedAt = Date.now();
+  let lastOutputAt = launchedAt;
+  const unsupported = new Map<string, string | undefined>();
+  const NOISE = /^(SVar |The card .* not assigned to any set|Phase:|Mana:|Resolve Stack:|Add To Stack:|Zone Change:|Damage:|Life:|Combat:|Land:|Replacement Effect:|Player Control:|Turn:|Discard:|Ai\(\d+\)-.* (?:didn't block|assigned) |\s*at |Picked up )/;
+
+  interface Worker { child: ChildProcess; buffer: string; errText: string; done: number; share: number; offset: number; playing: boolean; gameStartedAt: number; closed: boolean }
+  const workers: Worker[] = [];
+  const errors: string[] = [];
+
+  const saveTotals = () => {
+    const cur = load(record.id);
+    if (!cur || cur.status !== "running") return;
+    Object.assign(cur, summarize([...results].sort((a, b) => a.game - b.game), seats.length, parseForgeOutput(out, seats.length).errors));
+    save(cur);
+  };
+  const takeGames = (wk: Worker) => {
+    const { blocks, rest } = takeGameBlocks(wk.buffer);
+    wk.buffer = rest;
     if (!blocks.length) return;
     for (const block of blocks) {
       out += block.split("\n").filter((l) => /Could not load deck|match cannot start|Exception|Unknown AI profile|Stopping slow match|^Game Result:/.test(l)).join("\n") + "\n";
-      const log = parseGameLog(block, seatInfo);
-      if (!log) continue;
+      const parsed = parseGameLog(block, seatInfo);
+      if (!parsed) continue;
+      const log = { ...parsed, game: wk.offset + parsed.game };
+      wk.done = Math.max(wk.done, parsed.game);
       insertGame.run(record.id, log.game, JSON.stringify(log));
       results.push({
         game: log.game,
         turns: log.turns,
-        losses: log.stats.filter((s) => s.result === "lost").sort((x, y) => (x.eliminatedRound ?? 0) - (y.eliminatedRound ?? 0)).map((s) => ({ seat: s.seat, reason: s.reason ?? "" })),
+        losses: log.stats.filter((x) => x.result === "lost").sort((x, y) => (x.eliminatedRound ?? 0) - (y.eliminatedRound ?? 0)).map((x) => ({ seat: x.seat, reason: x.reason ?? "" })),
         winnerSeat: log.winnerSeat,
         ms: log.ms,
         timedOut: log.timedOut,
       });
     }
-    const cur = load(record.id);
-    if (!cur || cur.status !== "running") return;
-    const parsed = summarize(results, seats.length, parseForgeOutput(out, seats.length).errors);
-    Object.assign(cur, parsed);
-    save(cur);
+    saveTotals();
   };
   // Live status: Forge prints the player lineup when each game starts, and warns about unknown cards.
-  const launchedAt = Date.now();
-  let gameNo = 0;
-  let gameStartedAt = launchedAt;
-  let tail: string[] = [];
-  let lastOutputAt = launchedAt;
-  const unsupported = new Map<string, string | undefined>();
-  const NOISE = /^(SVar |The card .* not assigned to any set|Phase:|Mana:|Resolve Stack:|Add To Stack:|Zone Change:|Damage:|Life:|Combat:|Land:|Replacement Effect:|Player Control:|Turn:|Discard:|Ai\(\d+\)-.* (?:didn't block|assigned) |\s*at |Picked up )/;
-  const watch = (text: string) => {
+  const watch = (wk: Worker | undefined, text: string) => {
     lastOutputAt = Date.now();
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.trim();
       if (!line) continue;
-      if (/^Ai\(\d+\)-.* vs Ai\(\d+\)-/.test(line)) {
-        gameNo = results.length + 1;
-        gameStartedAt = Date.now();
+      if (wk && /^Ai\(\d+\)-.* vs Ai\(\d+\)-/.test(line)) {
+        wk.playing = true;
+        wk.gameStartedAt = Date.now();
       }
       const u = /An unsupported card was requested: "([^"]+)"/.exec(line);
       if (u && !unsupported.has(u[1]!)) {
         const deck = seatInfo.findIndex((si) => si.cards.some((c) => c.name === u[1]) || si.commanders.includes(u[1]!));
         unsupported.set(u[1]!, deck >= 0 ? seats[deck]!.name : undefined);
       }
-      if (!NOISE.test(line)) tail = [...tail, line.slice(0, 300)].slice(-25);
+      if (!NOISE.test(line)) tail = [...tail, (W > 1 && wk ? `[${workers.indexOf(wk) + 1}] ` : "") + line.slice(0, 300)].slice(-25);
     }
   };
   const publish = () => {
     const cur = load(record.id);
     if (!cur || cur.status !== "running") return;
+    const active = workers.filter((w) => !w.closed && w.playing);
+    const oldest = active.length ? Math.min(...active.map((w) => w.gameStartedAt)) : launchedAt;
     Object.assign(cur, {
-      live: { game: gameNo, startedAt: new Date(gameStartedAt).toISOString() },
+      live: { game: active.length ? results.length + 1 : 0, startedAt: new Date(oldest).toISOString(), ...(W > 1 ? { active: active.length } : {}) },
       tail,
       lastOutputAt: new Date(lastOutputAt).toISOString(),
       unsupported: [...unsupported].map(([card, deck]) => ({ card, deck })),
     });
     save(cur);
   };
+
+  shares.forEach((share, w) => {
+    const seed = req.seed! + w;
+    const simArgs = ["sim", "-D", dir, "-d", ...files, "-f", "Commander", "-n", String(share), "-c", String(req.clock), "-s", String(seed)];
+    const args = process.env.FORGE_CLASSPATH
+      ? [`-Xmx${mem}`, "-Djava.awt.headless=true", "-cp", process.env.FORGE_CLASSPATH, "forge.view.Main", ...simArgs]
+      : [`-Xmx${mem}`, "-Djava.awt.headless=true", "-jar", join(st.dir!, st.jar!), ...simArgs];
+    const child = spawn(java, args, { cwd: st.dir, stdio: ["ignore", "pipe", "pipe"] });
+    const wk: Worker = { child, buffer: "", errText: "", done: 0, share, offset: offsets[w]!, playing: false, gameStartedAt: launchedAt, closed: false };
+    workers.push(wk);
+    child.stdout!.on("data", (chunk: Buffer) => {
+      const text = chunk.toString();
+      wk.buffer += text;
+      watch(wk, text);
+      if (wk.buffer.includes("Game Result:")) {
+        takeGames(wk);
+        wk.gameStartedAt = Date.now(); // the next game starts right away
+        wk.playing = wk.done < wk.share;
+      }
+    });
+    child.stderr!.on("data", (chunk: Buffer) => {
+      const text = chunk.toString();
+      wk.errText = (wk.errText + text).slice(-4000);
+      watch(wk, text);
+    });
+    child.on("error", (err) => workerDone(wk, `Could not start Java (${java}): ${err.message}`));
+    child.on("close", (code) =>
+      workerDone(wk, code === 0 || code === null ? undefined : `Forge exited with code ${code}. ${wk.errText.split("\n").filter((l) => /error|exception/i.test(l)).slice(-2).join(" ")}`),
+    );
+  });
+  // One handle so cancelling stops every worker.
+  running.set(record.id, { kill: (sig?: NodeJS.Signals | number) => workers.every((w) => w.child.kill(sig)) } as unknown as ChildProcess);
+
   // Watchdog: Forge ends a game at the time limit itself; if a game runs far past it, or no game
-  // starts at all, Forge is stuck, so stop it rather than spin forever.
+  // starts at all, that worker is stuck, so stop it rather than spin forever.
   const ticker = setInterval(() => {
     publish();
     const now = Date.now();
-    if (gameNo === 0 && now - launchedAt > 5 * 60_000) {
-      child.kill("SIGKILL");
-      finish("failed", "Forge didn't start a game within 5 minutes. See its last output below.");
-    } else if (gameNo > 0 && now - gameStartedAt > (req.clock + 180) * 1000) {
-      child.kill("SIGKILL");
-      finish("failed", `Forge stopped responding: game ${gameNo} ran ${Math.round((now - gameStartedAt) / 60000)} minutes, past its ${Math.round(req.clock / 60)}-minute limit. Games finished before it are kept.`);
+    for (const wk of workers) {
+      if (wk.closed) continue;
+      if (!wk.playing && wk.done === 0 && now - launchedAt > 5 * 60_000) {
+        wk.child.kill("SIGKILL");
+        workerDone(wk, "Forge didn't start a game within 5 minutes. See its last output below.");
+      } else if (wk.playing && now - wk.gameStartedAt > (req.clock + 180) * 1000) {
+        wk.child.kill("SIGKILL");
+        workerDone(wk, `Forge stopped responding: a game ran ${Math.round((now - wk.gameStartedAt) / 60000)} minutes, past its ${Math.round(req.clock / 60)}-minute limit. Games finished before it are kept.`);
+      }
     }
   }, 5000);
-  child.stdout!.on("data", (chunk: Buffer) => {
-    const text = chunk.toString();
-    buffer += text;
-    watch(text);
-    if (buffer.includes("Game Result:")) {
-      takeGames();
-      gameStartedAt = Date.now(); // the next game starts right away
-      gameNo = results.length + 1;
-    }
-  });
-  child.stderr!.on("data", (chunk: Buffer) => {
-    const text = chunk.toString();
-    errText = (errText + text).slice(-4000);
-    watch(text);
-  });
-  child.on("error", (err) => finish("failed", `Could not start Java (${java}): ${err.message}`));
-  child.on("close", (code) => finish(code === 0 ? "done" : "failed", code === 0 ? undefined : `Forge exited with code ${code}. ${errText.split("\n").filter((l) => /error|exception/i.test(l)).slice(-2).join(" ")}`));
 
-  function finish(status: SimRecord["status"], error?: string) {
+  function workerDone(wk: Worker, error?: string) {
+    if (wk.closed) return;
+    wk.closed = true;
+    wk.buffer += "\n";
+    takeGames(wk);
+    out += wk.buffer.split("\n").filter((l) => /Could not load deck|match cannot start|Exception|Unknown AI profile/.test(l)).join("\n");
+    if (error) errors.push(error);
+    if (workers.length === shares.length && workers.every((w) => w.closed)) finish();
+  }
+
+  function finish() {
     clearInterval(ticker);
     running.delete(record.id);
     rmSync(dir, { recursive: true, force: true });
-    buffer += "\n";
-    takeGames();
-    out += buffer.split("\n").filter((l) => /Could not load deck|match cannot start|Exception|Unknown AI profile/.test(l)).join("\n");
     const cur = load(record.id);
     if (!cur || cur.status !== "running") return;
-    const parsed = summarize(results, seats.length, parseForgeOutput(out, seats.length).errors);
+    const parsed = summarize([...results].sort((a, b) => a.game - b.game), seats.length, parseForgeOutput(out, seats.length).errors);
+    const uniqueErrors = [...new Set(errors)];
     Object.assign(cur, {
-      status: parsed.errors.some((e) => /Could not load deck/.test(e)) ? "failed" : status,
+      status: parsed.errors.some((e) => /Could not load deck/.test(e)) || uniqueErrors.length ? "failed" : "done",
       ...parsed,
+      live: undefined,
       tail,
       unsupported: [...unsupported].map(([card, deck]) => ({ card, deck })),
-      errors: [...parsed.errors, ...(error ? [error] : [])],
+      errors: [...parsed.errors, ...uniqueErrors],
       finishedAt: new Date().toISOString(),
     });
     save(cur);
@@ -439,7 +486,8 @@ export async function repeatSim(id: number, games?: number): Promise<SimRecord> 
   const prev = getSim(id);
   if (!prev) throw new Error("Simulation not found.");
   if (prev.request.seed === undefined) throw new Error("That run has no recorded seed (it was made before seeds were saved), so it can't be repeated exactly. Start a new run instead.");
-  return startSim({ ...prev.request, games: games ?? prev.request.games, repeatOf: id });
+  // Same seed and same split into workers, so each game replays from the same shuffles.
+  return startSim({ ...prev.request, games: games ?? prev.request.games, repeatOf: id, workers: prev.request.workers ?? 1 });
 }
 
 export function cancelSim(id: number): SimRecord | undefined {

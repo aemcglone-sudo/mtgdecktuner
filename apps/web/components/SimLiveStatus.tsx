@@ -30,11 +30,12 @@ export function SimLiveStatus({ sim }: { sim: Omit<SimRecord, "seatInfo"> }) {
   let stage: string;
   if (!running) stage = `${done} of ${total} games`;
   else if (!live || live.game === 0) stage = `Starting Forge and loading its card database · ${clock(since)}`;
+  else if (live.active && live.active > 1) stage = `${done} of ${total} done · ${live.active} games in progress at once · longest ${clock(since)} so far (a game is called a draw at ${clock(limit)})`;
   else stage = `Game ${live.game} of ${total} in progress · ${clock(since)} so far (a game is called a draw at ${clock(limit)})`;
 
   return (
     <div className="space-y-2">
-      {running && <ProgressBar pct={(done / total) * 100 + (live && live.game > 0 ? Math.min(0.95, since / limit) * (100 / total) : 0)} stage={stage} />}
+      {running && <ProgressBar pct={(done / total) * 100 + (live && live.game > 0 ? Math.min(0.95, since / limit) * ((live.active ?? 1) * 100 / total) : 0)} stage={stage} />}
       {over && (
         <p className="text-sm text-[var(--warn)]">
           This game has passed its time limit; Forge should stop it shortly. If nothing changes within 3 more minutes, the app

@@ -170,6 +170,12 @@ Setup on a Mac (once):
 3. Add `FORGE_DIR=/Users/<you>/forge` to `apps/web/.env.local`. Optional: `FORGE_JAVA` (path to java),
    `FORGE_MEMORY` (default `3g`).
 
+**Games at once.** A run can play several games side by side, each in its own copy of Forge ("At once" next
+to Games; Auto picks what the computer can handle: a free processor core and about 4 GB of memory per
+game, up to 4). Two at once is about 1.8× faster. Each copy gets its own seed (the run's seed + 1, + 2…)
+and a fixed share of the games, so repeating a run replays exactly the same games. Override Auto with
+`FORGE_PARALLEL` in `apps/web/.env.local`, and the memory per copy with `FORGE_MEMORY` (default 3g).
+
 ### Simulation reports (/sims)
 
 Every run now records each game's full log. The **Simulations** page lists all runs and starts new ones; open a run to see:

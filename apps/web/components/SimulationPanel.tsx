@@ -22,6 +22,8 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
   const [opponents, setOpponents] = useState<number[]>([]);
   const [games, setGames] = useState(8);
   const [clock, setClock] = useState(240);
+  /** Games at once; null = this computer's default. */
+  const [workers, setWorkers] = useState<number | null>(null);
   const [sims, setSims] = useState<SimRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -60,7 +62,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
     setStarting(true);
     setError(null);
     try {
-      await fetchJson(`/api/decks/${deckId}/sims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opponents, games, clock }) });
+      await fetchJson(`/api/decks/${deckId}/sims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opponents, games, clock, ...(workers ? { workers } : {}) }) });
       await refresh();
       onStarted?.();
     } catch (e) {
@@ -149,13 +151,20 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
             <label>
               Games{" "}
               <select value={games} onChange={(e) => setGames(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
-                {[4, 8, 16, 32].map((n) => <option key={n} value={n}>{n}</option>)}
+                {[4, 8, 16, 32, 64].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
             <label>
               Time limit per game{" "}
               <select value={clock} onChange={(e) => setClock(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
                 {[120, 240, 480].map((n) => <option key={n} value={n}>{n / 60} min</option>)}
+              </select>
+            </label>
+            <label title="Each game at once is its own copy of Forge, using about 4 GB of memory and one processor core. Auto picks what this computer can handle.">
+              At once{" "}
+              <select value={workers ?? ""} onChange={(e) => setWorkers(e.target.value ? Number(e.target.value) : null)} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5">
+                <option value="">Auto ({status?.parallel ?? 1})</option>
+                {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
             <button
@@ -165,7 +174,13 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
             >
               {starting ? "Starting…" : `Play ${games} games`}
             </button>
-            <span className="text-xs text-[var(--muted)]">Roughly {Math.max(1, Math.round(games * 0.9))}–{games * 2} minutes. You can leave this page.</span>
+            <span className="text-xs text-[var(--muted)]">
+              {(() => {
+                const at = Math.min(games, workers ?? status?.parallel ?? 1);
+                const rounds = Math.ceil(games / at);
+                return `Roughly ${Math.max(1, Math.round(rounds * 0.9) + 1)}–${rounds * 2 + 1} minutes${at > 1 ? `, ${at} games at a time` : ""}. You can leave this page.`;
+              })()}
+            </span>
           </div>
         </div>
       )}
