@@ -230,7 +230,11 @@ export default function DeckReportPage() {
     const want = Number(new URLSearchParams(window.location.search).get("sim")) || null;
     if (want) setSimId(want);
     fetchJson<{ runs: SimRun[] }>(`/api/decks/${id}/sim-runs`)
-      .then((j) => setSimRuns(j.runs))
+      .then((j) => {
+        setSimRuns(j.runs);
+        // Default to learning from the newest run: simulate, then improve from what the games showed.
+        if (!want && j.runs.length) setSimId(Math.max(...j.runs.map((r) => r.id)));
+      })
       .catch(() => {});
   }, [id]);
   useEffect(() => {
@@ -726,6 +730,11 @@ export default function DeckReportPage() {
           simRuns={simRuns}
           simId={simId}
           onSimChange={setSimId}
+          settingsSummary={[
+            settings.plan?.trim() ? "plan written" : "no plan yet",
+            `${a.protect.filter((x) => x.enabled).length} protection rule${a.protect.filter((x) => x.enabled).length === 1 ? "" : "s"}`,
+            `${DEFAULT_NEVER_CUT.length + (settings.keep?.length ?? 0)} cards never cut`,
+          ].join(" · ")}
           settingsSlot={
             <TuningSettings
               plan={settings.plan ?? ""}

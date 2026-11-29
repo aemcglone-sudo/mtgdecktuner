@@ -2,9 +2,10 @@
 
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { GameLog, SeatInsights, SimEvent, SimFinding } from "@commander-tuner/core";
+import type { GameLog, SeatInsights, SimEvent } from "@commander-tuner/core";
 import type { SimReport } from "@/lib/simReport";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
+import { FindingCard, HowSure, RELIABLE_GAMES, SampleNote, groupFindings } from "@/components/Findings";
 import { SimLiveStatus } from "@/components/SimLiveStatus";
 import { BracketBadge, matchupWarnings, useBracketFits } from "@/components/BracketBadge";
 import type { BracketFit } from "@/lib/bracketFit";
@@ -115,18 +116,20 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
             const warn = matchupWarnings(get(seats[0]!.deckId), seats.slice(1).map((o) => ({ name: o.name, fit: get(o.deckId) })));
             return warn.length > 0 ? (
               <div className="mt-2 rounded border-l-4 border-[var(--warn)] bg-[var(--bg)] px-3 py-2 text-sm">
-                <span className="font-medium">Uneven table.</span> {warn.join(" ")} Wins and losses partly reflect the power gap, not just
-                how well the deck is built.
+                <span className="font-medium">Uneven table.</span>{" "}
+                {(() => {
+                  const mine = get(seats[0]!.deckId);
+                  const theirs = seats.slice(1).map((o) => get(o.deckId)?.measured.label.replace(/^Bracket /, "")).filter(Boolean);
+                  return mine ? `${seats[0]!.name} measures as ${mine.measured.label}; the opponents measure as Bracket ${theirs.join(", ")}. ` : `${warn.join(" ")} `;
+                })()}
+                Wins and losses partly reflect the power gap, not just how well the deck is built.
               </div>
             ) : null;
           })()}
           <p className="mt-2 text-xs text-[var(--muted)]">
-            Brackets are measured from each deck as it is now. A fair share at a {seats.length}-player table is {pct(1 / seats.length)}. With few games the range is wide: a difference only means
-            something when the ranges barely overlap.
+            A fair share at a {seats.length}-player table is {pct(1 / seats.length)}. The range is where the true win rate likely lies; it narrows with more games.
           </p>
         </section>
-
-        {r.hasLogs && !running && <TestChange simId={sim.id} repeatOf={sim.request.repeatOf} hasSeed={sim.request.seed !== undefined} defaultGames={sim.request.games} deckName={name(1)} />}
 
         {!r.hasLogs && (
           <p className="text-sm text-[var(--muted)]">This run was made before game logs were recorded, so only the totals are available. Run it again to see each game.</p>
@@ -229,6 +232,8 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
         )}
 
         {(view === "games" || !r.insights.length) && game !== null && <GameView simId={sim.id} game={game} name={name} />}
+
+        {r.hasLogs && !running && <TestChange simId={sim.id} repeatOf={sim.request.repeatOf} hasSeed={sim.request.seed !== undefined} defaultGames={sim.request.games} deckName={name(1)} />}
       </div>
     </CardPreviewProvider>
   );
@@ -320,8 +325,6 @@ function TestChange({ simId, repeatOf, hasSeed, defaultGames, deckName }: { simI
 
 // ------------------------------------------------------------------ insights
 
-const TONE: Record<SimFinding["severity"], string> = { bad: "var(--bad)", warn: "var(--warn)", info: "var(--muted)", good: "var(--ok)" };
-const TONE_LABEL: Record<SimFinding["severity"], string> = { bad: "Problem", warn: "Watch", info: "Note", good: "Strength" };
 
 function CardList({ cards, max = 12 }: { cards: string[]; max?: number }) {
   const [all, setAll] = useState(false);
@@ -345,8 +348,8 @@ function CardList({ cards, max = 12 }: { cards: string[]; max?: number }) {
 
 function InsightsView({ ins, seatView, simId, name }: { ins: SeatInsights; seatView: SimReport["seats"][number]; simId: number; name: (s: number) => string }) {
   const [lands, setLands] = useState(false);
-  const order: SimFinding["severity"][] = ["bad", "warn", "good", "info"];
-  const findings = [...ins.findings].sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity));
+  const g = groupFindings(ins.findings.filter((f) => f.id !== "winning" && f.id !== "losing" && f.id !== "win-cards" && f.id !== "threats"));
+  const verdict = ins.findings.find((f) => f.id === "winning" || f.id === "losing");
   const rows = ins.cards.filter((c) => lands || !c.land);
   const stats: Array<[string, string | number | undefined]> = [
     ["Lands by round 3", ins.avgLandsRound3],
@@ -361,113 +364,131 @@ function InsightsView({ ins, seatView, simId, name }: { ins: SeatInsights; seatV
     ["Damage taken per game", ins.avgDamageTaken],
     ["Mulligans per game", ins.avgMulligans],
   ];
+  const h3 = "font-display text-sm font-bold uppercase tracking-wide text-[var(--muted)]";
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-sm text-[var(--muted)] max-w-2xl">
-          Counted from the game logs: {ins.games} game{ins.games === 1 ? "" : "s"}, {ins.wins} win{ins.wins === 1 ? "" : "s"}.
-          {ins.lossReasons.length > 0 && ` Losses: ${ins.lossReasons.map((l) => `${l.reason} (${l.count})`).join(", ")}.`}
-          {ins.eliminatedBy.length > 0 && ` Knocked out most by ${name(ins.eliminatedBy[0]!.seat)}.`}
-        </p>
+        <div>
+          <p className="font-display text-2xl font-bold">
+            Won {ins.wins} of {ins.games} <span className="text-[var(--muted)]">({pct(ins.winRate.rate)})</span>
+          </p>
+          <p className="text-sm text-[var(--muted)]">
+            A fair share at this table is {pct(ins.baseline)}.{" "}
+            {verdict ? (
+              <span style={{ color: verdict.severity === "good" ? "var(--ok)" : "var(--bad)" }}>{verdict.id === "winning" ? "It clearly wins more than that." : "It clearly wins less than that."}</span>
+            ) : (
+              `Too few games to say whether it's above or below that (likely ${pct(ins.winRate.low)}–${pct(ins.winRate.high)}).`
+            )}
+            {ins.eliminatedBy.length > 0 && ` Knocked out most by ${name(ins.eliminatedBy[0]!.seat)}.`}
+          </p>
+        </div>
         {seatView.exists && !seatView.gauntlet && (
-          <Link
-            href={`/decks/${seatView.deckId}?sim=${simId}#tuning`}
-            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] shrink-0"
-          >
-            Improve this deck from these games →
+          <Link href={`/decks/${seatView.deckId}?sim=${simId}#tuning`} className="shrink-0 rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">
+            Get swaps that fix these →
           </Link>
         )}
         {seatView.gauntlet && <span className="text-xs text-[var(--muted)]">Gauntlet decks are reference opponents and aren&apos;t tuned.</span>}
       </div>
+      <SampleNote games={ins.games} />
 
-      <ul className="space-y-2">
-        {findings.map((f) => (
-          <li key={f.id} className="rounded border-l-4 bg-[var(--bg)] px-3 py-2 text-sm" style={{ borderColor: TONE[f.severity] }}>
-            <span className="text-xs font-semibold uppercase tracking-wide mr-2" style={{ color: TONE[f.severity] }}>{TONE_LABEL[f.severity]}</span>
-            <span className="font-medium">{f.title}.</span> {f.detail}
-            {f.support && f.severity !== "good" && f.id !== "threats" && (
-              <span
-                className="ml-2 whitespace-nowrap text-xs"
-                style={{ color: f.confidence === "hint" ? "var(--muted)" : "var(--ink)" }}
-                title="Strong: seen in most of 8+ games. Moderate: at least half of 4+ games. Hint: too few games or too rare; tuning won't act on it."
-              >
-                · seen in {f.support.games} of {f.support.of} {f.id === "dies-to-combat" || f.id === "dies-early" ? "losses" : "games"} · {f.confidence}
-              </span>
-            )}
-            {f.cards && f.cards.length > 0 && f.id !== "threats" && f.id !== "win-cards" && (
-              <div className="mt-1 text-xs text-[var(--muted)]"><CardList cards={f.cards} /></div>
-            )}
-            {(f.id === "threats" || f.id === "win-cards") && f.cards && (
-              <div className="mt-1 text-xs text-[var(--muted)]">Hover: <CardList cards={f.cards} /></div>
-            )}
-          </li>
-        ))}
-        {!findings.length && <li className="text-sm text-[var(--muted)]">Nothing stands out yet. More games give clearer signals.</li>}
-      </ul>
+      <section className="space-y-2">
+        <h3 className={h3}>Worth fixing ({g.fix.length})</h3>
+        {g.fix.length ? (
+          <ul className="space-y-2">{g.fix.map((f) => <FindingCard key={f.id} f={f} />)}</ul>
+        ) : (
+          <p className="text-sm text-[var(--muted)]">The games don&apos;t point to a clear problem{ins.games < RELIABLE_GAMES ? " yet" : ""}.</p>
+        )}
+      </section>
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-4">
-        {stats.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-2 border-b border-[var(--line)] py-0.5">
-            <dt className="text-[var(--muted)]">{k}</dt>
-            <dd className="tabular-nums">{v ?? "–"}</dd>
-          </div>
-        ))}
-      </dl>
+      {g.early.length > 0 && (
+        <section className="space-y-1">
+          <h3 className={h3}>Too early to tell ({g.early.length})</h3>
+          <p className="text-xs text-[var(--muted)]">Seen once or twice. Tuning ignores these unless more games confirm them.</p>
+          <ul className="space-y-1 text-sm">
+            {g.early.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">{f.title}</span>
+                <span className="text-[var(--muted)]">{f.detail.replace(/ \(few games so far: treat as a hint\)/, "")}</span>
+                <HowSure f={f} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <section className="grid gap-4 md:grid-cols-2">
         <div>
-          <h3 className="text-sm font-medium">Did the damage</h3>
+          <h3 className={h3}>Did the damage</h3>
+          <p className="mb-1 text-xs text-[var(--muted)]">Its cards that hit opponents hardest. Keep these.</p>
           <ul className="text-sm">
-            {ins.damageSources.map((d) => (
+            {ins.damageSources.slice(0, 6).map((d) => (
               <li key={d.card} className="flex justify-between border-b border-[var(--line)] py-0.5"><CardName name={d.card} /><span className="tabular-nums">{d.total}</span></li>
             ))}
             {!ins.damageSources.length && <li className="text-[var(--muted)]">No damage to opponents logged.</li>}
           </ul>
         </div>
         <div>
-          <h3 className="text-sm font-medium">Hurt it most</h3>
+          <h3 className={h3}>What hurt it</h3>
+          <p className="mb-1 text-xs text-[var(--muted)]">Opponents&apos; cards that dealt it the most damage: what its removal should answer.</p>
           <ul className="text-sm">
-            {ins.threats.map((t) => (
+            {ins.threats.slice(0, 6).map((t) => (
               <li key={t.seat + t.card} className="flex justify-between gap-2 border-b border-[var(--line)] py-0.5">
-                <span className="flex items-center gap-1.5 min-w-0">{t.seat > 0 && <SeatDot seat={t.seat} />}<CardName name={t.card} /></span>
+                <span className="flex min-w-0 items-center gap-1.5">{t.seat > 0 && <SeatDot seat={t.seat} />}<CardName name={t.card} /></span>
                 <span className="tabular-nums">{t.total}</span>
               </li>
             ))}
             {!ins.threats.length && <li className="text-[var(--muted)]">No damage taken.</li>}
           </ul>
         </div>
-      </div>
+      </section>
 
-      <details>
-        <summary className="cursor-pointer text-sm font-medium">Card by card ({rows.length})</summary>
-        <label className="mt-2 flex items-center gap-1 text-xs text-[var(--muted)]">
-          <input type="checkbox" checked={lands} onChange={(e) => setLands(e.target.checked)} /> include lands
-        </label>
-        <p className="text-xs text-[var(--muted)]">Forge doesn&apos;t log draws, so a card that was never cast may never have been drawn.</p>
-        <table className="mt-1 w-full text-sm tabular-nums">
-          <thead className="text-left text-[var(--muted)]">
-            <tr className="border-b border-[var(--line)]">
-              <th className="py-1">Card</th>
-              <th className="py-1">Cast in</th>
-              <th className="py-1">Won when cast</th>
-              <th className="py-1">Avg round</th>
-              <th className="py-1">Discarded</th>
-              <th className="py-1">Damage</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((c) => (
-              <tr key={c.card} className="border-b border-[var(--line)] last:border-0">
-                <td className="py-0.5"><CardName name={c.card} /></td>
-                <td className="py-0.5">{c.land ? "–" : `${c.gamesCast} of ${ins.games}`}</td>
-                <td className="py-0.5">{c.gamesCast ? `${c.winsWhenCast} of ${c.gamesCast}` : "–"}</td>
-                <td className="py-0.5">{c.avgRound ?? "–"}</td>
-                <td className="py-0.5">{c.timesDiscarded || "–"}</td>
-                <td className="py-0.5">{c.damage || "–"}</td>
-              </tr>
+      <details className="rounded-lg border border-[var(--line)] px-3 py-2">
+        <summary className="cursor-pointer text-sm font-medium">All the numbers</summary>
+        <div className="mt-3 space-y-4">
+          {g.background.length > 0 && <ul className="space-y-2">{g.background.map((f) => <FindingCard key={f.id} f={f} />)}</ul>}
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-4">
+            {stats.map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-2 border-b border-[var(--line)] py-0.5">
+                <dt className="text-[var(--muted)]">{k}</dt>
+                <dd className="tabular-nums">{v ?? "–"}</dd>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </dl>
+          {ins.lossReasons.length > 0 && <p className="text-sm text-[var(--muted)]">Losses: {ins.lossReasons.map((l) => `${l.reason} (${l.count})`).join(", ")}.</p>}
+          <div>
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-medium">Card by card ({rows.length})</h4>
+              <label className="flex items-center gap-1 text-xs text-[var(--muted)]">
+                <input type="checkbox" checked={lands} onChange={(e) => setLands(e.target.checked)} /> include lands
+              </label>
+            </div>
+            <p className="text-xs text-[var(--muted)]">Forge doesn&apos;t log draws, so a card that was never cast may never have been drawn.</p>
+            <table className="mt-1 w-full text-sm tabular-nums">
+              <thead className="text-left text-[var(--muted)]">
+                <tr className="border-b border-[var(--line)]">
+                  <th className="py-1">Card</th>
+                  <th className="py-1">Cast in</th>
+                  <th className="py-1">Won when cast</th>
+                  <th className="py-1">Avg round</th>
+                  <th className="py-1">Discarded</th>
+                  <th className="py-1">Damage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.card} className="border-b border-[var(--line)] last:border-0">
+                    <td className="py-0.5"><CardName name={c.card} /></td>
+                    <td className="py-0.5">{c.land ? "–" : `${c.gamesCast} of ${ins.games}`}</td>
+                    <td className="py-0.5">{c.gamesCast ? `${c.winsWhenCast} of ${c.gamesCast}` : "–"}</td>
+                    <td className="py-0.5">{c.avgRound ?? "–"}</td>
+                    <td className="py-0.5">{c.timesDiscarded || "–"}</td>
+                    <td className="py-0.5">{c.damage || "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </details>
     </div>
   );

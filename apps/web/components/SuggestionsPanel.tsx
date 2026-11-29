@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import type { Check, FinalGate } from "@commander-tuner/core";
+import { useEffect, useState } from "react";
+import type { Check, FinalGate, SeatInsights } from "@commander-tuner/core";
+import { HowSure, RELIABLE_GAMES, groupFindings, helpText } from "./Findings";
+import { fetchJson } from "./fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { Badge, StatusPill, panel } from "./ui";
 import { CardName, useCardPreview } from "./CardPreview";
@@ -33,6 +35,7 @@ export function SuggestionsPanel({
   onModelChange,
   onKeep,
   settingsSlot,
+  settingsSummary,
   simRuns = [],
   simId = null,
   onSimChange,
@@ -53,6 +56,8 @@ export function SuggestionsPanel({
   onKeep: (name: string, keep: boolean) => void;
   /** The plan / protection / Keep settings block. */
   settingsSlot?: React.ReactNode;
+  /** One line on the plan, protection and Keep list, shown while the settings are folded. */
+  settingsSummary?: string;
   /** Simulation runs this deck played in, to learn from. */
   simRuns?: SimRun[];
   simId?: number | null;
@@ -63,63 +68,105 @@ export function SuggestionsPanel({
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
   const blocked = suggestion?.swaps.filter((s) => s.status === "rejected") ?? [];
   const anyAccepted = ok.some((s) => s.decision === "accepted");
+  const offTarget = checks.filter((c) => c.status === "fail" || c.status === "warn");
+  const latestRun = simRuns.length ? simRuns.reduce((a, b) => (b.id > a.id ? b : a)) : undefined;
 
   return (
     <section id="tuning" className={`${panel} p-4 space-y-4 scroll-mt-4`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">Tuning suggestions</h2>
-          <p className="text-sm text-[var(--muted)] max-w-2xl">
-            The app searches Scryfall for cards that fit your colors, legality and bracket, and fill the roles where checks fail.
-            Claude chooses swaps only from that list; anything else is rejected automatically. Accept or reject each swap; the
-            audit re-runs after every change.
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-1 shrink-0">
-          <button
-            onClick={onGenerate}
-            disabled={generating}
-            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
-          >
-            {generating ? "Working…" : suggestion ? "Suggest again" : "Suggest swaps with Claude"}
-          </button>
-          <label className="text-xs text-[var(--muted)]">
-            Model{" "}
-            <select
-              value={model}
-              disabled={generating}
-              onChange={(e) => onModelChange(e.target.value)}
-              className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
-            >
-              {TUNING_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label} · {m.blurb} (${m.inputPerM} / ${m.outputPerM} per M tokens)
-                </option>
-              ))}
-            </select>
-          </label>
-          {simRuns.length > 0 && (
-            <label className="text-xs text-[var(--muted)]">
-              Learn from simulated games{" "}
-              <select
-                value={simId ?? ""}
-                disabled={generating}
-                onChange={(e) => onSimChange?.(e.target.value ? Number(e.target.value) : null)}
-                className="max-w-[22rem] rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
-              >
-                <option value="">no</option>
-                {simRuns.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    Run #{r.id}: won {r.wins} of {r.games} vs {r.opponents.join(", ")}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+      <div>
+        <h2 className="font-display text-lg font-bold">Get card swaps</h2>
+        <p className="text-sm text-[var(--muted)] max-w-2xl">
+          Claude suggests cards to cut and add. It can only add cards the app found that fit your colors, legality and bracket; anything
+          else is rejected automatically. You accept or reject each swap.
+        </p>
       </div>
 
-      {settingsSlot}
+      <fieldset className="space-y-2" disabled={generating}>
+        <legend className="mb-2 text-sm font-semibold">What should the swaps fix?</legend>
+        <div className="grid gap-2 md:grid-cols-2">
+          {simRuns.length > 0 && (
+            <label className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${simId !== null ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}>
+              <input type="radio" name="fix-source" className="mt-1" checked={simId !== null} onChange={() => onSimChange?.(simId ?? latestRun?.id ?? null)} />
+              <span className="min-w-0 flex-1 space-y-1.5">
+                <span className="block font-medium">What the games showed</span>
+                {simRuns.length > 1 ? (
+                  <select
+                    value={simId ?? latestRun?.id ?? ""}
+                    onChange={(e) => onSimChange?.(Number(e.target.value))}
+                    onClick={(e) => e.stopPropagation()}
+                    className="max-w-full rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-xs text-[var(--ink)]"
+                  >
+                    {simRuns.map((r) => (
+                      <option key={r.id} value={r.id}>Run #{r.id}: won {r.wins} of {r.games}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="block text-xs text-[var(--muted)]">Run #{simRuns[0]!.id}: won {simRuns[0]!.wins} of {simRuns[0]!.games}</span>
+                )}
+                <RunFindings run={simRuns.find((r) => r.id === (simId ?? latestRun?.id)) ?? latestRun!} />
+              </span>
+            </label>
+          )}
+          <label className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${simId === null ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}>
+            <input type="radio" name="fix-source" className="mt-1" checked={simId === null} onChange={() => onSimChange?.(null)} />
+            <span className="min-w-0 flex-1 space-y-1">
+              <span className="block font-medium">{simRuns.length ? "Only the deck checks" : "The deck checks"}</span>
+              {offTarget.length ? (
+                <ul className="text-sm">
+                  {offTarget.slice(0, 5).map((c) => (
+                    <li key={c.id} className="flex items-center gap-2">
+                      <StatusPill status={c.status} direction={c.direction} range={c.range} />
+                      <span>{c.label}</span>
+                      <span className="text-xs text-[var(--muted)]">{c.value} / {c.target}</span>
+                    </li>
+                  ))}
+                  {offTarget.length > 5 && <li className="text-xs text-[var(--muted)]">and {offTarget.length - 5} more</li>}
+                </ul>
+              ) : (
+                <span className="block text-sm text-[var(--muted)]">Every check is on target, so swaps would be fine-tuning only.</span>
+              )}
+              {simRuns.length === 0 && <span className="block text-xs text-[var(--muted)]">Run games in the Simulate tab to also fix what goes wrong in play.</span>}
+            </span>
+          </label>
+        </div>
+        {simId !== null && offTarget.length > 0 && <p className="text-xs text-[var(--muted)]">Swaps from the games also fix the {offTarget.length} deck check{offTarget.length === 1 ? "" : "s"} that are off target.</p>}
+      </fieldset>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          onClick={onGenerate}
+          disabled={generating}
+          className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
+        >
+          {generating ? "Working…" : suggestion ? "Suggest new swaps" : "Suggest swaps"}
+        </button>
+        <label className="text-xs text-[var(--muted)]">
+          with{" "}
+          <select
+            value={model}
+            disabled={generating}
+            onChange={(e) => onModelChange(e.target.value)}
+            className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
+            title="Prices per million tokens; a suggestion uses about 10–30 thousand."
+          >
+            {TUNING_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label} ({m.blurb})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {settingsSlot && (
+        <details className="rounded-lg border border-[var(--line)] px-3 py-2">
+          <summary className="cursor-pointer text-sm">
+            <span className="font-medium">Rules Claude follows</span>
+            {settingsSummary && <span className="text-[var(--muted)]"> · {settingsSummary}</span>}
+          </summary>
+          <div className="mt-3">{settingsSlot}</div>
+        </details>
+      )}
 
       {generating && <ProgressBar pct={progress.pct} stage={progress.stage} />}
       {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
@@ -133,9 +180,12 @@ export function SuggestionsPanel({
             {suggestion.summary}
             {suggestion.sim && (
               <span className="block mt-1 text-xs">
-                Used evidence from{" "}
-                <a className="underline" href={`/sims/${suggestion.sim.id}`}>simulation #{suggestion.sim.id}</a> ({suggestion.sim.games} games)
-                {suggestion.sim.problems.length ? `: ${suggestion.sim.problems.map((p) => p.split(":")[0]).join("; ")}` : ""}.
+                Based on{" "}
+                <a className="underline" href={`/sims/${suggestion.sim.id}`}>run #{suggestion.sim.id}</a> ({suggestion.sim.games} games)
+                {(() => {
+                  const acted = suggestion.sim.problems.filter((p) => !p.startsWith("(weak signal")).map((p) => p.split(":")[0]!.toLowerCase());
+                  return acted.length ? `, fixing: ${acted.join("; ")}.` : ": no clear problem in the games, so these follow the deck checks.";
+                })()}
               </span>
             )}
             {suggestion.sim && anyAccepted && <RepeatRun simId={suggestion.sim.id} />}
@@ -148,7 +198,7 @@ export function SuggestionsPanel({
           {suggestion.needed !== undefined && ok.length < suggestion.needed && (
             <p className="text-sm text-[var(--warn)]">
               {ok.length} usable swap{ok.length === 1 ? "" : "s"}; closing the gaps takes about {suggestion.needed}. Decide on these, then
-              click “Suggest again” for more.
+              click “Suggest new swaps” for more.
             </p>
           )}
           <SwapFilters swaps={ok} filter={filter} onFilter={setFilter} onAcceptAll={async (list) => {
@@ -168,7 +218,7 @@ export function SuggestionsPanel({
               />
             ))}
           </ul>
-          {!ok.length && <p className="text-sm text-[var(--muted)]">No usable swaps this time. Try “Suggest again”.</p>}
+          {!ok.length && <p className="text-sm text-[var(--muted)]">No usable swaps this time. Try “Suggest new swaps”.</p>}
 
           {blocked.length > 0 && (
             <div>
@@ -205,6 +255,45 @@ export function SuggestionsPanel({
         </>
       )}
     </section>
+  );
+}
+
+/** The problems a run's games support for this deck: what swaps from it will target. */
+function RunFindings({ run }: { run: SimRun }) {
+  const [ins, setIns] = useState<SeatInsights | null>(null);
+  useEffect(() => {
+    let live = true;
+    setIns(null);
+    fetchJson<{ insights: SeatInsights[] }>(`/api/sims/${run.id}`)
+      .then((r) => live && setIns(r.insights.find((i) => i.seat === run.seat) ?? null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [run.id, run.seat]);
+  if (!ins) return <span className="block h-10 animate-pulse rounded bg-[var(--panel-2)]" />;
+  const g = groupFindings(ins.findings);
+  return (
+    <span className="block space-y-1">
+      {g.fix.length ? (
+        <ul className="space-y-1 text-sm">
+          {g.fix.map((f) => (
+            <li key={f.id}>
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">{f.title}</span>
+                <HowSure f={f} />
+              </span>
+              {helpText(f.roles) && <span className="block text-xs text-[var(--muted)]">Swaps will look for: {helpText(f.roles)!.replace(/^More /, "")}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <span className="block text-sm text-[var(--muted)]">No clear problem in these games, so swaps will mostly follow the deck checks.</span>
+      )}
+      {g.early.length > 0 && <span className="block text-xs text-[var(--muted)]">Ignored as too early to tell: {g.early.map((f) => f.title.toLowerCase()).join(", ")}.</span>}
+      {ins.games < RELIABLE_GAMES && <span className="block text-xs text-[var(--warn)]">Only {ins.games} games: these could be luck. {RELIABLE_GAMES}+ games give a reliable read.</span>}
+      <a href={`/sims/${run.id}`} className="block text-xs text-[var(--accent)] hover:underline" onClick={(e) => e.stopPropagation()}>See the full report</a>
+    </span>
   );
 }
 
