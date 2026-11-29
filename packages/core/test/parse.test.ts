@@ -62,3 +62,15 @@ describe("parseDecklist", () => {
     expect(again.cards.reduce((s, c) => s + c.quantity, 0)).toBe(100);
   });
 });
+
+describe("withCommanders and double-faced cards", () => {
+  it("marks a double-faced commander listed by its front face", () => {
+    const p = withCommanders(parseDecklist("1 Kefka, Court Mage\n1 Sol Ring"), ["Kefka, Court Mage // Kefka, Ruler of Ruin"]);
+    expect(p.cards.find((c) => c.name === "Kefka, Court Mage")!.section).toBe("commander");
+    expect(p.cards.find((c) => c.name === "Sol Ring")!.section).toBe("main");
+  });
+  it("marks a commander listed by its full name when the front face was chosen", () => {
+    const p = withCommanders(parseDecklist("1 Kefka, Court Mage // Kefka, Ruler of Ruin\n1 Sol Ring"), ["Kefka, Court Mage"]);
+    expect(p.cards[0]!.section).toBe("commander");
+  });
+});

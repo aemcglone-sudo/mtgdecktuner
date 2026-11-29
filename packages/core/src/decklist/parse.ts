@@ -149,10 +149,12 @@ export function withFirstLineCommander(p: ParsedDecklist): ParsedDecklist {
 
 /** Override detection with an explicit choice from the UI. */
 export function withCommanders(p: ParsedDecklist, names: string[]): ParsedDecklist {
-  const wanted = new Set(names.map((n) => n.toLowerCase()));
+  // Match double-faced commanders by either the full name or the front face ("Kefka, Court Mage").
+  const front = (n: string) => n.split(" // ")[0]!.trim().toLowerCase();
+  const wanted = new Set(names.flatMap((n) => [n.toLowerCase(), front(n)]));
   const cards = p.cards.map((l) => ({
     ...l,
-    section: (wanted.has(l.name.toLowerCase()) ? "commander" : "main") as Section,
+    section: (wanted.has(l.name.toLowerCase()) || wanted.has(front(l.name)) ? "commander" : "main") as Section,
   }));
   return { ...p, cards, commanders: names, commanderSource: "section" };
 }

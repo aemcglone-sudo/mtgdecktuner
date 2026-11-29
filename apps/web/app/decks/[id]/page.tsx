@@ -19,6 +19,7 @@ import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { DeckSummary } from "@/components/DeckSummary";
+import { ProxyPanel } from "@/components/ProxyPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { BuildNotesPanel } from "@/components/BuildNotesPanel";
 import { SimulationPanel } from "@/components/SimulationPanel";
@@ -759,6 +760,8 @@ export default function DeckReportPage() {
       {tab === "history" && (
         <>
         <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
+
+        <ProxyPanel deckId={id} deckName={deck.name} />
 
         <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
 
