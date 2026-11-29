@@ -188,6 +188,12 @@ Every run now records each game's full log. The **Simulations** page lists all r
 
 Runs made before this update keep their totals but have no game logs.
 
+**Why it won / why it lost** (top of each deck's report): how its wins happened (attacking, spells and
+abilities, poison, a combo, outlasting the table…) and the cards that did it; why it lost, when, how much of
+the damage came from attacks, and which opponent and cards did most of it. Under it, one line per game
+with a Watch link. Findings below are grouped into *Worth fixing* and *Too early to tell*, each with how
+sure the app is; runs under 16 games are flagged as a small sample.
+
 ### Testing a change (seeds, repeats, comparisons)
 
 - Every run records Forge's random **seed**. The same seed, decks and seats give the same shuffles and the same games.

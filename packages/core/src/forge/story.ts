@@ -76,6 +76,30 @@ export interface DeckStory {
   knockedOutBy: Array<{ seat: number; count: number }>;
 }
 
+/** How one game was won by `seat` (call only for games it won). */
+export function classifyWin(g: GameLog, seat: number, combos: ComboSpec[] = [], isPermanent: (name: string) => boolean = () => true): { method: WinMethod; detail?: string } {
+  const losers = g.stats.filter((s) => s.result === "lost");
+  // Judge the win by the players this seat knocked out; another opponent's poison isn't its win route.
+  const knocked = losers.filter((s) => s.eliminatedBy?.seat === seat);
+  const credited = knocked.length || losers.some((s) => s.eliminatedBy?.seat) ? knocked : losers;
+  const reasons = credited.map((s) => s.reason ?? "");
+  const dmg = g.events.filter((e): e is Extract<SimEvent, { t: "damage" }> => e.t === "damage" && e.sourceSeat === seat && !!e.toSeat && e.toSeat !== seat);
+  const total = dmg.reduce((a, e) => a + e.amount, 0);
+  const combat = dmg.filter((e) => e.combat).reduce((a, e) => a + e.amount, 0);
+  const taken = losers.reduce((a, s) => a + s.damageTaken, 0);
+  const outcome = g.events.find((e): e is Extract<SimEvent, { t: "outcome" }> => e.t === "outcome" && e.seat === seat && e.won);
+  const combo = combos.length ? trackCombos([g], seat, combos, isPermanent).find((t) => t.assembled && t.avgRound !== undefined && g.rounds - t.avgRound <= 1) : undefined;
+  if (outcome && !/all opponents have lost/i.test(outcome.reason)) return { method: "alternate win", detail: outcome.reason };
+  if (reasons.some((r) => /poison/i.test(r))) return { method: "poison" };
+  if (reasons.some((r) => /commander/i.test(r))) return { method: "commander damage" };
+  if (combo) return { method: "combo", detail: combos.find((c) => c.id === combo.id)?.cards.join(" + ") };
+  if (reasons.length && reasons.every((r) => /empty library/i.test(r))) return { method: "decking" };
+  if (!credited.length || (taken > 0 && total / taken < 0.3)) return { method: "outlasted the table" };
+  if (total && combat / total >= 0.6) return { method: "combat damage" };
+  if (total && (total - combat) / total >= 0.6) return { method: "non-combat damage" };
+  return { method: "mixed damage" };
+}
+
 /** Classify each win (and tally losses) for a seat. */
 export function deckStory(games: GameLog[], seat: number, combos: ComboSpec[] = [], isPermanent: (name: string) => boolean = () => true): DeckStory {
   const methods = new Map<WinMethod, { count: number; detail?: string }>();
@@ -94,34 +118,8 @@ export function deckStory(games: GameLog[], seat: number, combos: ComboSpec[] = 
       continue;
     }
     wins++;
-    const losers = g.stats.filter((s) => s.result === "lost");
-    // Judge the win by the players this seat knocked out; another opponent's poison isn't its win route.
-    const knocked = losers.filter((s) => s.eliminatedBy?.seat === seat);
-    const credited = knocked.length || losers.some((s) => s.eliminatedBy?.seat) ? knocked : losers;
-    const reasons = credited.map((s) => s.reason ?? "");
-    const dmg = g.events.filter((e): e is Extract<SimEvent, { t: "damage" }> => e.t === "damage" && e.sourceSeat === seat && !!e.toSeat && e.toSeat !== seat);
-    const total = dmg.reduce((a, e) => a + e.amount, 0);
-    const combat = dmg.filter((e) => e.combat).reduce((a, e) => a + e.amount, 0);
-    for (const e of dmg) winDamage.set(e.source, (winDamage.get(e.source) ?? 0) + e.amount);
-    const taken = losers.reduce((a, s) => a + s.damageTaken, 0);
-    const outcome = g.events.find((e): e is Extract<SimEvent, { t: "outcome" }> => e.t === "outcome" && e.seat === seat && e.won);
-    const combo = combos.length ? trackCombos([g], seat, combos, isPermanent).find((t) => t.assembled && t.avgRound !== undefined && g.rounds - t.avgRound <= 1) : undefined;
-
-    let method: WinMethod;
-    let detail: string | undefined;
-    if (outcome && !/all opponents have lost/i.test(outcome.reason)) {
-      method = "alternate win";
-      detail = outcome.reason;
-    } else if (reasons.some((r) => /poison/i.test(r))) method = "poison";
-    else if (reasons.some((r) => /commander/i.test(r))) method = "commander damage";
-    else if (combo) {
-      method = "combo";
-      detail = combos.find((c) => c.id === combo.id)?.cards.join(" + ");
-    } else if (reasons.length && reasons.every((r) => /empty library/i.test(r))) method = "decking";
-    else if (!credited.length || (taken > 0 && total / taken < 0.3)) method = "outlasted the table";
-    else if (total && combat / total >= 0.6) method = "combat damage";
-    else if (total && (total - combat) / total >= 0.6) method = "non-combat damage";
-    else method = "mixed damage";
+    for (const e of g.events) if (e.t === "damage" && e.sourceSeat === seat && e.toSeat && e.toSeat !== seat) winDamage.set(e.source, (winDamage.get(e.source) ?? 0) + e.amount);
+    const { method, detail } = classifyWin(g, seat, combos, isPermanent);
     const cur = methods.get(method);
     methods.set(method, { count: (cur?.count ?? 0) + 1, detail: cur?.detail ?? detail });
   }
@@ -133,4 +131,56 @@ export function deckStory(games: GameLog[], seat: number, combos: ComboSpec[] = 
     losses: [...losses].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
     knockedOutBy: [...by].map(([s, count]) => ({ seat: s, count })).sort((a, b) => b.count - a.count),
   };
+}
+
+/** One game from one seat's point of view: why it won or lost, with the cards responsible. */
+export interface GameExplanation {
+  game: number;
+  result: "won" | "lost" | "draw";
+  /** Round it won, was knocked out, or the game ended. */
+  round: number;
+  /** Wins: how. */
+  method?: WinMethod;
+  methodDetail?: string;
+  /** Damage it dealt to opponents this game. */
+  dealt: { total: number; combat: number; top: Array<{ card: string; amount: number }> };
+  /** Opponents it knocked out itself. */
+  knockedOut: Array<{ seat: number; round?: number; card?: string }>;
+  /** Losses: Forge's reason, plain ("life total reached 0" etc.). */
+  reason?: string;
+  /** Losses: who dealt the final blow. */
+  finalBlow?: { seat?: number; card?: string };
+  /** Damage it took this game, by opponent, with that opponent's top cards. */
+  taken: { total: number; combat: number; bySeat: Array<{ seat: number; total: number; top: Array<{ card: string; amount: number }> }> };
+}
+
+export function explainGames(games: GameLog[], seat: number, combos: ComboSpec[] = [], isPermanent: (name: string) => boolean = () => true): GameExplanation[] {
+  return games.map((g) => {
+    const me = g.stats.find((s) => s.seat === seat);
+    const dmgOut = g.events.filter((e): e is Extract<SimEvent, { t: "damage" }> => e.t === "damage" && e.sourceSeat === seat && !!e.toSeat && e.toSeat !== seat);
+    const dmgIn = g.events.filter((e): e is Extract<SimEvent, { t: "damage" }> => e.t === "damage" && e.toSeat === seat && !!e.sourceSeat && e.sourceSeat !== seat);
+    const top = (xs: Array<Extract<SimEvent, { t: "damage" }>>) => {
+      const m = new Map<string, number>();
+      for (const e of xs) m.set(e.source, (m.get(e.source) ?? 0) + e.amount);
+      return [...m].map(([card, amount]) => ({ card, amount })).sort((a, b) => b.amount - a.amount).slice(0, 3);
+    };
+    const bySeat = new Map<number, Array<Extract<SimEvent, { t: "damage" }>>>();
+    for (const e of dmgIn) bySeat.set(e.sourceSeat!, [...(bySeat.get(e.sourceSeat!) ?? []), e]);
+    const result: GameExplanation["result"] = g.winnerSeat === seat ? "won" : me?.result === "lost" ? "lost" : "draw";
+    const win = result === "won" ? classifyWin(g, seat, combos, isPermanent) : undefined;
+    return {
+      game: g.game,
+      result,
+      round: result === "lost" ? (me?.eliminatedRound ?? g.rounds) : g.rounds,
+      ...(win ? { method: win.method, ...(win.detail ? { methodDetail: win.detail } : {}) } : {}),
+      dealt: { total: dmgOut.reduce((a, e) => a + e.amount, 0), combat: dmgOut.filter((e) => e.combat).reduce((a, e) => a + e.amount, 0), top: top(dmgOut) },
+      knockedOut: g.stats.filter((s) => s.result === "lost" && s.eliminatedBy?.seat === seat).map((s) => ({ seat: s.seat, round: s.eliminatedRound, card: s.eliminatedBy?.card })),
+      ...(result === "lost" ? { reason: me?.reason, finalBlow: me?.eliminatedBy } : {}),
+      taken: {
+        total: dmgIn.reduce((a, e) => a + e.amount, 0),
+        combat: dmgIn.filter((e) => e.combat).reduce((a, e) => a + e.amount, 0),
+        bySeat: [...bySeat].map(([s, xs]) => ({ seat: s, total: xs.reduce((a, e) => a + e.amount, 0), top: top(xs) })).sort((a, b) => b.total - a.total),
+      },
+    };
+  });
 }

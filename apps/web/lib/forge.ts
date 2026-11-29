@@ -260,7 +260,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     const a = await analyze(d!.text, d!.settings);
     const unverified = a.entries.filter((e) => !e.card).map((e) => e.inputName);
     if (unverified.length) throw new Error(`${d!.name} has unverified cards (${unverified.slice(0, 3).join(", ")}); fix them before simulating.`);
-    const label = `${i + 1}-${d!.name}`.replace(/[^\w\- ]+/g, "").slice(0, 40);
+    const label = `${i + 1}-${d!.name}`.replace(/[^\w\- ]+/g, "").replace(/\s+/g, " ").slice(0, 40).trim();
     const file = `seat${i + 1}.dck`;
     writeFileSync(join(dir, file), toForgeDck(label, a.entries));
     files.push(file);

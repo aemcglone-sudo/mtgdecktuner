@@ -108,7 +108,7 @@ export function parseGameLog(block: string, seatInfo: SimSeatInfo[]): GameLog | 
   const timedOut = /Stopping slow match as draw/.test(block);
 
   // Replace "Ai(k)-<label>" with "@k" (longest labels first so one label can't eat another).
-  const order = seatInfo.map((s, i) => ({ k: i + 1, name: `Ai(${i + 1})-${s.label}` })).sort((a, b) => b.name.length - a.name.length);
+  const order = seatInfo.map((s, i) => ({ k: i + 1, name: `Ai(${i + 1})-${s.label.trimEnd()}` })).sort((a, b) => b.name.length - a.name.length);
   const norm = (line: string) => {
     let s = line;
     for (const o of order) s = s.split(o.name).join(`@${o.k}`);

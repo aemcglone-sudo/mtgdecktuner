@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type GameLog, type SimSeatInfo, deckStory, parseGameLog, trackCombos } from "../src";
+import { type GameLog, type SimSeatInfo, deckStory, explainGames, parseGameLog, trackCombos } from "../src";
 
 const fx = (f: string) => readFileSync(join(__dirname, "fixtures", f), "utf8");
 const info = (label: string): SimSeatInfo => {
@@ -67,5 +67,31 @@ describe("combo tracker", () => {
     const spell = castSpell.t === "cast" ? castSpell.card : "";
     const t = trackCombos([log], 1, [{ id: "s", cards: [spell] }], () => false);
     expect(t[0]).toMatchObject({ assembled: 1, exact: false });
+  });
+});
+
+describe("game explanations", () => {
+  it("explains a win and a loss from each seat's point of view", () => {
+    const [w] = explainGames([log], 1);
+    expect(w).toMatchObject({ game: log.game, result: "won", method: "outlasted the table", round: log.rounds });
+    const [l] = explainGames([log], 2);
+    expect(l!.result).toBe("lost");
+    expect(l!.reason).toMatch(/life/);
+    expect(l!.taken.total).toBeGreaterThan(0);
+    expect(l!.taken.bySeat[0]!.top[0]!.amount).toBeGreaterThan(0);
+    // Damage it took adds up across the opponents.
+    expect(l!.taken.bySeat.reduce((a, x) => a + x.total, 0)).toBe(l!.taken.total);
+    const [d] = explainGames([log], 3);
+    expect(d!.reason).toMatch(/empty library/);
+  });
+});
+
+describe("deck labels", () => {
+  it("matches a player whose label ends in a space (Forge trims it in the log)", () => {
+    const padded = seats.map((s, i) => (i === 1 ? { ...s, label: `${s.label} ` } : s));
+    const g = parseGameLog(fx("forge-game1.log"), padded)!;
+    const count = (x: GameLog) => x.events.filter((e) => "seat" in e && e.seat === 2).length;
+    expect(count(log)).toBeGreaterThan(0);
+    expect(count(g)).toBe(count(log));
   });
 });

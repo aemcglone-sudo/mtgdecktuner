@@ -1,4 +1,4 @@
-import { type GameLog, type SeatInsights, simInsights } from "@commander-tuner/core";
+import { type GameExplanation, type GameLog, type SeatInsights, explainGames, simInsights } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { getSim, simGames, listSims, type SimRecord } from "./forge";
@@ -30,6 +30,10 @@ export interface SimReport {
   /** False for runs made before game logs were recorded. */
   hasLogs: boolean;
   insights: SeatInsights[];
+  /** Why each seat won or lost each game, by seat (index 0 = seat 1). */
+  why: GameExplanation[][];
+  /** Seats whose moves weren't recorded (a deck-name matching bug in older runs): their numbers are wrong. */
+  unrecorded: number[];
   games: SimGameRow[];
   /** Card images for hover previews, by Forge card name. */
   images: Record<string, string[]>;
@@ -75,6 +79,8 @@ export function simReport(id: number): SimReport | undefined {
     seats: seatViews(sim),
     hasLogs: !!seatInfo,
     insights,
+    unrecorded: games.length ? (seatInfo ?? []).map((_, i) => i + 1).filter((k) => !games.some((g) => g.events.some((e) => e.t === "turn" && e.seat === k))) : [],
+    why: games.length ? (seatInfo ?? []).map((_, i) => explainGames(games, i + 1)) : [],
     games: games.map((g) => ({
       game: g.game,
       winnerSeat: g.winnerSeat,

@@ -2,9 +2,10 @@
 
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { GameLog, SeatInsights, SimEvent } from "@commander-tuner/core";
+import type { GameExplanation, GameLog, SeatInsights, SimEvent } from "@commander-tuner/core";
 import type { SimReport } from "@/lib/simReport";
 import { CardName, CardPreviewProvider } from "@/components/CardPreview";
+import { WhyItWon } from "@/components/WhyItWon";
 import { FindingCard, HowSure, RELIABLE_GAMES, SampleNote, groupFindings } from "@/components/Findings";
 import { SimLiveStatus } from "@/components/SimLiveStatus";
 import { BracketBadge, matchupWarnings, useBracketFits } from "@/components/BracketBadge";
@@ -169,7 +170,7 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
                 </button>
               ))}
             </div>
-            {ins && <InsightsView ins={ins} seatView={seats[seat - 1]!} simId={sim.id} name={name} />}
+            {ins && <InsightsView ins={ins} why={r.why?.[seat - 1]} unrecorded={r.unrecorded?.includes(seat)} seatView={seats[seat - 1]!} simId={sim.id} name={name} />}
           </section>
         )}
 
@@ -346,7 +347,7 @@ function CardList({ cards, max = 12 }: { cards: string[]; max?: number }) {
   );
 }
 
-function InsightsView({ ins, seatView, simId, name }: { ins: SeatInsights; seatView: SimReport["seats"][number]; simId: number; name: (s: number) => string }) {
+function InsightsView({ ins, why, unrecorded, seatView, simId, name }: { ins: SeatInsights; why?: GameExplanation[]; unrecorded?: boolean; seatView: SimReport["seats"][number]; simId: number; name: (s: number) => string }) {
   const [lands, setLands] = useState(false);
   const g = groupFindings(ins.findings.filter((f) => f.id !== "winning" && f.id !== "losing" && f.id !== "win-cards" && f.id !== "threats"));
   const verdict = ins.findings.find((f) => f.id === "winning" || f.id === "losing");
@@ -389,7 +390,16 @@ function InsightsView({ ins, seatView, simId, name }: { ins: SeatInsights; seatV
         )}
         {seatView.gauntlet && <span className="text-xs text-[var(--muted)]">Gauntlet decks are reference opponents and aren&apos;t tuned.</span>}
       </div>
+      {unrecorded && (
+        <p className="rounded-lg border-l-4 border-[var(--warn)] bg-[var(--panel-2)] px-3 py-2 text-sm">
+          <span className="font-semibold">This deck&apos;s moves weren&apos;t recorded in this run.</span> An older version of the app
+          couldn&apos;t match its name in Forge&apos;s log, so its turns, spells and damage are missing and the numbers below are wrong. That&apos;s
+          fixed now: run the games again for a correct report.
+        </p>
+      )}
       <SampleNote games={ins.games} />
+
+      {why && why.length > 0 && !unrecorded && <WhyItWon why={why} name={name} simId={simId} />}
 
       <section className="space-y-2">
         <h3 className={h3}>Worth fixing ({g.fix.length})</h3>
