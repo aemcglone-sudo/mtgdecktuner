@@ -170,6 +170,13 @@ Setup on a Mac (once):
 3. Add `FORGE_DIR=/Users/<you>/forge` to `apps/web/.env.local`. Optional: `FORGE_JAVA` (path to java),
    `FORGE_MEMORY` (default `3g`).
 
+**Random table ("like walking into a game store").** On the Simulate tab, choose *Random table* instead of
+picking opponents: the app seats three random Gauntlet decks whose **measured** power is near yours (same bracket
+first, then one bracket away; never two with the same commander). *Shuffle* deals another table. *Fill the pool*
+imports 12 popular commanders' EDHREC average decks at the bracket your deck measures as (skipping commanders
+already there), plus a few recent top-4 tournament decks for Bracket 4+ decks when `TOPDECK_API_KEY` is set.
+Reports of these runs say "random table".
+
 **Games at once.** A run can play several games side by side, each in its own copy of Forge ("At once" next
 to Games; Auto picks what the computer can handle: a free processor core and about 4 GB of memory per
 game, up to 4). Two at once is about 1.8× faster. Each copy gets its own seed (the run's seed + 1, + 2…)

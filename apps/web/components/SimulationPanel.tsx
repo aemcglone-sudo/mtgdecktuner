@@ -9,6 +9,7 @@ import { ForgePicker } from "./ForgePicker";
 import { BracketBadge, matchupWarnings, useBracketFits } from "./BracketBadge";
 import type { BracketFit } from "@/lib/bracketFit";
 import { fetchJson } from "./fetchJson";
+import { RandomTable } from "./RandomTable";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** Deck name, with its number when several saved decks share the name. */
@@ -22,6 +23,14 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
   const [opponents, setOpponents] = useState<number[]>([]);
   const [games, setGames] = useState(8);
   const [clock, setClock] = useState(240);
+  /** Choose opponents yourself, or let the app seat a random table near this deck's power. */
+  const [mode, setMode] = useState<"pick" | "random">("pick");
+  const [picked, setPicked] = useState<number[]>([]);
+  const [dealt, setDealt] = useState<number[]>([]);
+  const onTable = useCallback((ids: number[]) => setDealt(ids), []);
+  useEffect(() => {
+    if (mode === "random") setOpponents(dealt);
+  }, [mode, dealt]);
   /** Games at once; null = this computer's default. */
   const [workers, setWorkers] = useState<number | null>(null);
   const [sims, setSims] = useState<SimRecord[]>([]);
@@ -62,7 +71,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
     setStarting(true);
     setError(null);
     try {
-      await fetchJson(`/api/decks/${deckId}/sims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opponents, games, clock, ...(workers ? { workers } : {}) }) });
+      await fetchJson(`/api/decks/${deckId}/sims`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ opponents, games, clock, ...(workers ? { workers } : {}), ...(mode === "random" ? { randomTable: true } : {}) }) });
       await refresh();
       onStarted?.();
     } catch (e) {
@@ -102,8 +111,33 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
 
       {status?.ready && (
         <div className="space-y-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="How to choose opponents">
+            <span className="font-medium">Opponents</span>
+            {([
+              ["pick", "I'll choose"],
+              ["random", "Random table, like walking into a game store"],
+            ] as const).map(([m, text]) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                onClick={() => {
+                  if (m === mode) return;
+                  if (m === "random") setPicked(opponents);
+                  else setOpponents(picked);
+                  setMode(m);
+                }}
+                className={`rounded-full border px-3 py-0.5 ${mode === m ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]" : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]"}`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {mode === "random" && <RandomTable deckId={deckId} onTable={onTable} />}
+          {mode === "pick" && (
           <div>
-            <span className="font-medium">Opponents</span> <span className="text-[var(--muted)]">(up to 3)</span>
+            <span className="text-[var(--muted)]">Up to 3</span>
             {decks.length ? (
               <>
               {[
@@ -133,6 +167,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
               <p className="text-[var(--muted)]">Save or build at least one other deck to play against.</p>
             )}
           </div>
+          )}
           {opponents.length > 0 && (
             <div className="rounded bg-[var(--bg)] p-2 text-xs space-y-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

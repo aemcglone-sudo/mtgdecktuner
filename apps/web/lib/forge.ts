@@ -161,6 +161,8 @@ export interface SimRequest {
    * seed and worker count replay the same games. Runs saved before this existed used one.
    */
   workers?: number;
+  /** The opponents were a random table the app picked (near this deck's power). */
+  randomTable?: boolean;
 }
 
 /** How many games to play at once on this computer: leave a core free, 6 GB for everything else, and 4 GB per game (Forge's 3 GB plus Java's own). */

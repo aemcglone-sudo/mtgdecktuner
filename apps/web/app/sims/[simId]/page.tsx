@@ -65,6 +65,8 @@ export default function SimReportPage({ params }: { params: Promise<{ simId: str
             {sim.status === "running" ? "Running" : sim.status === "done" ? "Finished" : sim.status === "cancelled" ? "Cancelled" : "Failed"} · {n} of {sim.request.games} games ·
             started {new Date(sim.startedAt).toLocaleString()}
             {sim.request.seed !== undefined && <span title="Forge's random seed: the same seed, decks and seats give the same shuffles"> · seed {sim.request.seed}</span>}
+            {sim.request.randomTable && <span title="The app picked these opponents at random, near this deck's power"> · random table</span>}
+            {(sim.request.workers ?? 1) > 1 && <span> · {sim.request.workers} games at a time</span>}
             {sim.request.repeatOf && <> · repeat of <Link className="underline" href={`/sims/${sim.request.repeatOf}`}>#{sim.request.repeatOf}</Link></>}
             {sim.draws ? ` · ${sim.draws} draw${sim.draws === 1 ? "" : "s"}${sim.timeouts ? ` (${sim.timeouts} hit the time limit)` : ""}` : ""}
           </p>
