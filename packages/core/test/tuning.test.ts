@@ -263,4 +263,16 @@ describe("swap count, Keep list and no downgrades", () => {
     expect(user).toContain("NEVER CUT\nSol Ring");
     expect(user).toContain("ALREADY REJECTED BY THE USER (do not suggest again)\nSerra Angel -> Changeling Outcast");
   });
+  it("prompt treats small simulation samples as context only and asks what each swap fixes", async () => {
+    const { entries, audit } = await setup();
+    const ev = { summary: "8 games", games: 8, reliable: false, problems: ["(weak signal, do not act on it alone) Slow start"], keyCards: ["Sol Ring"], stuckCards: [], unusedCards: [], threats: [], minSwaps: 0 };
+    const small = buildTuningPrompt({ commanders: [seluma], entries, audit, preset, candidates: [], simulation: ev });
+    expect(small.user).toContain("SIMULATED GAMES: TOO FEW TO TRUST (8 games");
+    expect(small.user).not.toContain("NEVER CAST (weak evidence");
+    expect(small.system).toContain('"fixes"');
+    const big = buildTuningPrompt({ commanders: [seluma], entries, audit, preset, candidates: [], simulation: { ...ev, games: 20, reliable: true, stuckCards: ["Serra Angel"], unusedCards: ["Mind Stone"] } });
+    expect(big.user).toContain("STUCK IN HAND (drawn, then discarded unused at hand size twice or more)\nSerra Angel");
+    expect(big.user).toContain("NEVER CAST (weak evidence: tiebreaker only; reactive cards and combo pieces are left out)\nMind Stone");
+    expect(big.system).toContain("never as the reason for a swap");
+  });
 });

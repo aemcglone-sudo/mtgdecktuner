@@ -715,6 +715,7 @@ export default function DeckReportPage() {
       {tab === "tuning" && (
         <>
         <SuggestionsPanel
+          deckId={id}
           suggestion={suggestion}
           checks={r.checks}
           gate={a.gate}

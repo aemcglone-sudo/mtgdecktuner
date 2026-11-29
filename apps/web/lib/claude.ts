@@ -14,6 +14,7 @@ export const SwapPlanSchema = z.object({
       role: z.enum(SWAP_ROLES),
       reason: z.string().describe("One or two sentences, specific to this deck"),
       quote: z.string().describe("Words copied exactly from the added card's text, or empty"),
+      fixes: z.string().describe("What this swap fixes: a PROBLEM title from SIMULATED GAMES or a check name from GAPS/MANA/OTHER CHECKS, or \"none\""),
     }),
   ),
 });
@@ -84,7 +85,7 @@ export async function askForSwapPlan(
   const r = await askStructured(prompt, SwapPlanSchema, model, client);
   return {
     summary: r.data.summary,
-    swaps: r.data.swaps.map((s) => ({ cut: s.cut, add: s.add, role: s.role, reason: s.reason, quote: s.quote || undefined })),
+    swaps: r.data.swaps.map((s) => ({ cut: s.cut, add: s.add, role: s.role, reason: s.reason, quote: s.quote || undefined, fixes: s.fixes || undefined })),
     model: r.model,
     usage: r.usage,
   };

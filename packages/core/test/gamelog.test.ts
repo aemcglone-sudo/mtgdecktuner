@@ -118,12 +118,22 @@ describe("simulation evidence for tuning", () => {
     const one = simEvidence(simInsights([log], 3, seats[2]!), 4);
     expect(one.roles).toEqual([]);
     expect(one.evidence.problems.every((p) => p.startsWith("(weak signal"))).toBe(true);
-    // Eight games showing the same thing: strong findings that drive candidate searches.
+    // Eight games: strong findings, but still under the 16 games tuning needs, so nothing drives swaps.
     const eight = Array.from({ length: 8 }, (_, i) => ({ ...log, game: i + 1 }));
-    const ins = simInsights(eight, 3, seats[2]!);
-    expect(ins.findings.find((f) => f.id === "decked")).toMatchObject({ support: { games: 8, of: 8 }, confidence: "strong" });
+    const ins8 = simInsights(eight, 3, seats[2]!);
+    expect(ins8.findings.find((f) => f.id === "decked")).toMatchObject({ support: { games: 8, of: 8 }, confidence: "strong" });
+    const small = simEvidence(ins8, 4);
+    expect(small.evidence.reliable).toBe(false);
+    expect(small.roles).toEqual([]);
+    expect(small.evidence.minSwaps).toBe(0);
+    expect(small.evidence.unusedCards).toEqual([]);
+    expect(small.evidence.problems.every((p) => p.startsWith("(weak signal"))).toBe(true);
+    // Sixteen games showing the same thing: findings drive candidate searches.
+    const sixteen = Array.from({ length: 16 }, (_, i) => ({ ...log, game: i + 1 }));
+    const ins = simInsights(sixteen, 3, seats[2]!);
     const { evidence, roles } = simEvidence(ins, 4, (n) => `deck:${n}`);
-    expect(evidence.problems.some((p) => p.startsWith("Ran out of cards") && p.includes("seen in 8 of 8 games"))).toBe(true);
+    expect(evidence.reliable).toBe(true);
+    expect(evidence.problems.some((p) => p.startsWith("Ran out of cards") && p.includes("seen in 16 of 16 games"))).toBe(true);
     expect(evidence.summary).toMatch(/won 0/);
     expect(evidence.keyCards.every((c) => c.startsWith("deck:"))).toBe(true);
     expect(roles).toContain("protection");
@@ -132,5 +142,20 @@ describe("simulation evidence for tuning", () => {
     const preset = { targets: {}, gameChangers: { max: 3 } } as never;
     const qs = planCandidateQueries({ audit, preset, identity: ["G", "W"], extraRoles: ["protection", "land"] });
     expect(qs.map((q) => q.role)).toEqual(expect.arrayContaining(["protection", "land"]));
+  });
+});
+
+describe("never cast is weak evidence", () => {
+  it("leaves out exempt cards (reactive cards, combo pieces) and needs enough games", async () => {
+    const { simEvidence } = await import("../src");
+    const sixteen = Array.from({ length: 16 }, (_, i) => ({ ...log, game: i + 1 }));
+    const ins = simInsights(sixteen, 3, seats[2]!);
+    expect(ins.neverCast.length).toBeGreaterThan(1);
+    const all = simEvidence(ins, 4).evidence.unusedCards;
+    expect(all.length).toBeGreaterThan(1);
+    const held = all[0]!;
+    const filtered = simEvidence(ins, 4, (n) => n, { exempt: (n) => n === held }).evidence.unusedCards;
+    expect(filtered).not.toContain(held);
+    expect(filtered.length).toBe(all.length - 1);
   });
 });

@@ -11,8 +11,9 @@ import { CardName } from "./CardPreview";
 
 type Finding = Pick<SimFinding, "id" | "severity" | "title" | "detail" | "confidence" | "support" | "roles" | "cards">;
 
-/** Games needed before the report's patterns are worth acting on. */
-export const RELIABLE_GAMES = 16;
+/** Games needed before the report's patterns are worth acting on (tuning uses the same number). */
+export { RELIABLE_GAMES } from "@commander-tuner/core";
+import { RELIABLE_GAMES } from "@commander-tuner/core";
 
 /** Why each finding matters, in a sentence. */
 const WHY: Record<string, string> = {

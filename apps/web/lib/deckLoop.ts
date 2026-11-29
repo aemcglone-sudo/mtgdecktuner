@@ -3,6 +3,7 @@ import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { listSims } from "./forge";
 import { insightsFor } from "./simReport";
+import { pooledEvidence } from "./simPool";
 import { compareSims } from "./simCompare";
 import { latestSuggestion } from "./tune";
 
@@ -28,6 +29,8 @@ export interface DeckLoop {
   };
   /** Problems the latest run supports (moderate or strong), most severe first. */
   findings: Array<Pick<SimFinding, "id" | "severity" | "title" | "detail" | "confidence" | "support" | "roles" | "cards">>;
+  /** Games behind the findings (the latest run pooled with other runs of the same version), and games still needed to act on them. */
+  sample?: { games: number; runs: number; needed: number };
   /** Runs this deck played, oldest first. */
   history: Array<{ id: number; startedAt: string; games: number; wins: number; rate: number; repeatOf?: number }>;
   suggestion?: { id: number; createdAt: string; pending: number; accepted: number; simId?: number };
@@ -49,6 +52,7 @@ export function deckLoop(deckId: number): DeckLoop | undefined {
   const latest = runs[0];
   let run: DeckLoop["run"];
   let findings: DeckLoop["findings"] = [];
+  let sample: DeckLoop["sample"];
   if (latest) {
     const { s, seat } = latest;
     const wins = s.wins[seat - 1] ?? 0;
@@ -70,7 +74,10 @@ export function deckLoop(deckId: number): DeckLoop | undefined {
     // Findings come from the latest finished run with game logs.
     const withLogs = runs.find((x) => x.s.seatInfo && x.s.games.length > 0);
     if (withLogs) {
-      const ins = insightsFor(withLogs.s).find((i) => i.seat === withLogs.seat);
+      // Pooled with the deck's other runs of the same version, as tuning will use them.
+      const pool = pooledEvidence(deckId, withLogs.s.id);
+      sample = pool ? { games: pool.insights.games, runs: pool.runs.length, needed: pool.needed } : undefined;
+      const ins = pool?.insights ?? insightsFor(withLogs.s).find((i) => i.seat === withLogs.seat);
       const order = { bad: 0, warn: 1, info: 2, good: 3 } as const;
       findings = (ins?.findings ?? [])
         .filter((f) => (f.severity === "bad" || f.severity === "warn") && f.confidence !== "hint" && f.id !== "losing")
@@ -110,5 +117,5 @@ export function deckLoop(deckId: number): DeckLoop | undefined {
     } else verify = { state: "untested", baseRunId: base };
   }
 
-  return { run, findings, history, suggestion, verify };
+  return { run, findings, ...(sample ? { sample } : {}), history, suggestion, verify };
 }

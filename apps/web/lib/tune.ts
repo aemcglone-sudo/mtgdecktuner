@@ -21,8 +21,7 @@ import {
   type Role,
   type SimEvidence,
 } from "@commander-tuner/core";
-import { getSim, simGames } from "./forge";
-import { insightsFor } from "./simReport";
+import { pooledEvidence } from "./simPool";
 import type Anthropic from "@anthropic-ai/sdk";
 import { getDb } from "./db";
 import { type DeckRow, getDeck, updateDeck } from "./decks";
@@ -42,6 +41,16 @@ export interface StoredSwap extends CheckedSwap {
   addTypeLine?: string;
   /** Computed by the app (e.g. a basic land swap for a short splash color), not chosen by the model. */
   computed?: boolean;
+  /** Set when the swap doesn't name a real problem it fixes, or rests only on "never cast". */
+  weak?: string;
+}
+
+/** A swap is weak when it names nothing it fixes, or only that the card wasn't cast in simulations. */
+export function weakness(s: { fixes?: string; reason: string }): { weak?: string } {
+  const f = (s.fixes ?? "").trim();
+  if (!f || /^none\b/i.test(f)) return { weak: "It doesn't name a problem or a deck check it fixes." };
+  if (/\b(never|rarely|not|wasn't|was not) (been )?cast\b|\bunused\b/i.test(f)) return { weak: "Its only reason is that the card wasn't cast in simulations, which is weak evidence (it may never have been drawn)." };
+  return {};
 }
 
 export interface Suggestion {
@@ -58,8 +67,8 @@ export interface Suggestion {
   queries: string[];
   model: string;
   usage: { inputTokens: number; outputTokens: number };
-  /** The simulation run whose evidence was used, if any. */
-  sim?: { id: number; seat: number; games: number; problems: string[] };
+  /** The simulation run whose evidence was used, if any (pooled with `runs`; `reliable` = enough games to act on). */
+  sim?: { id: number; seat: number; games: number; problems: string[]; runs?: number[]; reliable?: boolean };
 }
 
 const imagesOf = (c: Card) => (c.faceImageUris?.length ? c.faceImageUris : c.imageUri ? [c.imageUri] : []);
@@ -89,16 +98,19 @@ export async function generateSuggestion(
 
   // Evidence from simulated games this deck played (any seat), computed from the Forge logs.
   let sim: { evidence: SimEvidence; roles: Role[]; meta: NonNullable<Suggestion["sim"]> } | undefined;
+  const rolesOf = (n: string) => a.audit.cards.find((c) => c.name === n)?.classification.roles;
+  const protectedBy = new Map(a.protectedCards);
+  const keep = [...new Set([...DEFAULT_NEVER_CUT, ...(deck.settings.keep ?? [])])];
   if (opts.simId) {
-    const run = getSim(opts.simId);
-    const seat = run ? run.seats.findIndex((s) => s.deckId === deck.id) + 1 : 0;
-    if (!run || !seat) throw new Error("This deck did not play in that simulation run.");
-    const games = simGames(run.id);
-    const ins = insightsFor(run, games).find((i) => i.seat === seat);
-    if (!ins || !ins.games) throw new Error("That simulation run has no recorded games to learn from yet.");
+    const pool = pooledEvidence(deck.id, opts.simId);
+    if (!pool) throw new Error("That simulation run has no recorded games of this deck to learn from yet.");
     const byForge = new Map(a.entries.filter(isVerified).map((e) => [forgeCardName(e.card), e.card.name]));
-    const { evidence, roles } = simEvidence(ins, run.seats.length, (n) => byForge.get(n) ?? n);
-    sim = { evidence, roles, meta: { id: run.id, seat, games: ins.games, problems: evidence.problems } };
+    // Held cards look unused: reactive cards, combo pieces and protected cards are never "never cast" evidence.
+    const comboCards = new Set(a.audit.combos.flatMap((c) => c.cards));
+    const exempt = (n: string) =>
+      (rolesOf(n) ?? []).some((r) => r === "removal" || r === "wipe" || r === "protection") || comboCards.has(n) || protectedBy.has(n) || keep.includes(n);
+    const { evidence, roles } = simEvidence(pool.insights, pool.seats, (n) => byForge.get(n) ?? n, { exempt });
+    sim = { evidence, roles, meta: { id: opts.simId, seat: pool.seat, games: pool.insights.games, problems: evidence.problems, runs: pool.runs.map((r) => r.id), reliable: pool.reliable } };
   }
 
   const queries = planCandidateQueries({ audit: a.audit, preset, identity, rules: a.rules, extraRoles: sim?.roles });
@@ -112,11 +124,9 @@ export async function generateSuggestion(
   if (!candidates.length) throw new Error("Scryfall returned no candidate cards for this deck's needs.");
 
   const commanders = a.entries.filter((e) => e.isCommander).filter(isVerified).map((e) => e.card);
-  const keep = [...new Set([...DEFAULT_NEVER_CUT, ...(deck.settings.keep ?? [])])];
   const previous = latestSuggestion(deck.id);
   const avoid = previous?.swaps.filter((s) => s.decision === "rejected").map((s) => `${s.cutName ?? s.cut} -> ${s.addName ?? s.add}`);
   const needed = Math.max(swapsNeeded(a.audit, preset), sim?.evidence.minSwaps ?? 0);
-  const protectedBy = new Map(a.protectedCards);
   const prompt = buildTuningPrompt({
     commanders,
     entries: a.entries,
@@ -145,7 +155,6 @@ export async function generateSuggestion(
   const outside = plan.swaps.map((s) => s.add).filter((n) => !candidates.some((c) => c.card.name.toLowerCase() === n.toLowerCase()));
   const extra = outside.length ? (await scryfall.resolveNames(outside)).found : new Map<string, Card>();
   const lookup = (n: string) => extra.get(n) ?? (scryfall.cache.getByName(n) as Card | undefined);
-  const rolesOf = (n: string) => a.audit.cards.find((c) => c.name === n)?.classification.roles;
   const checked = checkSwaps(plan.swaps, { ...ctx, candidates, lookup, keep, rolesOf, protectedBy });
   // Re-audit each remaining swap on its own: reject any that would make a passing check fail.
   for (const s of checked) {
@@ -160,7 +169,7 @@ export async function generateSuggestion(
   const byName = new Map(candidates.map((c) => [c.card.name, c.card]));
   const swaps: StoredSwap[] = checked.map((s) => {
     const card = s.addName ? byName.get(s.addName) : undefined;
-    return { ...s, decision: "pending", addImages: card ? imagesOf(card) : undefined, addManaCost: card?.manaCost, addTypeLine: card?.typeLine };
+    return { ...s, decision: "pending", ...weakness(s), addImages: card ? imagesOf(card) : undefined, addManaCost: card?.manaCost, addTypeLine: card?.typeLine };
   });
 
   // Basic land swaps for splash colors short of sources: computed by code from the audit's colors.

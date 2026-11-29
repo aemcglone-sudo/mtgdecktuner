@@ -20,6 +20,8 @@ export interface ProposedSwap {
   reason: string;
   /** Text the model says it is quoting from the added card. Verified before display. */
   quote?: string;
+  /** What the swap fixes: a simulation problem or a deck check, or "none". */
+  fixes?: string;
 }
 
 export interface CheckedSwap extends ProposedSwap {

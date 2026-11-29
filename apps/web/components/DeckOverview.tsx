@@ -131,6 +131,8 @@ export function ImprovementLoop({
   const run = loop.run;
   const measured = !!run && run.games > 0 && run.status !== "running";
   const diagnosed = measured && !!run.hasLogs;
+  // Too few games (pooled across runs of this version) to act on what they show.
+  const needMore = diagnosed && loop.sample && loop.sample.needed > 0 ? loop.sample.needed : 0;
   const pending = loop.suggestion?.pending ?? 0;
   const accepted = loop.suggestion?.accepted ?? 0;
   const v = loop.verify;
@@ -148,18 +150,29 @@ export function ImprovementLoop({
         <a href={`/sims/${run.id}`} className={link}>Open the report</a>
       ),
     },
-    {
-      n: 2,
-      label: "Diagnose",
-      state: diagnosed ? "done" : "todo",
-      title: !diagnosed ? "Waiting for games" : loop.findings.length ? `${loop.findings.length} finding${loop.findings.length === 1 ? "" : "s"} to act on` : "No clear problems",
-      detail: loop.findings.length ? loop.findings.map((f) => f.title).join(" · ") : diagnosed ? "Nothing strong enough to act on. More games give clearer signals." : "The games show what goes wrong.",
-      action: diagnosed && loop.findings.length ? <a href="#health" className={link}>See them below</a> : undefined,
-    },
+    needMore
+      ? {
+          n: 2,
+          label: "Diagnose",
+          state: "current" as const,
+          title: `${needMore} more game${needMore === 1 ? "" : "s"} needed`,
+          detail: `${loop.sample!.games} game${loop.sample!.games === 1 ? "" : "s"} so far${loop.sample!.runs > 1 ? ` across ${loop.sample!.runs} runs` : ""}. Under 16 the patterns could be luck, so tuning follows the deck checks until then. New runs of this version add up.${
+            loop.findings.length ? ` Early reads: ${loop.findings.map((f) => f.title).join(" · ")}.` : ""
+          }`,
+          action: <button type="button" onClick={onRun} className={primary}>Run more games</button>,
+        }
+      : {
+          n: 2,
+          label: "Diagnose",
+          state: diagnosed ? ("done" as const) : ("todo" as const),
+          title: !diagnosed ? "Waiting for games" : loop.findings.length ? `${loop.findings.length} finding${loop.findings.length === 1 ? "" : "s"} to act on` : "No clear problems",
+          detail: loop.findings.length ? loop.findings.map((f) => f.title).join(" · ") : diagnosed ? "Nothing strong enough to act on. More games give clearer signals." : "The games show what goes wrong.",
+          action: diagnosed && loop.findings.length ? <a href="#health" className={link}>See them below</a> : undefined,
+        },
     {
       n: 3,
       label: "Improve",
-      state: accepted > 0 && pending === 0 ? "done" : diagnosed ? "current" : "todo",
+      state: accepted > 0 && pending === 0 ? "done" : diagnosed && !needMore ? "current" : "todo",
       title: pending ? `${pending} swap${pending === 1 ? "" : "s"} waiting for you` : accepted ? `${accepted} swap${accepted === 1 ? "" : "s"} accepted` : "No swaps yet",
       detail: "Claude picks from verified cards; the app adds basic land swaps for a short splash.",
       action: pending ? (

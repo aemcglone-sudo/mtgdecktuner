@@ -21,6 +21,7 @@ export interface SimRun {
 }
 
 export function SuggestionsPanel({
+  deckId,
   suggestion,
   checks,
   gate,
@@ -40,6 +41,7 @@ export function SuggestionsPanel({
   simId = null,
   onSimChange,
 }: {
+  deckId: string;
   suggestion: Suggestion | null;
   checks: Check[];
   gate: FinalGate;
@@ -103,7 +105,7 @@ export function SuggestionsPanel({
                 ) : (
                   <span className="block text-xs text-[var(--muted)]">Run #{simRuns[0]!.id}: won {simRuns[0]!.wins} of {simRuns[0]!.games}</span>
                 )}
-                <RunFindings run={simRuns.find((r) => r.id === (simId ?? latestRun?.id)) ?? latestRun!} />
+                <RunFindings deckId={deckId} run={simRuns.find((r) => r.id === (simId ?? latestRun?.id)) ?? latestRun!} />
               </span>
             </label>
           )}
@@ -181,11 +183,14 @@ export function SuggestionsPanel({
             {suggestion.sim && (
               <span className="block mt-1 text-xs">
                 Based on{" "}
-                <a className="underline" href={`/sims/${suggestion.sim.id}`}>run #{suggestion.sim.id}</a> ({suggestion.sim.games} games)
-                {(() => {
-                  const acted = suggestion.sim.problems.filter((p) => !p.startsWith("(weak signal")).map((p) => p.split(":")[0]!.toLowerCase());
-                  return acted.length ? `, fixing: ${acted.join("; ")}.` : ": no clear problem in the games, so these follow the deck checks.";
-                })()}
+                <a className="underline" href={`/sims/${suggestion.sim.id}`}>run #{suggestion.sim.id}</a>
+                {(suggestion.sim.runs?.length ?? 1) > 1 && ` and ${suggestion.sim.runs!.length - 1} more run${suggestion.sim.runs!.length === 2 ? "" : "s"} of this version`} ({suggestion.sim.games} games)
+                {suggestion.sim.reliable === false
+                  ? ": too few games to act on, so these follow the deck checks."
+                  : (() => {
+                      const acted = suggestion.sim.problems.filter((p) => !p.startsWith("(weak signal")).map((p) => p.split(":")[0]!.toLowerCase());
+                      return acted.length ? `, fixing: ${acted.join("; ")}.` : ": no clear problem in the games, so these follow the deck checks.";
+                    })()}
               </span>
             )}
             {suggestion.sim && anyAccepted && <RepeatRun simId={suggestion.sim.id} />}
@@ -258,24 +263,35 @@ export function SuggestionsPanel({
   );
 }
 
-/** The problems a run's games support for this deck: what swaps from it will target. */
-function RunFindings({ run }: { run: SimRun }) {
-  const [ins, setIns] = useState<SeatInsights | null>(null);
+/** What swaps from a run will target: its findings, pooled with the deck's other runs of the same version. */
+function RunFindings({ deckId, run }: { deckId: string; run: SimRun }) {
+  const [ev, setEv] = useState<{ runs: Array<{ id: number; games: number }>; insights: SeatInsights; reliable: boolean; needed: number } | null>(null);
   useEffect(() => {
     let live = true;
-    setIns(null);
-    fetchJson<{ insights: SeatInsights[] }>(`/api/sims/${run.id}`)
-      .then((r) => live && setIns(r.insights.find((i) => i.seat === run.seat) ?? null))
+    setEv(null);
+    fetchJson<{ runs: Array<{ id: number; games: number }>; insights: SeatInsights; reliable: boolean; needed: number }>(`/api/decks/${deckId}/sim-evidence?sim=${run.id}`)
+      .then((r) => live && setEv(r))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [run.id, run.seat]);
-  if (!ins) return <span className="block h-10 animate-pulse rounded bg-[var(--panel-2)]" />;
-  const g = groupFindings(ins.findings);
+  }, [deckId, run.id]);
+  if (!ev) return <span className="block h-10 animate-pulse rounded bg-[var(--panel-2)]" />;
+  const g = groupFindings(ev.insights.findings);
+  const pooled = ev.runs.length > 1;
   return (
     <span className="block space-y-1">
-      {g.fix.length ? (
+      <span className="block text-xs">
+        <span className="font-medium">{ev.insights.games} game{ev.insights.games === 1 ? "" : "s"}</span>
+        {pooled ? ` from ${ev.runs.length} runs of this version (#${ev.runs.map((r) => r.id).join(", #")})` : ""}
+        {ev.reliable ? <span className="text-[var(--ok)]"> · enough to act on</span> : null}
+      </span>
+      {!ev.reliable ? (
+        <span className="block rounded-md border-l-4 border-[var(--warn)] bg-[var(--panel-2)] px-2 py-1 text-sm">
+          <span className="font-semibold">{ev.needed} more game{ev.needed === 1 ? "" : "s"} needed.</span> Under {RELIABLE_GAMES} games the patterns could be luck, so
+          swaps will follow the deck checks only. Run more games of this version in the Simulate tab: they add up with this run.
+        </span>
+      ) : g.fix.length ? (
         <ul className="space-y-1 text-sm">
           {g.fix.map((f) => (
             <li key={f.id}>
@@ -290,8 +306,7 @@ function RunFindings({ run }: { run: SimRun }) {
       ) : (
         <span className="block text-sm text-[var(--muted)]">No clear problem in these games, so swaps will mostly follow the deck checks.</span>
       )}
-      {g.early.length > 0 && <span className="block text-xs text-[var(--muted)]">Ignored as too early to tell: {g.early.map((f) => f.title.toLowerCase()).join(", ")}.</span>}
-      {ins.games < RELIABLE_GAMES && <span className="block text-xs text-[var(--warn)]">Only {ins.games} games: these could be luck. {RELIABLE_GAMES}+ games give a reliable read.</span>}
+      {ev.reliable && g.early.length > 0 && <span className="block text-xs text-[var(--muted)]">Ignored as too early to tell: {g.early.map((f) => f.title.toLowerCase()).join(", ")}.</span>}
       <a href={`/sims/${run.id}`} className="block text-xs text-[var(--accent)] hover:underline" onClick={(e) => e.stopPropagation()}>See the full report</a>
     </span>
   );
@@ -397,10 +412,22 @@ function SwapRow({
           </span>
           <Badge tone="muted">{s.role}</Badge>
           {s.computed && <Badge tone="accent" title="Worked out by the app from your mana sources, not chosen by Claude">computed by the app</Badge>}
+          {s.weak && s.decision === "pending" && <Badge tone="warn" title={s.weak}>weak evidence</Badge>}
           {s.decision === "accepted" && <Badge tone="ok">applied</Badge>}
           {s.decision === "rejected" && <Badge tone="muted">rejected by you</Badge>}
         </div>
         <p className="text-sm">{s.reason}</p>
+        {!s.computed && s.fixes && !s.weak && (
+          <p className="text-sm">
+            <span className="text-[var(--muted)]">Fixes: </span>
+            <span className="font-medium">{s.fixes}</span>
+          </p>
+        )}
+        {s.weak && (
+          <p className="rounded-md border-l-4 border-[var(--warn)] bg-[var(--panel-2)] px-2 py-1 text-sm">
+            <span className="font-semibold">Weak evidence.</span> {s.weak} Accept it only if you agree with the reason yourself.
+          </p>
+        )}
         {!s.computed && (
           <div className="text-sm">
             <span className="text-[var(--muted)]">Why this card: </span>

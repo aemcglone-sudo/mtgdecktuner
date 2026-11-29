@@ -215,6 +215,18 @@ the damage came from attacks, and which opponent and cards did most of it. Under
 with a Watch link. Findings below are grouped into *Worth fixing* and *Too early to tell*, each with how
 sure the app is; runs under 16 games are flagged as a small sample.
 
+**How tuning uses the games (safeguards).**
+- *16 games before acting.* Under 16 games, patterns can be luck: tuning then follows the deck checks only, and the
+  Tune tab and the Overview's Diagnose step say how many more games are needed.
+- *Runs add up.* Runs of the same deck version (same table size, deck in the same seat) are pooled, so 8 games
+  tonight and 8 tomorrow count as 16. A repeat of an unchanged table replays the same games, so it counts once.
+- *"Never cast" is weak evidence.* Forge doesn't log draws, and held cards look unused. It only counts with 16+
+  games, only as a tiebreaker between otherwise equal cuts, and never for removal, wipes, protection (counterspells
+  included), combo pieces, protected or Keep-list cards. Cards *discarded unused* from hand twice or more are
+  stronger evidence and are listed as good cuts.
+- *Every swap names what it fixes* (a problem from the games or a deck check). A swap that names nothing, or only
+  that a card wasn't cast, is marked **weak evidence**.
+
 ### Testing a change (seeds, repeats, comparisons)
 
 - Every run records Forge's random **seed**. The same seed, decks and seats give the same shuffles and the same games.

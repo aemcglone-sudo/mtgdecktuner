@@ -742,37 +742,52 @@ export function takeGameBlocks(buffer: string): { blocks: string[]; rest: string
   return { blocks, rest };
 }
 
+/** Games a run (or pooled runs) needs before tuning acts on what they show. */
+export const RELIABLE_GAMES = 16;
+
 /**
  * Turn a seat's insights into evidence for the tuning prompt. `deckName` maps Forge names (front
- * faces) back to the deck's own card names.
+ * faces) back to the deck's own card names. Below RELIABLE_GAMES nothing drives swaps: the games are
+ * context only. "Never cast" is weak evidence (Forge doesn't log draws, and held cards look unused),
+ * so it only counts with enough games and never for `exempt` cards (reactive cards, combo pieces…).
  */
-export function simEvidence(ins: SeatInsights, seats: number, deckName: (forgeName: string) => string = (n) => n): {
+export function simEvidence(
+  ins: SeatInsights,
+  seats: number,
+  deckName: (forgeName: string) => string = (n) => n,
+  opts: { exempt?: (deckCardName: string) => boolean; reliableGames?: number } = {},
+): {
   evidence: SimEvidence;
   roles: Role[];
 } {
+  const reliable = ins.games >= (opts.reliableGames ?? RELIABLE_GAMES);
   // Act only on findings the games support; hints are mentioned but don't drive swaps.
   const flagged = ins.findings.filter((f) => f.severity === "bad" || f.severity === "warn");
-  const problems = flagged.filter((f) => f.confidence !== "hint");
-  const hints = flagged.filter((f) => f.confidence === "hint");
+  const problems = reliable ? flagged.filter((f) => f.confidence !== "hint") : [];
+  const hints = flagged.filter((f) => !problems.includes(f));
   const roles = [...new Set(problems.flatMap((f) => f.roles ?? []))];
   const sup = (f: SimFinding) => (f.support ? ` [seen in ${f.support.games} of ${f.support.of} games; ${f.confidence}]` : "");
   const key = new Set<string>(ins.damageSources.slice(0, 5).map((d) => d.card));
   for (const c of ins.cards) if (!c.land && c.gamesCast >= 2 && c.winsWhenCast / c.gamesCast >= 0.5 && ins.wins > 0) key.add(c.card);
-  const weak = new Set<string>(ins.games >= 4 ? ins.neverCast : []);
-  for (const c of ins.cards) if (!c.land && c.timesDiscarded >= 2) weak.add(c.card);
   const deckCards = new Set(ins.cards.map((c) => c.card));
-  const mapDeck = (xs: Iterable<string>) => [...xs].filter((x) => deckCards.has(x)).map(deckName);
+  const exempt = opts.exempt ?? (() => false);
+  const mapDeck = (xs: Iterable<string>) => [...xs].filter((x) => deckCards.has(x) && !key.has(x)).map(deckName);
+  const stuck = reliable ? mapDeck(ins.cards.filter((c) => !c.land && c.timesDiscarded >= 2).map((c) => c.card)) : [];
+  const unused = reliable ? mapDeck(ins.neverCast).filter((n) => !exempt(n) && !stuck.includes(n)) : [];
   return {
     evidence: {
       summary: `${ins.games} games at a ${seats}-player table: won ${ins.wins}${ins.draws ? `, ${ins.draws} draws` : ""}; a fair share is ${Math.round(100 / seats)}%.${
         ins.avgEliminationRound !== undefined ? ` Knocked out in round ${ins.avgEliminationRound} on average.` : ""
       }`,
+      games: ins.games,
+      reliable,
       problems: [
         ...problems.map((f) => `${f.title}: ${f.detail}${sup(f)}`),
         ...hints.map((f) => `(weak signal, do not act on it alone) ${f.title}${sup(f)}`),
       ],
-      keyCards: mapDeck(key),
-      weakCards: mapDeck([...weak].filter((c) => !key.has(c))),
+      keyCards: [...key].filter((x) => deckCards.has(x)).map(deckName),
+      stuckCards: stuck,
+      unusedCards: unused,
       threats: ins.threats.slice(0, 5).map((t) => t.card),
       minSwaps: Math.min(6, Math.max(problems.length ? 2 : 0, problems.filter((f) => f.roles?.length).length * 2)),
     },

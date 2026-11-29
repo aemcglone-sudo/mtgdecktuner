@@ -34,8 +34,14 @@ export interface SimEvidence {
   problems: string[];
   /** Cards that did the work in wins (avoid cutting). */
   keyCards: string[];
-  /** Cards rarely cast or often discarded (cut candidates). */
-  weakCards: string[];
+  /** Games behind this evidence (pooled runs included). */
+  games: number;
+  /** Enough games to act on (RELIABLE_GAMES or more). Otherwise the games are context only. */
+  reliable: boolean;
+  /** Drawn but discarded unused at hand size twice or more: real evidence of a card that doesn't fit. */
+  stuckCards: string[];
+  /** Never cast in any game (weak: may simply never have been drawn); tiebreaker only. Reactive and combo cards are left out. */
+  unusedCards: string[];
   /** Opponent cards that hurt this deck most (answers to these are valuable). */
   threats: string[];
   /** Swaps worth proposing for these problems, on top of role gaps. */
@@ -77,12 +83,15 @@ Every swap must make progress on GAPS or SURPLUS:
 - Prefer adds that fill more than one role, especially ramp or removal on creatures or enchantments that work with the commander.
 - When the average mana value is too high, prefer cutting expensive cards and adding cheaper ones.
 ${input.simulation ? `
-SIMULATED GAMES, when given, are real evidence from AI-played games of this exact list:
-- Swaps that address a listed PROBLEM count as progress even when no role is under GAPS.
-- Prefer cutting cards listed as RARELY CAST OR DISCARDED; never cut cards listed as DID THE WORK.
+SIMULATED GAMES, when given, are evidence from AI-played games of this exact list:
+- When they are marked TOO FEW TO TRUST, do not make any swap because of them: follow the deck checks only.
+- Otherwise, swaps that address a listed PROBLEM count as progress even when no role is under GAPS.
+- STUCK IN HAND cards were drawn and thrown away unused: good cuts. Never cut cards listed as DID THE WORK.
+- NEVER CAST is weak evidence (those cards may simply not have been drawn): use it only to choose between cuts that are otherwise equal, never as the reason for a swap.
 - Answers to the listed THREATS are valuable adds, but only from CANDIDATES.
 - Mention the simulation in a swap's reason only when it motivated that swap.
-` : ""}The app computed that closing these gaps takes about ${needed} swaps. Propose at least ${needed} and at most ${needed + 4} swaps, best first. Give each a short, specific reason.`;
+` : ""}Every swap must say what it fixes in "fixes": the title of a PROBLEM from SIMULATED GAMES, or the name of a check from GAPS, MANA or OTHER FAILING OR FLAGGED CHECKS. If a swap fixes none of these, write "none" (such swaps should be rare and clearly better).
+The app computed that closing these gaps takes about ${needed} swaps. Propose at least ${needed} and at most ${needed + 4} swaps, best first. Give each a short, specific reason.`;
 
   const gapLines = needs.length
     ? needs.map((n) => `- ${n.label}: ${n.current} now, target ${n.target}${n.short ? ` (short by ${n.short})` : ""}`).join("\n")
@@ -117,18 +126,33 @@ ${input.combos?.length ? input.combos.join("\n") : "- None found"}
 NEVER CUT
 ${[...(input.keep ?? []), ...(input.protectedLines ?? [])].join("\n") || "- (none)"}
 ${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}
-${input.simulation ? `SIMULATED GAMES (Forge AI vs AI, counted by the app)
+${
+  input.simulation
+    ? input.simulation.reliable
+      ? `SIMULATED GAMES (Forge AI vs AI, counted by the app)
 ${input.simulation.summary}
 PROBLEMS
 ${input.simulation.problems.map((p) => `- ${p}`).join("\n") || "- None stood out"}
 DID THE WORK
 ${input.simulation.keyCards.join(", ") || "- (none identified)"}
-RARELY CAST OR DISCARDED (Forge does not log draws, so some were never drawn)
-${input.simulation.weakCards.join(", ") || "- (none)"}
+STUCK IN HAND (drawn, then discarded unused at hand size twice or more)
+${input.simulation.stuckCards.join(", ") || "- (none)"}
+NEVER CAST (weak evidence: tiebreaker only; reactive cards and combo pieces are left out)
+${input.simulation.unusedCards.join(", ") || "- (none)"}
 THREATS (opponent cards that dealt it the most damage)
 ${input.simulation.threats.join(", ") || "- (none)"}
 
-` : ""}${manaSection(input.audit)}GAPS (computed by the app)
+`
+      : `SIMULATED GAMES: TOO FEW TO TRUST (${input.simulation.games} games; the app needs 16 or more before acting on them)
+${input.simulation.summary}
+Do not make any swap because of these games. For context only:
+${input.simulation.problems.map((p) => `- ${p}`).join("\n") || "- None stood out"}
+DID THE WORK (still never cut these)
+${input.simulation.keyCards.join(", ") || "- (none identified)"}
+
+`
+    : ""
+}${manaSection(input.audit)}GAPS (computed by the app)
 ${gapLines}
 
 SURPLUS (computed by the app)
