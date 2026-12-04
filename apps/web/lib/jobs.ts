@@ -2,8 +2,8 @@ import type { DeckRow } from "./decks";
 import { type Analysis, type Progress, analyze } from "./analyze";
 
 /**
- * One running analysis per deck version, shared by every request for it
- * (dev mode renders twice; users double-click). Late joiners get the latest progress.
+ * One analysis per deck version, shared by every request for it (dev mode renders twice; users
+ * double-click) and kept afterwards for the most recent 80 versions. Late joiners get the latest progress.
  */
 export interface Job {
   promise: Promise<Analysis>;
@@ -21,8 +21,11 @@ export function analysisJob(deck: DeckRow): Job {
     j.promise = analyze(deck.text, deck.settings, (p) => {
       j.last = p;
       for (const l of j.listeners) l(p);
-    }).finally(() => jobs.delete(key));
+    });
+    // Keep the result for later requests (bounded); drop failures so they can be retried.
+    j.promise.catch(() => jobs.delete(key));
     jobs.set(key, j);
+    while (jobs.size > 80) jobs.delete(jobs.keys().next().value!);
     job = j;
   }
   return job;

@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_req: Request, { params }: Ctx) {
   try {
     const pool = await opponentPool(Number((await params).id));
-    return NextResponse.json({ table: pickTable(pool), mine: pool.mine, same: pool.same.length, near: pool.near.length, skipped: pool.skipped });
+    return NextResponse.json({ table: pickTable(pool), mine: pool.mine, same: pool.same.length, near: pool.near.length, skipped: pool.skipped, pending: pool.pending, total: pool.total });
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 400 });
   }

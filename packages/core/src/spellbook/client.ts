@@ -159,6 +159,8 @@ export class SpellbookClient {
             method: "POST",
             headers: { "User-Agent": this.opts.userAgent, Accept: "application/json", "Content-Type": "application/json" },
             body: JSON.stringify(body),
+            // A stalled connection would otherwise hold the whole analysis for minutes.
+            signal: AbortSignal.timeout(30_000),
           });
         } catch (err) {
           if (attempt < 2) {

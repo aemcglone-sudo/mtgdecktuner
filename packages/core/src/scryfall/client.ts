@@ -90,6 +90,8 @@ export class ScryfallClient {
               ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
             },
             body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+            // A stalled connection would otherwise hold the whole analysis for minutes.
+            signal: AbortSignal.timeout(30_000),
           });
         } catch (err) {
           if (attempt < this.maxRetries) {

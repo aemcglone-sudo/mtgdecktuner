@@ -7,6 +7,8 @@ import { readNdjson } from "./ndjson";
 import { ProgressBar } from "./ProgressBar";
 
 interface TableResponse {
+  pending: number;
+  total: number;
   table: PoolDeck[];
   mine: number;
   same: number;
@@ -45,6 +47,12 @@ export function RandomTable({ deckId, onTable }: { deckId: string; onTable: (ids
   useEffect(() => {
     void deal();
   }, [deal]);
+  // Opponents not measured yet are measured in the background: deal again until they're all done.
+  useEffect(() => {
+    if (!data?.pending) return;
+    const t = setTimeout(() => void deal(), 3000);
+    return () => clearTimeout(t);
+  }, [data, deal]);
 
   const fill = async () => {
     setFilling({ pct: 0, stage: "Starting" });
@@ -66,7 +74,10 @@ export function RandomTable({ deckId, onTable }: { deckId: string; onTable: (ids
   const available = data ? data.same + data.near : 0;
   return (
     <div className="space-y-2 rounded-lg border border-[var(--line)] p-3">
-      {loading && !data && <p className="text-[var(--muted)]">Measuring the opponents&apos; power… (the first time can take a minute)</p>}
+      {loading && !data && <p className="text-[var(--muted)]">Checking the opponents&apos; power…</p>}
+      {data && data.pending > 0 && (
+        <ProgressBar pct={((data.total - data.pending) / Math.max(1, data.total)) * 100} stage={`Measuring opponents' power: ${data.total - data.pending} of ${data.total} done (only the first time; it's saved)`} />
+      )}
       {data && (
         <>
           <p className="text-xs text-[var(--muted)]">

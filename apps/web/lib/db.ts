@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS deck_versions (
   settings   TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deck_measures (
+  deck_id    INTEGER PRIMARY KEY REFERENCES decks(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  json       TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sim_series (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   deck_id    INTEGER NOT NULL REFERENCES decks(id) ON DELETE CASCADE,

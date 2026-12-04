@@ -1,8 +1,8 @@
 import { getPreset } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck, listDecks } from "./decks";
-import { analysisJob } from "./jobs";
 import { bracketFit } from "./bracketFit";
+import { cachedMeasure, measureDeck, measureFailed, measureInBackground } from "./deckMeasure";
 import { edhrecDecks, importAverageDeck, importTournamentDeck, topdeck } from "./gauntlet";
 
 /**
@@ -28,39 +28,53 @@ export interface PoolSummary {
   near: PoolDeck[];
   /** Gauntlet decks that can't be used: too far in power, or cards the app couldn't verify. */
   skipped: number;
+  /** Gauntlet decks still being measured (ask again shortly). */
+  pending: number;
+  /** All Gauntlet decks. */
+  total: number;
 }
 
 const isGauntlet = (d: { gauntlet?: unknown }) => !!d.gauntlet;
 
-export async function opponentPool(deckId: number): Promise<PoolSummary> {
+/**
+ * The Gauntlet decks near this deck's measured power. Uses saved measurements; decks not measured
+ * yet are measured in the background (waiting up to `waitMs` for them), and `pending` says how many
+ * are still being measured, so the page can show progress and ask again.
+ */
+export async function opponentPool(deckId: number, waitMs = 8000): Promise<PoolSummary> {
   const db = getDb();
-  const mineFit = await bracketFit(deckId);
-  if (!mineFit) throw new Error("Deck not found");
-  const mine = mineFit.measured.bracket;
+  const gauntlet = listDecks(db).filter(isGauntlet);
+  const mineMeasure = await measureDeck(deckId);
+  if (!mineMeasure) throw new Error("Deck not found");
+  const mine = mineMeasure.bracket;
+  const unmeasured = (d: (typeof gauntlet)[number]) => !cachedMeasure(d.id, d.updatedAt) && !measureFailed(d.id, d.updatedAt);
+  const missing = gauntlet.filter(unmeasured).map((d) => d.id);
+  if (missing.length) {
+    measureInBackground(missing);
+    const until = Date.now() + waitMs;
+    while (Date.now() < until && gauntlet.some(unmeasured)) await new Promise((r) => setTimeout(r, 500));
+  }
   const same: PoolDeck[] = [];
   const near: PoolDeck[] = [];
   let skipped = 0;
-  for (const d of listDecks(db).filter(isGauntlet)) {
-    const full = getDeck(db, d.id);
-    if (!full) continue;
-    const a = await analysisJob(full).promise;
-    const fit = await bracketFit(d.id);
-    if (!fit || a.entries.some((e) => !e.card)) {
+  let pending = 0;
+  for (const d of gauntlet) {
+    const m = cachedMeasure(d.id, d.updatedAt);
+    if (!m) {
+      if (measureFailed(d.id, d.updatedAt)) skipped++;
+      else pending++;
+      continue;
+    }
+    if (!m.verified) {
       skipped++;
       continue;
     }
-    const p: PoolDeck = {
-      id: d.id,
-      name: d.name,
-      commanders: a.entries.filter((e) => e.isCommander).map((e) => e.card!.name),
-      measured: fit.measured.bracket,
-      source: full.settings.gauntlet!.type,
-    };
+    const p: PoolDeck = { id: d.id, name: d.name, commanders: m.commanders, measured: m.bracket, source: (d.gauntlet as { type: PoolDeck["source"] }).type };
     if (p.measured === mine) same.push(p);
     else if (Math.abs(p.measured - mine) === 1) near.push(p);
     else skipped++;
   }
-  return { mine, same, near, skipped };
+  return { mine, same, near, skipped, pending, total: gauntlet.length };
 }
 
 function shuffle<T>(xs: T[]): T[] {

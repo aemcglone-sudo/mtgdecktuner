@@ -9,6 +9,8 @@ import { readNdjson } from "./ndjson";
 
 interface PoolInfo {
   skipped: number;
+  pending: number;
+  total: number;
   mine: number;
   same: number;
   near: number;
@@ -39,6 +41,12 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
       setChecking(false);
     }
   }, [deckId]);
+  // Opponents not measured yet are measured in the background: ask again until they're all done.
+  useEffect(() => {
+    if (!pool?.pending) return;
+    const t = setTimeout(() => void loadPool(), 3000);
+    return () => clearTimeout(t);
+  }, [pool, loadPool]);
   /** Import popular decks at this deck's bracket into the opponent pool (the Gauntlet). */
   const fill = async () => {
     setFilling({ pct: 0, stage: "Starting" });
@@ -90,8 +98,15 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
         Just pick how many games. The app chooses the opponents: a <span className="font-medium">new mix of three decks every few games</span>, drawn from
         decks near your deck&apos;s power, going through every one before repeating any. Results come together as a &ldquo;store night&rdquo;.
       </p>
-      {checking && !pool && (
-        <p className="text-sm text-[var(--muted)]">Checking which opponents are near your deck&apos;s power… The first time, each deck is measured, which can take a minute.</p>
+      {checking && !pool && <p className="text-sm text-[var(--muted)]">Checking which opponents are near your deck&apos;s power…</p>}
+      {pool && pool.pending > 0 && (
+        <div className="space-y-1">
+          <ProgressBar
+            pct={((pool.total - pool.pending) / Math.max(1, pool.total)) * 100}
+            stage={`Measuring opponents' power: ${pool.total - pool.pending} of ${pool.total} done (only the first time; it's saved)`}
+          />
+          {available >= 3 && <p className="text-xs text-[var(--muted)]">You can start now with the {available} found so far, or wait for the rest.</p>}
+        </div>
       )}
       {pool && available >= 3 && (
         <p className="text-xs text-[var(--muted)]">
@@ -102,7 +117,7 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
           </button>
         </p>
       )}
-      {pool && available < 3 && !filling && (
+      {pool && available < 3 && !pool.pending && !filling && (
         <div className="rounded-md border-l-4 border-[var(--warn)] bg-[var(--panel-2)] px-3 py-2 text-sm">
           <p>
             <span className="font-semibold">No opponents to draw from yet.</span> The app picks from your Gauntlet decks that are near your deck&apos;s power (
@@ -143,7 +158,7 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
         <button type="button" onClick={() => void start()} disabled={busy || !!running || available < 3 || !!filling}
           title={running ? "A store night is already running" : available < 3 ? "Fill the opponent pool first (above)" : undefined}
           className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
-          {busy ? "Dealing tables…" : checking && !pool ? "Checking opponents…" : available < 3 ? `Play ${games} games (needs opponents)` : `Play ${games} games against ${Math.min(available, tables * 3)} different decks`}
+          {busy ? "Dealing tables…" : checking && !pool ? "Checking opponents…" : available < 3 ? (pool?.pending ? "Measuring opponents…" : `Play ${games} games (needs opponents)`) : `Play ${games} games against ${Math.min(available, tables * 3)} different decks`}
         </button>
         <span className="text-xs text-[var(--muted)]">{Math.min(parallel, tables)} table{Math.min(parallel, tables) === 1 ? "" : "s"} at a time. You can leave this page.</span>
       </div>
