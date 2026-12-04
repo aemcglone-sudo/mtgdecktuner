@@ -23,6 +23,9 @@ cp .env.example apps/web/.env.local   # fill in values; never commit .env.local
 npm test                              # core + web unit tests (offline, fixture data)
 npm run dev                           # http://localhost:3000
 npm run dev:sync                      # same, and pulls new commits from GitHub every 30 s
+# On a Mac with the login service installed (scripts/install-mac-autostart.sh), the app already runs in the
+# background: don't start dev:sync by hand. Only one copy can run; a second one now exits with a note.
+# The background copy's log: ~/Library/Logs/commander-tuner.log
 ```
 
 On a Mac you can instead run `bash scripts/install-mac-autostart.sh` once: the app then starts at

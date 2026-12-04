@@ -6,6 +6,20 @@ set -u
 set -m # background jobs get their own process group, so we can stop the whole server
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
+# Only one copy may run: two copies kill each other's app every 30 s (each sees the other's server
+# on the port as "old" and stops it). The background service started at login is usually the one.
+LOCK="apps/web/data/dev-sync.pid"
+mkdir -p "$(dirname "$LOCK")"
+if [ -f "$LOCK" ]; then
+  other=$(cat "$LOCK" 2>/dev/null)
+  if [ -n "$other" ] && [ "$other" != "$$" ] && kill -0 "$other" 2>/dev/null && ps -p "$other" -o command= 2>/dev/null | grep -q "dev-sync"; then
+    echo "[sync] The app is already running (another copy of this script, process $other; usually the one your Mac"
+    echo "[sync] starts at login). Open http://localhost:${PORT:-3000}. Its log: ~/Library/Logs/commander-tuner.log"
+    echo "[sync] Not starting a second copy: two copies would keep restarting each other's app."
+    exit 0
+  fi
+fi
+echo "$$" > "$LOCK"
 INTERVAL="${SYNC_INTERVAL:-30}"
 APP_URL="http://localhost:${PORT:-3000}/api/decks"
 BUSY_URL="http://localhost:${PORT:-3000}/api/busy"
@@ -83,7 +97,8 @@ stop_server() {
   [ -n "$left" ] && kill -9 $left 2>/dev/null
   DEV_PID=""
 }
-trap 'echo; echo "[sync] Stopping."; stop_server; exit 0' INT TERM HUP
+release_lock() { [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"; }
+trap 'echo; echo "[sync] Stopping."; stop_server; release_lock; exit 0' INT TERM HUP
 
 discard_generated
 git pull --ff-only -q 2>&1 | sed 's/^/[sync] /'
