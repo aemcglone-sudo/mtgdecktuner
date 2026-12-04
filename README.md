@@ -196,6 +196,10 @@ opponent's wins at tables with you), why you won and lost across all tables, and
 the night's games (runs of the same deck version pool). A bigger pool means more variety: *Random table → Fill the
 pool* adds 12 decks at your bracket.
 
+**Updates never interrupt a simulation.** The auto-update script (`scripts/dev-sync.sh`) restarts the app after an
+update, which would kill running games, so while a run or a store night is playing it holds updates (the footer says
+so) and its watchdog doesn't restart a slow app. Updates install as soon as the games finish.
+
 **Games at once.** A run can play several games side by side, each in its own copy of Forge ("At once" next
 to Games; Auto picks what the computer can handle: a free processor core and about 4 GB of memory per
 game, up to 4). Two at once is about 1.8× faster. Each copy gets its own seed (the run's seed + 1, + 2…)

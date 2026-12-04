@@ -8,6 +8,15 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
 INTERVAL="${SYNC_INTERVAL:-30}"
 APP_URL="http://localhost:${PORT:-3000}/api/decks"
+BUSY_URL="http://localhost:${PORT:-3000}/api/busy"
+
+# True while simulations are playing: a Forge "sim" process is running, or the app says a run or a
+# store night is in progress (between a night's tables no Forge process runs for a few seconds).
+# Restarting then would kill the games, so updates and the watchdog wait.
+sim_busy() {
+  pgrep -f -- " sim -D " >/dev/null 2>&1 && return 0
+  curl -s --max-time 5 "$BUSY_URL" 2>/dev/null | grep -q '"busy":true'
+}
 STAMP="node_modules/.ct-lock-hash"
 
 # Files that tools rewrite on their own; local changes to them must never block an update.
@@ -97,6 +106,9 @@ while true; do
     start_server
     STARTED=$(date +%s)
     FAILS=0
+  elif sim_busy; then
+    # Busy playing games: a slow answer is expected; don't "rescue" the app by killing the run.
+    FAILS=0
   elif [ $(( $(date +%s) - STARTED )) -gt 120 ]; then
     if curl -s -o /dev/null --max-time 15 "$APP_URL"; then
       FAILS=0
@@ -112,6 +124,14 @@ while true; do
     fi
   fi
 
+  # Don't update (which restarts the app) while simulations are playing: it would kill them.
+  if sim_busy; then
+    if [ "${WAITING:-0}" = 0 ]; then echo "[sync] A simulation is running; updates wait until it finishes."; fi
+    WAITING=1
+    write_status true "Updates are waiting until the running simulation finishes."
+    continue
+  fi
+  WAITING=0
   before=$(git rev-parse HEAD)
   discard_generated
   if ! out=$(git pull --ff-only -q 2>&1); then
