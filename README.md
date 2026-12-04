@@ -230,6 +230,24 @@ sure the app is; runs under 16 games are flagged as a small sample.
 - *Every swap names what it fixes* (a problem from the games or a deck check). A swap that names nothing, or only
   that a card wasn't cast, is marked **weak evidence**.
 
+### Progress: is the deck getting better? (deck page → Progress)
+
+- **Benchmark table.** Each deck gets a fixed table of three opponents near its power (picked once; *Change table*
+  to re-pick). *Benchmark this version* plays it (32 games by default) and saves a snapshot of the list. More games
+  of the same version add up (each batch gets new shuffles).
+- **Judged on what the swaps targeted.** Win rate needs hundreds of games to show a small change, so each problem
+  gets a per-game measurement that moves with much less luck: commander casts (commander keeps getting removed),
+  lands by round 3 and missed land drops, first spell, commander first cast, cards discarded, damage taken and the
+  share from attacks, rounds survived, permanents lost. The targets are the previous version's problems plus what
+  each accepted swap said it fixes.
+- **Verdicts** (icon + word): Better / Probably better / No clear change / Possibly worse / Worse / Too few games.
+  Win rate uses Fisher's exact test; the measurements a z-test on per-game values (p < 0.05 better or worse,
+  < 0.2 probably). *Latest change* compares with the previous version, *Since you started* with v1.
+- **Charts.** Win rate by version (dot = rate, bar = 95% likely range, line = fair share), and one small chart per
+  targeted measurement. Hover for numbers; *Show table* for the values.
+- **Versions list** with the cards out and in, what the swaps aimed to fix, and *Go back to vN* (the current list is
+  saved first). Without a benchmark yet, earlier runs are grouped by version as a rough guide (different tables).
+
 ### Testing a change (seeds, repeats, comparisons)
 
 - Every run records Forge's random **seed**. The same seed, decks and seats give the same shuffles and the same games.

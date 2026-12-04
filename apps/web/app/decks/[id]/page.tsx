@@ -19,6 +19,7 @@ import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { DeckSummary } from "@/components/DeckSummary";
+import { ProgressPanel } from "@/components/ProgressPanel";
 import { ProxyPanel } from "@/components/ProxyPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { BuildNotesPanel } from "@/components/BuildNotesPanel";
@@ -53,12 +54,13 @@ const ROLE_SECTIONS: Array<{ role: Role | "other"; metric: string }> = [
 const checkRank = (c: { status: string; direction?: string }) =>
   c.status === "fail" && !c.direction ? 0 : c.direction === "below" ? 1 : c.direction === "above" ? 2 : c.status === "warn" ? 3 : c.status === "pass" ? 4 : 5;
 
-type Tab = "overview" | "cards" | "tuning" | "simulate" | "history";
+type Tab = "overview" | "cards" | "tuning" | "simulate" | "progress" | "history";
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "cards", label: "Cards" },
   { id: "tuning", label: "Tune" },
   { id: "simulate", label: "Simulate" },
+  { id: "progress", label: "Progress" },
   { id: "history", label: "Versions & export" },
 ];
 const tabFromHash = (): Tab => {
@@ -247,7 +249,6 @@ export default function DeckReportPage() {
   const [loop, setLoop] = useState<DeckLoop | null>(null);
   const fitIds = useMemo(() => [Number(id)], [id]);
   const fits = useBracketFits(fitIds);
-  const [testing, setTesting] = useState(false);
   const deckVersion = data?.deck?.updatedAt;
   const swapState = suggestion ? `${suggestion.id}:${suggestion.swaps.map((x) => x.decision).join(",")}` : "";
   useEffect(() => {
@@ -259,17 +260,6 @@ export default function DeckReportPage() {
     if (loop?.run?.hasLogs) setSimId(loop.run.id);
     chooseTab("tuning");
     setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50);
-  };
-  const testSwaps = async () => {
-    if (!loop?.verify.baseRunId) return;
-    setTesting(true);
-    try {
-      const r = await fetchJson<{ sim: { id: number } }>(`/api/sims/${loop.verify.baseRunId}/repeat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      window.location.href = `/sims/${r.sim.id}`;
-    } catch (e) {
-      setSgError((e as Error).message);
-      setTesting(false);
-    }
   };
   const generate = useCallback(async () => {
     setGenerating(true);
@@ -409,7 +399,7 @@ export default function DeckReportPage() {
       {tab === "overview" && (
         <>
         <DeckSummary deckId={Number(id)} model={model} refreshKey={`${deck.updatedAt}|${loop?.run?.id ?? "-"}`} />
-        <ImprovementLoop loop={loop} onRun={() => chooseTab("simulate")} onImprove={startImprove} onReview={() => chooseTab("tuning")} onTest={() => void testSwaps()} testing={testing} />
+        <ImprovementLoop loop={loop} onRun={() => chooseTab("simulate")} onImprove={startImprove} onReview={() => chooseTab("tuning")} onTest={() => chooseTab("progress")} testing={false} />
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <DeckHealth loop={loop} checks={r.checks} onFix={(useSim) => (useSim ? startImprove() : (chooseTab("tuning"), setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50)))} />
           <DeckGlance checks={r.checks} colors={r.colors} loop={loop} />
@@ -751,6 +741,8 @@ export default function DeckReportPage() {
         />
         </>
       )}
+
+      {tab === "progress" && <ProgressPanel deckId={id} onRestored={() => void load()} />}
 
       {tab === "simulate" && (
         <>

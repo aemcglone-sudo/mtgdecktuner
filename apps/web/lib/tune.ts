@@ -223,6 +223,11 @@ export async function generateSuggestion(
 type Row = { id: number; deck_id: number; json: string; created_at: string };
 const fromRow = (r: Row): Suggestion => ({ id: r.id, deckId: r.deck_id, createdAt: r.created_at, ...JSON.parse(r.json) });
 
+/** Every suggestion made for a deck, oldest first. */
+export function allSuggestions(deckId: number): Suggestion[] {
+  return (getDb().prepare("SELECT * FROM suggestions WHERE deck_id = ? ORDER BY id").all(deckId) as Row[]).map(fromRow);
+}
+
 export function latestSuggestion(deckId: number): Suggestion | undefined {
   const r = getDb().prepare("SELECT * FROM suggestions WHERE deck_id = ? ORDER BY id DESC LIMIT 1").get(deckId) as Row | undefined;
   return r ? fromRow(r) : undefined;

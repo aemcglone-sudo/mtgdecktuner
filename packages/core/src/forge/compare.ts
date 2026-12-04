@@ -89,7 +89,8 @@ export function fisherExact(a: number, na: number, b: number, nb: number): numbe
 
 const rank = (s: SeatGameStats | undefined) => (!s ? -1 : s.result === "won" ? 1000 : s.result === "draw" ? 500 : s.eliminatedRound ?? 0);
 
-function deckDiff(a: SimSeatInfo, b: SimSeatInfo) {
+/** Cards removed and added between two versions of a deck (Forge names). */
+export function deckDiff(a: SimSeatInfo, b: SimSeatInfo) {
   const count = (info: SimSeatInfo) => {
     const m = new Map<string, number>();
     for (const n of [...info.commanders, ...info.cards.map((c) => c.name)]) m.set(n, (m.get(n) ?? 0) + 1);

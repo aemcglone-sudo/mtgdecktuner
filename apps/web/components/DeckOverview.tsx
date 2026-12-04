@@ -189,14 +189,14 @@ export function ImprovementLoop({
         v.state === "done"
           ? v.verdict === "better" ? "Better" : v.verdict === "worse" ? "Worse" : v.verdict === "leaning-better" ? "Probably better" : v.verdict === "leaning-worse" ? "Possibly worse" : "Can't tell yet"
           : v.state === "running" ? "Testing now" : v.state === "untested" ? "Swaps not tested yet" : "Waiting for changes",
-      detail: v.state === "done" ? (v.verdictText ?? "").replace(/^[^.]+\.\s*/, "") : "Replays the last run with the same shuffles and gives a verdict.",
+      detail: v.state === "done" ? (v.verdictText ?? "").replace(/^[^.]+\.\s*/, "") : "Plays this version on your fixed benchmark table; the Progress tab shows whether the changes helped.",
       action:
         v.state === "untested" && v.baseRunId ? (
-          <button type="button" onClick={onTest} disabled={testing} className={primary}>{testing ? "Starting…" : `Test them: replay run #${v.baseRunId}`}</button>
+          <button type="button" onClick={onTest} disabled={testing} className={primary}>Benchmark this version</button>
         ) : v.state === "running" && v.runId ? (
           <a href={`/sims/${v.runId}`} className={link}>Watch it run</a>
-        ) : v.state === "done" && v.runId && v.baseRunId ? (
-          <a href={`/sims/compare?a=${v.baseRunId}&b=${v.runId}`} className={link}>See the comparison</a>
+        ) : v.state === "done" ? (
+          <button type="button" onClick={onTest} className={link}>See progress</button>
         ) : undefined,
     },
   ];
