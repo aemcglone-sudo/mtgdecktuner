@@ -5,8 +5,10 @@ import Link from "next/link";
 import type { Series } from "@/lib/series";
 import { fetchJson } from "./fetchJson";
 import { ProgressBar } from "./ProgressBar";
+import { readNdjson } from "./ndjson";
 
 interface PoolInfo {
+  skipped: number;
   mine: number;
   same: number;
   near: number;
@@ -25,10 +27,37 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
   const [list, setList] = useState<Series[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [filling, setFilling] = useState<{ pct: number; stage: string } | null>(null);
+  const loadPool = useCallback(async () => {
+    setChecking(true);
+    try {
+      setPool(await fetchJson<PoolInfo>(`/api/decks/${deckId}/random-table`));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }, [deckId]);
+  /** Import popular decks at this deck's bracket into the opponent pool (the Gauntlet). */
+  const fill = async () => {
+    setFilling({ pct: 0, stage: "Starting" });
+    setError(null);
+    try {
+      const res = await fetch(`/api/decks/${deckId}/random-table/fill`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ count: 12 }) });
+      const out = await readNdjson<{ added: string[] }>(res, setFilling);
+      if (out.error) throw new Error(out.error);
+      await loadPool();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setFilling(null);
+    }
+  };
 
   const load = useCallback(() => fetchJson<{ series: Series[] }>(`/api/decks/${deckId}/series`).then((r) => setList(r.series)).catch(() => {}), [deckId]);
   useEffect(() => {
-    fetchJson<PoolInfo>(`/api/decks/${deckId}/random-table`).then(setPool).catch((e: Error) => setError(e.message));
+    void loadPool();
     void load();
   }, [deckId, load]);
   const running = list.find((s) => s.status === "running");
@@ -61,18 +90,36 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
         Just pick how many games. The app chooses the opponents: a <span className="font-medium">new mix of three decks every few games</span>, drawn from
         decks near your deck&apos;s power, going through every one before repeating any. Results come together as a &ldquo;store night&rdquo;.
       </p>
-      {pool && (
+      {checking && !pool && (
+        <p className="text-sm text-[var(--muted)]">Checking which opponents are near your deck&apos;s power… The first time, each deck is measured, which can take a minute.</p>
+      )}
+      {pool && available >= 3 && (
         <p className="text-xs text-[var(--muted)]">
-          Your deck measures as <span className="font-medium text-[var(--ink)]">{bracketName(pool.mine)}</span>. {available} opponent{available === 1 ? "" : "s"} near that power
-          {available < 9 ? (
-            <span className="text-[var(--warn)]">
-              {" "}
-              : few enough that tables will repeat decks. Add more with <span className="font-medium">Random table → Fill the pool</span>.
-            </span>
-          ) : (
-            "."
-          )}
+          Your deck measures as <span className="font-medium text-[var(--ink)]">{bracketName(pool.mine)}</span>. {available} opponents near that power
+          {available < 9 ? <span className="text-[var(--warn)]">: few enough that decks will repeat often.</span> : "."}{" "}
+          <button type="button" onClick={() => void fill()} disabled={!!filling} className="text-[var(--accent)] hover:underline disabled:opacity-50">
+            Add 12 more
+          </button>
         </p>
+      )}
+      {pool && available < 3 && !filling && (
+        <div className="rounded-md border-l-4 border-[var(--warn)] bg-[var(--panel-2)] px-3 py-2 text-sm">
+          <p>
+            <span className="font-semibold">No opponents to draw from yet.</span> The app picks from your Gauntlet decks that are near your deck&apos;s power (
+            {bracketName(pool.mine)}), and {available === 0 ? "there are none" : `there ${available === 1 ? "is only 1" : `are only ${available}`}`}
+            {pool.skipped ? ` (${pool.skipped} other Gauntlet deck${pool.skipped === 1 ? " is" : "s are"} too far in power or ${pool.skipped === 1 ? "has" : "have"} unverified cards)` : ""}.
+          </p>
+          <button type="button" onClick={() => void fill()} className="mt-2 rounded bg-[var(--accent)] px-3 py-1 font-medium text-[var(--on-accent)]">
+            Fill the pool: add 12 popular decks at {bracketName(pool.mine)}
+          </button>
+          <span className="ml-2 text-xs text-[var(--muted)]">Takes a few minutes; then press Play.</span>
+        </div>
+      )}
+      {filling && (
+        <div className="space-y-1">
+          <ProgressBar pct={filling.pct} stage={filling.stage} />
+          <p className="text-xs text-[var(--muted)]">Importing decks from EDHREC and checking their cards on Scryfall.</p>
+        </div>
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label>
@@ -93,8 +140,10 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
             {[120, 240, 480].map((n) => <option key={n} value={n}>{n / 60} min</option>)}
           </select>
         </label>
-        <button type="button" onClick={() => void start()} disabled={busy || !!running || available < 3} className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
-          {busy ? "Dealing tables…" : `Play ${games} games against ${Math.min(available, tables * 3)} different decks`}
+        <button type="button" onClick={() => void start()} disabled={busy || !!running || available < 3 || !!filling}
+          title={running ? "A store night is already running" : available < 3 ? "Fill the opponent pool first (above)" : undefined}
+          className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
+          {busy ? "Dealing tables…" : checking && !pool ? "Checking opponents…" : available < 3 ? `Play ${games} games (needs opponents)` : `Play ${games} games against ${Math.min(available, tables * 3)} different decks`}
         </button>
         <span className="text-xs text-[var(--muted)]">{Math.min(parallel, tables)} table{Math.min(parallel, tables) === 1 ? "" : "s"} at a time. You can leave this page.</span>
       </div>
