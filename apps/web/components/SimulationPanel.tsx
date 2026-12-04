@@ -10,6 +10,7 @@ import { BracketBadge, matchupWarnings, useBracketFits } from "./BracketBadge";
 import type { BracketFit } from "@/lib/bracketFit";
 import { fetchJson } from "./fetchJson";
 import { RandomTable } from "./RandomTable";
+import { StoreNight } from "./StoreNight";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** Deck name, with its number when several saved decks share the name. */
@@ -24,7 +25,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
   const [games, setGames] = useState(8);
   const [clock, setClock] = useState(240);
   /** Choose opponents yourself, or let the app seat a random table near this deck's power. */
-  const [mode, setMode] = useState<"pick" | "random">("pick");
+  const [mode, setMode] = useState<"pick" | "random" | "store">("pick");
   const [picked, setPicked] = useState<number[]>([]);
   const [dealt, setDealt] = useState<number[]>([]);
   const onTable = useCallback((ids: number[]) => setDealt(ids), []);
@@ -115,7 +116,8 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
             <span className="font-medium">Opponents</span>
             {([
               ["pick", "I'll choose"],
-              ["random", "Random table, like walking into a game store"],
+              ["random", "One random table"],
+              ["store", "Store night: a new table every few games"],
             ] as const).map(([m, text]) => (
               <button
                 key={m}
@@ -124,8 +126,8 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
                 aria-checked={mode === m}
                 onClick={() => {
                   if (m === mode) return;
-                  if (m === "random") setPicked(opponents);
-                  else setOpponents(picked);
+                  if (mode === "pick") setPicked(opponents);
+                  if (m === "pick") setOpponents(picked);
                   setMode(m);
                 }}
                 className={`rounded-full border px-3 py-0.5 ${mode === m ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]" : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]"}`}
@@ -135,6 +137,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
             ))}
           </div>
           {mode === "random" && <RandomTable deckId={deckId} onTable={onTable} />}
+          {mode === "store" && <StoreNight deckId={deckId} parallel={status.parallel ?? 1} onStarted={onStarted} />}
           {mode === "pick" && (
           <div>
             <span className="text-[var(--muted)]">Up to 3</span>
@@ -168,7 +171,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
             )}
           </div>
           )}
-          {opponents.length > 0 && (
+          {mode !== "store" && opponents.length > 0 && (
             <div className="rounded bg-[var(--bg)] p-2 text-xs space-y-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-medium">Power check:</span>
@@ -182,6 +185,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
               ))}
             </div>
           )}
+          {mode !== "store" && (
           <div className="flex flex-wrap items-center gap-3">
             <label>
               Games{" "}
@@ -217,11 +221,12 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
               })()}
             </span>
           </div>
+          )}
         </div>
       )}
       {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
 
-      {latest && <SimResult sim={latest} onCancel={() => void cancel(latest.id)} />}
+      {latest && mode !== "store" && <SimResult sim={latest} onCancel={() => void cancel(latest.id)} />}
 
       {sims.length > 1 && (
         <details className="text-sm">

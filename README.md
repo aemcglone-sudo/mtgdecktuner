@@ -188,6 +188,14 @@ imports 12 popular commanders' EDHREC average decks at the bracket your deck mea
 already there), plus a few recent top-4 tournament decks for Bracket 4+ decks when `TOPDECK_API_KEY` is set.
 Reports of these runs say "random table".
 
+**Store night (a new table every few games).** On the Simulate tab, *Store night* plays your deck against a new random
+table every 2, 4 or 8 games, drawn from the opponent pool near its measured power: it goes through every opponent
+before repeating one, never seats two decks with the same commander at a table, and plays several tables at once.
+The night's page (Simulations → Store night) shows the overall result with its likely range, **Who beat you** (each
+opponent's wins at tables with you), why you won and lost across all tables, and each table's report. Tuning uses all
+the night's games (runs of the same deck version pool). A bigger pool means more variety: *Random table → Fill the
+pool* adds 12 decks at your bracket.
+
 **Games at once.** A run can play several games side by side, each in its own copy of Forge ("At once" next
 to Games; Auto picks what the computer can handle: a free processor core and about 4 GB of memory per
 game, up to 4). Two at once is about 1.8× faster. Each copy gets its own seed (the run's seed + 1, + 2…)

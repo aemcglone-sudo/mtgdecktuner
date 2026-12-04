@@ -163,6 +163,8 @@ export interface SimRequest {
   workers?: number;
   /** The opponents were a random table the app picked (near this deck's power). */
   randomTable?: boolean;
+  /** Table k of a store night (series): a new random table every few games. */
+  series?: { id: number; table: number };
   /** A benchmark run: the deck's fixed table, batch k of its current version (seed = benchmark seed + 1000·k). */
   benchmark?: { batch: number; versionId?: number };
 }

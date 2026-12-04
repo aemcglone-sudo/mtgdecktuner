@@ -71,6 +71,12 @@ export default function SimsPage() {
                   <td className="py-1.5">
                     <Link className="text-[var(--accent)] hover:underline" href={`/sims/${s.id}`}>#{s.id}</Link>
                     <div className="text-xs text-[var(--muted)]">{new Date(s.startedAt).toLocaleString()}</div>
+                    {s.request.series && (
+                      <Link href={`/sims/series/${s.request.series.id}`} className="block text-xs text-[var(--accent)] hover:underline">
+                        Store night #{s.request.series.id} · table {s.request.series.table}
+                      </Link>
+                    )}
+                    {s.request.benchmark && <div className="text-xs text-[var(--muted)]">benchmark</div>}
                   </td>
                   <td className="py-1.5">
                     <ul>

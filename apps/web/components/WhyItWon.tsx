@@ -27,6 +27,8 @@ export function plainReason(reason?: string): string {
   if (/poison/i.test(reason)) return "it got 10 poison counters";
   if (/commander/i.test(reason)) return "it took 21 damage from one commander";
   if (/empty library/i.test(reason)) return "it had to draw from an empty library";
+  const spell = /won by spell '([^']+)'/i.exec(reason);
+  if (spell) return `an opponent won with ${spell[1]}`;
   return reason;
 }
 
@@ -51,9 +53,21 @@ function sum<T>(xs: T[], f: (x: T) => number) {
   return xs.reduce((a, x) => a + f(x), 0);
 }
 
-export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[]; name: (seat: number) => string; simId: number }) {
+export function WhyItWon<G extends GameExplanation>({
+  why,
+  name: fullName,
+  simId,
+  watchHref,
+}: {
+  why: G[];
+  /** A seat's deck name in a given game (seats can hold different decks from game to game in a store night). */
+  name: (seat: number, game: G) => string;
+  simId?: number;
+  /** Where "Watch" goes for a game; defaults to this run's game. */
+  watchHref?: (game: G) => string;
+}) {
   // "Kaalia of the Vast (EDHREC average, Bracket 2)" reads as "the Kaalia of the Vast deck".
-  const name = (seat: number) => `the ${fullName(seat).replace(/ \([^)]*\)$/, "")} deck`;
+  const name = (seat: number, g: G) => `the ${fullName(seat, g).replace(/ \([^)]*\)$/, "")} deck`;
   const won = why.filter((g) => g.result === "won");
   const lost = why.filter((g) => g.result === "lost");
   const draws = why.filter((g) => g.result === "draw");
@@ -69,13 +83,14 @@ export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[
   // Losses: reasons, who did it, how.
   const reasons = new Map<string, number>();
   for (const g of lost) reasons.set(plainReason(g.reason), (reasons.get(plainReason(g.reason)) ?? 0) + 1);
-  const fromSeat = new Map<number, { total: number; cards: Map<string, number> }>();
+  // Grouped by deck name, not seat: in a store night a seat holds a different deck at every table.
+  const fromSeat = new Map<string, { total: number; cards: Map<string, number> }>();
   for (const g of lost)
     for (const s of g.taken.bySeat) {
-      const cur = fromSeat.get(s.seat) ?? { total: 0, cards: new Map<string, number>() };
+      const cur = fromSeat.get(name(s.seat, g)) ?? { total: 0, cards: new Map<string, number>() };
       cur.total += s.total;
       for (const t of s.top) cur.cards.set(t.card, (cur.cards.get(t.card) ?? 0) + t.amount);
-      fromSeat.set(s.seat, cur);
+      fromSeat.set(name(s.seat, g), cur);
     }
   const worst = [...fromSeat].sort((a, b) => b[1].total - a[1].total)[0];
   const takenTotal = sum(lost, (g) => g.taken.total);
@@ -121,7 +136,7 @@ export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[
                   {takenCombat / takenTotal >= 0.5 ? "creatures attacking it" : "spells and abilities, not attacks"}.
                   {worst && (
                     <>
-                      {" "}Most came from <span className="font-medium">{name(worst[0])}</span> ({worst[1].total} damage), mainly{" "}
+                      {" "}Most came from <span className="font-medium">{worst[0]}</span> ({worst[1].total} damage), mainly{" "}
                       <Cards items={[...worst[1].cards].map(([card, amount]) => ({ card, amount })).sort((a, b) => b.amount - a.amount).slice(0, 2)} />.
                     </>
                   )}
@@ -157,7 +172,7 @@ export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[
                       </>
                     )}
                     {g.knockedOut.length > 0 ? (
-                      <> It knocked out {list(g.knockedOut.map((k) => `${name(k.seat)}${k.round ? ` (round ${k.round}${k.card ? `, ${k.card}` : ""})` : ""}`))}.</>
+                      <> It knocked out {list(g.knockedOut.map((k) => `${name(k.seat, g)}${k.round ? ` (round ${k.round}${k.card ? `, ${k.card}` : ""})` : ""}`))}.</>
                     ) : (
                       <> The other decks knocked each other out.</>
                     )}
@@ -167,7 +182,7 @@ export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[
                   <>
                     {" "}· out in round {g.round} because {plainReason(g.reason)}.
                     {g.finalBlow?.seat && (
-                      <> Final blow: {g.finalBlow.card ? <><CardName name={g.finalBlow.card} />, from </> : "from "}{name(g.finalBlow.seat)}.</>
+                      <> Final blow: {g.finalBlow.card ? <><CardName name={g.finalBlow.card} />, from </> : "from "}{name(g.finalBlow.seat, g)}.</>
                     )}
                     {g.taken.total > 0 && (
                       <>
@@ -178,7 +193,7 @@ export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[
                         {g.taken.bySeat.slice(0, 2).map((s, i) => (
                           <span key={s.seat}>
                             {i > 0 && "; "}
-                            {name(s.seat)} {s.total} (<Cards items={s.top.slice(0, 2)} />)
+                            {name(s.seat, g)} {s.total} (<Cards items={s.top.slice(0, 2)} />)
                           </span>
                         ))}
                         .
@@ -187,7 +202,7 @@ export function WhyItWon({ why, name: fullName, simId }: { why: GameExplanation[
                   </>
                 )}
                 {g.result === "draw" && <> · no winner (the game hit its time limit or ended in a draw).</>}{" "}
-                <a href={`/sims/${simId}?game=${g.game}`} className="whitespace-nowrap text-xs text-[var(--accent)] hover:underline">
+                <a href={watchHref ? watchHref(g) : `/sims/${simId}?game=${g.game}`} className="whitespace-nowrap text-xs text-[var(--accent)] hover:underline">
                   Watch
                 </a>
               </span>
