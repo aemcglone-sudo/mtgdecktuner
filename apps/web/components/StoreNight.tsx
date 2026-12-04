@@ -19,7 +19,7 @@ const bracketName = (b: number) => (b <= 2 ? "Bracket 1–2" : b === 3 ? "Bracke
  */
 export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; parallel: number; onStarted?: () => void }) {
   const [pool, setPool] = useState<PoolInfo | null>(null);
-  const [games, setGames] = useState(32);
+  const [games, setGames] = useState(60);
   const [perTable, setPerTable] = useState(4);
   const [clock, setClock] = useState(240);
   const [list, setList] = useState<Series[]>([]);
@@ -58,8 +58,8 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
   return (
     <div className="space-y-3 rounded-lg border border-[var(--line)] p-3">
       <p className="text-sm">
-        The app seats a <span className="font-medium">new random table every few games</span>, so your deck faces many different decks, like a night at a game
-        store. It goes through every opponent before repeating one.
+        Just pick how many games. The app chooses the opponents: a <span className="font-medium">new mix of three decks every few games</span>, drawn from
+        decks near your deck&apos;s power, going through every one before repeating any. Results come together as a &ldquo;store night&rdquo;.
       </p>
       {pool && (
         <p className="text-xs text-[var(--muted)]">
@@ -78,7 +78,7 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
         <label>
           Games{" "}
           <select value={games} onChange={(e) => setGames(Number(e.target.value))} className={sel}>
-            {[16, 32, 64, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+            {[16, 32, 60, 100].map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
         <label title="Each table starts its own copy of Forge, which takes a little while; more games per table is faster overall, fewer gives more variety.">
@@ -94,7 +94,7 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
           </select>
         </label>
         <button type="button" onClick={() => void start()} disabled={busy || !!running || available < 3} className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)] disabled:opacity-50">
-          {busy ? "Dealing tables…" : `Start store night: ${tables} tables`}
+          {busy ? "Dealing tables…" : `Play ${games} games against ${Math.min(available, tables * 3)} different decks`}
         </button>
         <span className="text-xs text-[var(--muted)]">{Math.min(parallel, tables)} table{Math.min(parallel, tables) === 1 ? "" : "s"} at a time. You can leave this page.</span>
       </div>

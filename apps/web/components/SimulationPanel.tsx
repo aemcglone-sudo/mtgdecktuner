@@ -25,7 +25,8 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
   const [games, setGames] = useState(8);
   const [clock, setClock] = useState(240);
   /** Choose opponents yourself, or let the app seat a random table near this deck's power. */
-  const [mode, setMode] = useState<"pick" | "random" | "store">("pick");
+  // Default: the app picks different opponents every few games (tests the deck against a varied field).
+  const [mode, setMode] = useState<"pick" | "random" | "store">("store");
   const [picked, setPicked] = useState<number[]>([]);
   const [dealt, setDealt] = useState<number[]>([]);
   const onTable = useCallback((ids: number[]) => setDealt(ids), []);
@@ -92,7 +93,7 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
       <div>
         <h2 className="font-semibold">Simulated games (Forge)</h2>
         <p className="text-sm text-[var(--muted)] max-w-3xl">
-          Four-player Commander games played by Forge&apos;s computer players: this deck against up to three of your other decks. Use
+          Four-player Commander games played by Forge&apos;s computer players: this deck against opponents the app picks for you, or ones you choose. Use
           it to compare versions or builds. Forge&apos;s AI plays simply, so treat results as relative, and expect a few minutes per
           game on average.
         </p>
@@ -115,9 +116,9 @@ export function SimulationPanel({ deckId, onStarted }: { deckId: string; onStart
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="How to choose opponents">
             <span className="font-medium">Opponents</span>
             {([
-              ["pick", "I'll choose"],
+              ["store", "Let the app pick: different decks every few games"],
               ["random", "One random table"],
-              ["store", "Store night: a new table every few games"],
+              ["pick", "I'll choose"],
             ] as const).map(([m, text]) => (
               <button
                 key={m}
