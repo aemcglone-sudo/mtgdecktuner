@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import type { Series } from "@/lib/series";
+import type { Series, SeriesReport } from "@/lib/series";
 import { fetchJson } from "./fetchJson";
 import { ProgressBar } from "./ProgressBar";
 import { readNdjson } from "./ndjson";
@@ -172,9 +172,55 @@ export function StoreNight({ deckId, parallel, onStarted }: { deckId: string; pa
             </span>
             <Link href={`/sims/series/${s.id}`} className="ml-auto text-xs text-[var(--accent)] hover:underline">Open the results →</Link>
           </div>
-          {s.status === "running" && <ProgressBar pct={(Math.max(0, s.runs.length - 1) / s.tables.length) * 100} stage={`Tables playing: ${s.runs.length} started of ${s.tables.length}`} />}
+          {s.status === "running" && <RunningNight id={s.id} />}
         </div>
       ))}
+    </div>
+  );
+}
+
+const clockOf = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, sec) % 60).padStart(2, "0")}`;
+
+/** Live view of a running store night: games played, and what the tables are doing right now. */
+function RunningNight({ id }: { id: number }) {
+  const [r, setR] = useState<SeriesReport | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let live = true;
+    const load = () => fetchJson<SeriesReport>(`/api/series/${id}`).then((x) => live && setR(x)).catch(() => {});
+    void load();
+    const t = setInterval(() => {
+      void load();
+      setNow(Date.now());
+    }, 4000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [id]);
+  if (!r) return null;
+  const playing = r.tables.filter((t) => t.status === "running");
+  const done = r.tables.filter((t) => t.status !== "running" && t.status !== "waiting").length;
+  return (
+    <div className="space-y-1">
+      <ProgressBar pct={(r.played / Math.max(1, r.series.games)) * 100} stage={`${r.played} of ${r.series.games} games played · ${done} of ${r.tables.length} tables done`} />
+      {playing.map((t) => {
+        const since = t.live ? Math.round((now - new Date(t.live.startedAt).getTime()) / 1000) : 0;
+        return (
+          <p key={t.table} className="text-xs text-[var(--muted)]">
+            Table {t.table}:{" "}
+            {!t.live || t.live.game === 0
+              ? `starting Forge and loading its cards · ${clockOf(since)}`
+              : `game ${t.games + 1} of ${r.series.perTable} in progress · ${clockOf(since)} (a game is called a draw at ${Math.round(r.series.clock / 60)} min)`}
+            {t.runId && (
+              <>
+                {" · "}
+                <Link href={`/sims/${t.runId}`} className="text-[var(--accent)] hover:underline">watch</Link>
+              </>
+            )}
+          </p>
+        );
+      })}
     </div>
   );
 }

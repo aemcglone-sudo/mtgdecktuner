@@ -167,7 +167,16 @@ export interface SeriesReport {
   /** Each opponent deck faced: games against it, your wins in those games, its wins. */
   byOpponent: Array<{ deckId: number; name: string; games: number; yourWins: number; theirWins: number }>;
   /** Per table: run, opponents, games, wins. */
-  tables: Array<{ table: number; runId?: number; status: SimRecord["status"] | "waiting"; opponents: string[]; games: number; wins: number }>;
+  tables: Array<{
+    table: number;
+    runId?: number;
+    status: SimRecord["status"] | "waiting";
+    opponents: string[];
+    games: number;
+    wins: number;
+    /** While playing: the game in progress (0 = Forge still starting) and since when. */
+    live?: { game: number; startedAt: string };
+  }>;
   /** Why it won or lost each game, with each game's seat names. */
   why: Array<GameExplanation & { runId: number; runGame: number; names: Record<number, string> }>;
 }
@@ -198,7 +207,15 @@ export function seriesReport(id: number): SeriesReport | undefined {
         opp.set(oid, cur);
       });
     }
-    return { table: i + 1, runId: run?.id, status: run?.status ?? "waiting", opponents: t.map(name), games: games.length, wins: myWins };
+    return {
+      table: i + 1,
+      runId: run?.id,
+      status: run?.status ?? "waiting",
+      opponents: t.map(name),
+      games: games.length,
+      wins: myWins,
+      ...(run?.status === "running" && run.live ? { live: { game: run.live.game, startedAt: run.live.startedAt } } : {}),
+    };
   });
   const w = winRateInterval(wins, played);
   return {

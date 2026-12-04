@@ -150,7 +150,13 @@ export default function SeriesPage() {
               <span className="w-16 font-medium">Table {t.table}</span>
               <span className="min-w-0 flex-1 text-[var(--muted)]">{t.opponents.map(short).join(" · ")}</span>
               <span className="tabular-nums">
-                {t.status === "waiting" ? "waiting" : t.status === "running" ? `playing · ${t.games} done` : `won ${t.wins} of ${t.games}`}
+                {t.status === "waiting"
+                  ? "waiting"
+                  : t.status === "running"
+                    ? !t.live || t.live.game === 0
+                      ? "starting Forge…"
+                      : `playing game ${t.games + 1} of ${s.perTable}`
+                    : `won ${t.wins} of ${t.games}`}
               </span>
               {t.runId && <Link href={`/sims/${t.runId}`} className="text-xs text-[var(--accent)] hover:underline">report</Link>}
             </li>
