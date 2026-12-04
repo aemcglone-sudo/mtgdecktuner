@@ -4,6 +4,7 @@ import { getDeck } from "./decks";
 import { listSims, simsWithDeck } from "./forge";
 import { getBenchmark, runBenchmark } from "./progress";
 import { drainSeries, getSeries, startSeries } from "./series";
+import { getTune, tuneStep, tuningDeckIds } from "./autotune";
 
 /**
  * Automatic testing: decks flagged "Test this deck" get their current version tested without
@@ -99,7 +100,9 @@ interface State {
   manual: boolean;
   /** Stopped by you: no automatic testing until the current overnight hours are over. */
   paused?: boolean;
-  job?: { kind: "store" | "benchmark"; id: number; deckId: number };
+  job?: { kind: "store" | "benchmark"; id: number; deckId: number; tuning?: boolean };
+  /** A tick is in progress (a Claude call can take minutes): don't start another. */
+  ticking?: boolean;
   timer?: NodeJS.Timeout;
   power?: { at: number; onPower: boolean | null };
   /** Decks that couldn't be tested this round (e.g. no opponents), so they don't block the queue. */
@@ -158,7 +161,7 @@ function othersBusy(): boolean {
 /** Why automatic testing is or isn't working right now, in plain words. */
 export async function why(cfg = getConfig()): Promise<{ active: boolean; reason: string }> {
   if (st.job) return { active: true, reason: st.manual ? "Testing now (Run now)." : "Testing (overnight hours)." };
-  if (!flaggedIds().length) return { active: false, reason: "No deck is marked “Test this deck”." };
+  if (!flaggedIds().length && !tuningDeckIds().length) return { active: false, reason: "No deck is marked “Test this deck” or being auto-tuned." };
   if (st.manual) return { active: true, reason: "Run now: starting the next job." };
   if (st.paused && inWindow(cfg)) return { active: false, reason: `Stopped by you until ${cfg.end}; it resumes the next night.` };
   if (!inWindow(cfg)) return { active: false, reason: `Waiting for ${cfg.start} (runs until ${cfg.end}).` };
@@ -168,6 +171,16 @@ export async function why(cfg = getConfig()): Promise<{ active: boolean; reason:
 }
 
 async function tick() {
+  if (st.ticking) return;
+  st.ticking = true;
+  try {
+    await tickInner();
+  } finally {
+    st.ticking = false;
+  }
+}
+
+async function tickInner() {
   const cfg = getConfig();
   if (st.paused && !inWindow(cfg)) st.paused = false; // a stop lasts until the hours end
   const allowed = st.manual || (!st.paused && inWindow(cfg) && !(cfg.pluggedInOnly && (await onPower()) === false));
@@ -179,20 +192,40 @@ async function tick() {
         ? getSeries(st.job.id)?.status !== "running"
         : listSims(undefined, 50).find((s) => s.id === st.job!.id)?.status !== "running";
     if (!done) {
-      if (!allowed && st.job.kind === "store") drainSeries(st.job.id);
+      // Past the hours: a plain store night winds down; an auto-tune suite finishes (half a suite can't be judged).
+      if (!allowed && st.job.kind === "store" && !st.job.tuning) drainSeries(st.job.id);
       return;
     }
     st.job = undefined;
   }
   if (!allowed || othersBusy()) return;
 
+  // Auto-tuning first: each deck advances one step (measure, try swaps, keep or undo).
+  for (const id of tuningDeckIds()) {
+    const r = await tuneStep(id, log).catch((e: Error) => {
+      log(`Auto-tune: ${getDeck(getDb(), id)?.name ?? `deck ${id}`}: ${e.message}`);
+      return undefined;
+    });
+    if (r === "busy") return;
+    if (r) {
+      st.job = { kind: "store", id: r.seriesId, deckId: id, tuning: true };
+      return;
+    }
+  }
+
+  const tuning = new Set(tuningDeckIds());
   const cfgDecks = flaggedIds()
+    .filter((id) => !tuning.has(id)) // auto-tuned decks are measured by the tuner
     .map((id) => deckStatus(id, cfg))
     .filter((d): d is DeckTestStatus => !!d && !!d.next && st.skipped.get(d.deckId) !== d.version)
     .sort((a, b) => a.storeGames + a.benchmarkGames - (b.storeGames + b.benchmarkGames));
   const next = cfgDecks[0];
   if (!next) {
-    if (st.manual) {
+    const stillTuning = tuningDeckIds().some((id) => {
+      const p = getTune(id)?.phase;
+      return p !== "reached" && p !== "plateau";
+    });
+    if (st.manual && !stillTuning) {
       st.manual = false;
       log("Every deck marked “Test this deck” is tested. Stopping.");
     }

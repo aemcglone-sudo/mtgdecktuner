@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { type AutoTestConfig, currentJob, deckStatus, getConfig, readLog, runNow, setConfig, startAutoTest, stopNow, why } from "@/lib/autotest";
 import { getDb } from "@/lib/db";
+import { getDeck } from "@/lib/decks";
+import { getTune, tuningDeckIds } from "@/lib/autotune";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +18,20 @@ export async function GET() {
     job: currentJob() ?? null,
     decks: ids.map((id) => deckStatus(id, cfg)).filter(Boolean),
     log: readLog(),
+    tuning: tuningDeckIds().map((id) => {
+      const t = getTune(id)!;
+      const kept = t.rounds.filter((r) => r.kept);
+      return {
+        deckId: id,
+        name: getDeck(getDb(), id)?.name ?? `deck #${id}`,
+        phase: t.phase,
+        message: t.message,
+        round: t.round,
+        target: t.target,
+        start: t.rounds[0]?.before,
+        now: kept.length ? kept.at(-1)!.after : t.rounds[0]?.before,
+      };
+    }),
   });
 }
 

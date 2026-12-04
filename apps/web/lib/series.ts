@@ -24,8 +24,10 @@ export interface Series {
   startedAt: string;
   finishedAt?: string;
   error?: string;
-  /** Started by automatic testing. */
+  /** Started by automatic testing or tuning. */
   auto?: boolean;
+  /** Fixed shuffles: table k plays with seed + 1000·k (a test suite replays the same games). */
+  seed?: number;
   /** Finish the tables in play, start no new ones (automatic testing at the end of its hours). */
   drain?: boolean;
 }
@@ -88,12 +90,15 @@ export function dealTables(pool: { same: PoolDeck[]; near: PoolDeck[] }, count: 
   return tables;
 }
 
-export async function startSeries(deckId: number, opts: { games: number; perTable: number; clock: number; auto?: boolean }): Promise<Series> {
+export async function startSeries(
+  deckId: number,
+  opts: { games: number; perTable: number; clock: number; auto?: boolean; tables?: number[][]; seed?: number },
+): Promise<Series> {
   if (!getDeck(getDb(), deckId)) throw new Error("Deck not found");
   const perTable = Math.max(1, Math.min(16, Math.round(opts.perTable)));
-  const count = Math.max(1, Math.ceil(opts.games / perTable));
-  const tables = dealTables(await opponentPool(deckId), count);
-  const s: Series = { id: 0, deckId, status: "running", games: count * perTable, perTable, clock: opts.clock, tables, runs: [], startedAt: new Date().toISOString(), ...(opts.auto ? { auto: true } : {}) };
+  const count = opts.tables?.length ?? Math.max(1, Math.ceil(opts.games / perTable));
+  const tables = opts.tables ?? dealTables(await opponentPool(deckId), count);
+  const s: Series = { id: 0, deckId, status: "running", games: count * perTable, perTable, clock: opts.clock, tables, runs: [], startedAt: new Date().toISOString(), ...(opts.auto ? { auto: true } : {}), ...(opts.seed !== undefined ? { seed: opts.seed } : {}) };
   const info = getDb().prepare("INSERT INTO sim_series (deck_id, json, created_at) VALUES (?, ?, ?)").run(deckId, JSON.stringify(s), s.startedAt);
   s.id = Number(info.lastInsertRowid);
   save(s);
@@ -123,7 +128,14 @@ function schedule(id: number) {
     try {
       for (let k = 0; k < free && s.runs.length < s.tables.length; k++) {
         const t = s.runs.length;
-        const sim = await startSim({ deckIds: [s.deckId, ...s.tables[t]!], games: s.perTable, clock: s.clock, workers: 1, series: { id: s.id, table: t + 1 } });
+        const sim = await startSim({
+          deckIds: [s.deckId, ...s.tables[t]!],
+          games: s.perTable,
+          clock: s.clock,
+          workers: 1,
+          series: { id: s.id, table: t + 1 },
+          ...(s.seed !== undefined ? { seed: s.seed + 1000 * t } : {}),
+        });
         s.runs.push(sim.id);
         save(s);
       }

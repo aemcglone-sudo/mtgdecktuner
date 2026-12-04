@@ -22,6 +22,7 @@ import {
   type SimEvidence,
 } from "@commander-tuner/core";
 import { pooledEvidence } from "./simPool";
+import { blockedBy, historyLines, ledger, recordSwap } from "./ledger";
 import type Anthropic from "@anthropic-ai/sdk";
 import { getDb } from "./db";
 import { type DeckRow, getDeck, updateDeck } from "./decks";
@@ -69,6 +70,8 @@ export interface Suggestion {
   usage: { inputTokens: number; outputTokens: number };
   /** The simulation run whose evidence was used, if any (pooled with `runs`; `reliable` = enough games to act on). */
   sim?: { id: number; seat: number; games: number; problems: string[]; runs?: number[]; reliable?: boolean };
+  /** Made by the auto-tuner (not on request). */
+  auto?: boolean;
 }
 
 const imagesOf = (c: Card) => (c.faceImageUris?.length ? c.faceImageUris : c.imageUri ? [c.imageUri] : []);
@@ -139,6 +142,7 @@ export async function generateSuggestion(
     protectedLines: a.protectedCards.map(([n, rule]) => `${n} (${rule})`),
     combos: a.audit.combos.map((c) => `${c.cards.join(" + ")}: ${c.produces.slice(0, 3).join(", ")}`),
     simulation: sim?.evidence,
+    history: historyLines(deck.id),
   });
   const asking = `Asking ${model.label} to choose from ${candidates.length} candidates`;
   onProgress({ pct: 50, stage: `${asking}…` });
@@ -170,6 +174,16 @@ export async function generateSuggestion(
     if (fails.length) {
       s.status = "rejected";
       s.problems.push(...fails);
+    }
+  }
+  // The deck's history: no flip-flopping on cards, no repeating swaps that were tried and failed.
+  const past = ledger(deck.id);
+  for (const s of checked) {
+    if (s.status !== "ok") continue;
+    const why = blockedBy(past, s.cutName!, s.addName!);
+    if (why) {
+      s.status = "rejected";
+      s.problems.push(`Blocked by this deck's history: ${why}`);
     }
   }
   const byName = new Map(candidates.map((c) => [c.card.name, c.card]));
@@ -256,11 +270,14 @@ export function decideSwap(deckId: number, suggestionId: number, swapId: string,
   if (action === "accept" && swap.decision !== "accepted") {
     updateDeck(db, deckId, { text: applySwapToText(deck.text, swap.cutName!, swap.addName!) });
     swap.decision = "accepted";
+    if (!swap.computed) recordSwap(deckId, { cut: swap.cutName!, add: swap.addName!, source: sug.auto ? "auto" : "you", outcome: "accepted" });
   } else if (action === "undo" && swap.decision === "accepted") {
     updateDeck(db, deckId, { text: applySwapToText(deck.text, swap.addName!, swap.cutName!) });
     swap.decision = "pending";
+    if (!swap.computed) recordSwap(deckId, { cut: swap.cutName!, add: swap.addName!, source: "you", outcome: "undone" });
   } else if (action === "reject") {
     swap.decision = "rejected";
+    if (!swap.computed && swap.cutName && swap.addName) recordSwap(deckId, { cut: swap.cutName, add: swap.addName, source: "you", outcome: "rejected" });
   } else if (action === "undo" && swap.decision === "rejected") {
     swap.decision = "pending";
   }

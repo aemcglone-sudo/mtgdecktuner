@@ -17,6 +17,8 @@ export interface TuningPromptInput {
   keep?: string[];
   /** Swaps to avoid repeating (e.g. ones the user rejected before), as "cut -> add". */
   avoid?: string[];
+  /** Every swap tried on this deck before and what happened, one line each. */
+  history?: string[];
   /** Protected cards with the reason, e.g. "Honden of Infinite Rage — Protect Shrines". */
   protectedLines?: string[];
   /** The player's own description of how the deck works. */
@@ -90,7 +92,8 @@ SIMULATED GAMES, when given, are evidence from AI-played games of this exact lis
 - NEVER CAST is weak evidence (those cards may simply not have been drawn): use it only to choose between cuts that are otherwise equal, never as the reason for a swap.
 - Answers to the listed THREATS are valuable adds, but only from CANDIDATES.
 - Mention the simulation in a swap's reason only when it motivated that swap.
-` : ""}Every swap must say what it fixes in "fixes": the title of a PROBLEM from SIMULATED GAMES, or the name of a check from GAPS, MANA or OTHER FAILING OR FLAGGED CHECKS. If a swap fixes none of these, write "none" (such swaps should be rare and clearly better).
+` : ""}SWAP HISTORY, when given, is what was already tried on this deck. Be consistent with it: never add back a card that was cut and stayed out, never cut a card that was added and kept, and never repeat a swap that was undone or rejected, unless the SIMULATED GAMES show a clearly new reason (say so in the reason). The app blocks such swaps.
+Every swap must say what it fixes in "fixes": the title of a PROBLEM from SIMULATED GAMES, or the name of a check from GAPS, MANA or OTHER FAILING OR FLAGGED CHECKS. If a swap fixes none of these, write "none" (such swaps should be rare and clearly better).
 The app computed that closing these gaps takes about ${needed} swaps. Propose at least ${needed} and at most ${needed + 4} swaps, best first. Give each a short, specific reason.`;
 
   const gapLines = needs.length
@@ -125,7 +128,7 @@ ${input.combos?.length ? input.combos.join("\n") : "- None found"}
 
 NEVER CUT
 ${[...(input.keep ?? []), ...(input.protectedLines ?? [])].join("\n") || "- (none)"}
-${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}
+${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}${input.history?.length ? `\nSWAP HISTORY (oldest first)\n${input.history.join("\n")}\n` : ""}
 ${
   input.simulation
     ? input.simulation.reliable

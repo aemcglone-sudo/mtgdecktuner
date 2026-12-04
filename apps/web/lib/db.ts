@@ -39,6 +39,16 @@ CREATE TABLE IF NOT EXISTS deck_versions (
   settings   TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS swap_ledger (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  deck_id    INTEGER NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  json       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS deck_autotune (
+  deck_id    INTEGER PRIMARY KEY REFERENCES decks(id) ON DELETE CASCADE,
+  json       TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deck_autotest (
   deck_id    INTEGER PRIMARY KEY REFERENCES decks(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL

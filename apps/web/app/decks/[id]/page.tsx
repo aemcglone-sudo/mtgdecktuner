@@ -20,6 +20,7 @@ import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { DeckSummary } from "@/components/DeckSummary";
 import { AutoTestToggle } from "@/components/AutoTest";
+import { AutoTunePanel } from "@/components/AutoTunePanel";
 import { ProgressPanel } from "@/components/ProgressPanel";
 import { ProxyPanel } from "@/components/ProxyPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
@@ -708,6 +709,7 @@ export default function DeckReportPage() {
 
       {tab === "tuning" && (
         <>
+        {!deck.settings.gauntlet && <AutoTunePanel deckId={id} onChanged={() => void load()} />}
         <SuggestionsPanel
           deckId={id}
           suggestion={suggestion}

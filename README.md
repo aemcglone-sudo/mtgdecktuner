@@ -204,6 +204,20 @@ playing; one job at a time, least-tested deck first. **Run now** works through t
 then stops; **Stop** finishes the tables in play and pauses until the next night. At the end of the hours it starts
 nothing new. A log shows what it did. It starts with the app (`instrumentation.ts`); keep the Mac awake overnight.
 
+**Auto-tuning (deck page → Tune → Let the app tune this deck).** Pick a target win rate and switch it on. Each round
+the app plays a fixed **test suite** (10 tables × 4 games against varied decks near the deck's power, same shuffles
+every round), lets Claude pick 2–3 swaps from what the games show, applies them (a saved version), plays the same
+suite again, and **keeps** the swaps only if win rate didn't drop and either it rose or what the swaps targeted
+improved; otherwise it **undoes** them. When the suite win rate reaches the target, it's confirmed on a fresh suite
+(new tables and shuffles) before it stops; three rounds in a row without improvement stop it as a plateau (*Keep
+tuning* resumes). It runs in automatic testing's hours or with *Run now*; a suite in play finishes even past the hours,
+and one cut off by a restart is replayed. If you edit the deck yourself, tuning starts over from your version.
+
+**Swap history.** Every swap you accept, reject or undo, and every swap the auto-tuner keeps or undoes (with what it
+measured), is recorded per deck. Tuning, manual or automatic, gets the history and is blocked from bringing back a card
+that was cut and stayed out, cutting one that was added and kept, or repeating a swap that failed. The history is on the
+Tune tab.
+
 **Updates never interrupt a simulation.** The auto-update script (`scripts/dev-sync.sh`) restarts the app after an
 update, which would kill running games, so while a run or a store night is playing it holds updates (the footer says
 so) and its watchdog doesn't restart a slow app. Updates install as soon as the games finish.

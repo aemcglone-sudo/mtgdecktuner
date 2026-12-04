@@ -95,6 +95,7 @@ interface AutoTestResponse {
   job: { kind: "store" | "benchmark"; id: number; deckId: number } | null;
   decks: DeckTestStatus[];
   log: Array<{ at: string; text: string }>;
+  tuning: Array<{ deckId: number; name: string; phase: string; message: string; round: number; target: number; start?: number; now?: number }>;
 }
 
 /** Automatic testing: what it's doing, Run now / Stop, the hours, each flagged deck, and the log. */
@@ -133,7 +134,7 @@ export function AutoTestPanel() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" disabled={busy || !d.decks.length} onClick={() => void post({ action: "run-now" })} className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50">
+          <button type="button" disabled={busy || (!d.decks.length && !d.tuning.length)} onClick={() => void post({ action: "run-now" })} className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50">
             Run now
           </button>
           {d.status.active && (
@@ -174,6 +175,24 @@ export function AutoTestPanel() {
         <span className="text-xs text-[var(--muted)]">Keep the Mac awake and the app running overnight. Updates install once testing finishes.</span>
       </div>
 
+      {d.tuning.length > 0 && (
+        <ul className="space-y-2">
+          {d.tuning.map((x) => (
+            <li key={`t${x.deckId}`} className="rounded-md border border-[var(--line)] p-2 text-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <Link href={`/decks/${x.deckId}#tuning`} className="font-medium hover:underline">{x.name}</Link>
+                <span className="rounded-full bg-[var(--accent-soft)] px-2 text-xs font-semibold">auto-tuning</span>
+                {x.start !== undefined && x.now !== undefined && (
+                  <span className="text-xs tabular-nums text-[var(--muted)]">
+                    {Math.round(x.start * 100)}% → {Math.round(x.now * 100)}% (target {Math.round(x.target * 100)}%) · round {x.round}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[var(--muted)]">{x.message}</p>
+            </li>
+          ))}
+        </ul>
+      )}
       {d.decks.length ? (
         <ul className="space-y-2">
           {d.decks.map((x) => (
