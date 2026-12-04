@@ -50,7 +50,7 @@ function Footer() {
       )}
       {sync.ok === false && <div className="text-[var(--warn)]">⚠ Updates are blocked: {sync.message}</div>}
       {sync.ok && sync.checkedAgoSec !== undefined && sync.checkedAgoSec >= 180 && (
-        <div className="text-[var(--warn)]">⚠ Auto-update last checked {ago(sync.checkedAgoSec)}; it may have stopped. Restarting your Mac starts it again.</div>
+        <div className="text-[var(--warn)]">⚠ Auto-update last checked {ago(sync.checkedAgoSec)}; it may have stopped (the app itself keeps working). Restart your Mac to start it again, but only when no simulation is running: a restart stops running games.</div>
       )}
     </footer>
   );
