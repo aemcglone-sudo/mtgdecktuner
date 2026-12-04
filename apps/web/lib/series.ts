@@ -24,6 +24,10 @@ export interface Series {
   startedAt: string;
   finishedAt?: string;
   error?: string;
+  /** Started by automatic testing. */
+  auto?: boolean;
+  /** Finish the tables in play, start no new ones (automatic testing at the end of its hours). */
+  drain?: boolean;
 }
 
 const save = (s: Series) => getDb().prepare("UPDATE sim_series SET json = ? WHERE id = ?").run(JSON.stringify(s), s.id);
@@ -84,12 +88,12 @@ export function dealTables(pool: { same: PoolDeck[]; near: PoolDeck[] }, count: 
   return tables;
 }
 
-export async function startSeries(deckId: number, opts: { games: number; perTable: number; clock: number }): Promise<Series> {
+export async function startSeries(deckId: number, opts: { games: number; perTable: number; clock: number; auto?: boolean }): Promise<Series> {
   if (!getDeck(getDb(), deckId)) throw new Error("Deck not found");
   const perTable = Math.max(1, Math.min(16, Math.round(opts.perTable)));
   const count = Math.max(1, Math.ceil(opts.games / perTable));
   const tables = dealTables(await opponentPool(deckId), count);
-  const s: Series = { id: 0, deckId, status: "running", games: count * perTable, perTable, clock: opts.clock, tables, runs: [], startedAt: new Date().toISOString() };
+  const s: Series = { id: 0, deckId, status: "running", games: count * perTable, perTable, clock: opts.clock, tables, runs: [], startedAt: new Date().toISOString(), ...(opts.auto ? { auto: true } : {}) };
   const info = getDb().prepare("INSERT INTO sim_series (deck_id, json, created_at) VALUES (?, ?, ?)").run(deckId, JSON.stringify(s), s.startedAt);
   s.id = Number(info.lastInsertRowid);
   save(s);
@@ -106,7 +110,7 @@ function schedule(id: number) {
     if (!s || s.status !== "running") return stop(id);
     const runs = s.runs.map((r) => getSim(r));
     const active = runs.filter((r) => r?.status === "running").length;
-    if (s.runs.length >= s.tables.length && active === 0) {
+    if ((s.runs.length >= s.tables.length || s.drain) && active === 0) {
       s.status = runs.some((r) => r && r.games.length) ? "done" : "failed";
       if (s.status === "failed") s.error = "No table finished a game. See the table reports for Forge's errors.";
       s.finishedAt = new Date().toISOString();
@@ -114,7 +118,7 @@ function schedule(id: number) {
       return stop(id);
     }
     const free = Math.max(1, defaultWorkers()) - active;
-    if (free <= 0 || s.runs.length >= s.tables.length) return;
+    if (free <= 0 || s.runs.length >= s.tables.length || s.drain) return;
     launching = true;
     try {
       for (let k = 0; k < free && s.runs.length < s.tables.length; k++) {
@@ -141,6 +145,15 @@ function stop(id: number) {
   const t = timers.get(id);
   if (t) clearInterval(t);
   timers.delete(id);
+}
+
+/** Let the tables in play finish, but start no new ones. */
+export function drainSeries(id: number) {
+  const s = getSeries(id);
+  if (s && s.status === "running" && !s.drain) {
+    s.drain = true;
+    save(s);
+  }
 }
 
 export function cancelSeries(id: number): Series | undefined {

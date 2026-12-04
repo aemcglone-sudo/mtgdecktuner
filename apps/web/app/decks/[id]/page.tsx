@@ -19,6 +19,7 @@ import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { DeckSummary } from "@/components/DeckSummary";
+import { AutoTestToggle } from "@/components/AutoTest";
 import { ProgressPanel } from "@/components/ProgressPanel";
 import { ProxyPanel } from "@/components/ProxyPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
@@ -367,6 +368,8 @@ export default function DeckReportPage() {
         meta={`${a.entries.filter((e) => e.isCommander).map((e) => e.card?.name ?? e.inputName).join(" + ")} · ${a.validation.totalCards} cards · edited ${new Date(deck.updatedAt).toLocaleDateString()}`}
         loop={loop}
         controls={
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {!deck.settings.gauntlet && <AutoTestToggle deckId={id} />}
           <label className="text-xs text-[var(--muted)]">
             Rules{" "}
             <select
@@ -379,6 +382,7 @@ export default function DeckReportPage() {
               ))}
             </select>
           </label>
+          </div>
         }
       />
       {busy && (
@@ -746,6 +750,7 @@ export default function DeckReportPage() {
 
       {tab === "simulate" && (
         <>
+        {!deck.settings.gauntlet && <AutoTestToggle deckId={id} detailed />}
         <SimulationPanel deckId={id} />
         </>
       )}

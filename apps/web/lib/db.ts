@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS deck_versions (
   settings   TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deck_autotest (
+  deck_id    INTEGER PRIMARY KEY REFERENCES decks(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deck_measures (
   deck_id    INTEGER PRIMARY KEY REFERENCES decks(id) ON DELETE CASCADE,
   updated_at TEXT NOT NULL,

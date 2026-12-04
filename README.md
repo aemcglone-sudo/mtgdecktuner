@@ -196,6 +196,14 @@ opponent's wins at tables with you), why you won and lost across all tables, and
 the night's games (runs of the same deck version pool). A bigger pool means more variety: *Random table → Fill the
 pool* adds 12 decks at your bracket.
 
+**Automatic testing (Simulations → Automatic testing).** Switch on **Test this deck** (deck page, top right) and each
+new version of that deck is tested without you: 60 games against varied decks (a store night, new table every 8 games)
+plus 32 games on its benchmark table, so the Progress tab can judge every change. It runs during the overnight hours
+(default 1–7 AM, adjustable), only when the Mac is on power (macOS `pmset`; can be turned off) and nothing else is
+playing; one job at a time, least-tested deck first. **Run now** works through the queue immediately at any hour and
+then stops; **Stop** finishes the tables in play and pauses until the next night. At the end of the hours it starts
+nothing new. A log shows what it did. It starts with the app (`instrumentation.ts`); keep the Mac awake overnight.
+
 **Updates never interrupt a simulation.** The auto-update script (`scripts/dev-sync.sh`) restarts the app after an
 update, which would kill running games, so while a run or a store night is playing it holds updates (the footer says
 so) and its watchdog doesn't restart a slow app. Updates install as soon as the games finish.

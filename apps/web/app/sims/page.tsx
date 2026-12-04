@@ -1,5 +1,6 @@
 "use client";
 
+import { AutoTestPanel } from "@/components/AutoTest";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { SimSeatView } from "@/lib/simReport";
@@ -39,6 +40,8 @@ export default function SimsPage() {
           games say about each deck, and to tune a deck from that evidence.
         </p>
       </div>
+
+      <AutoTestPanel />
 
       <section className={`${panel} p-4 space-y-3`}>
         <label className="text-sm">
