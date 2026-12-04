@@ -28,6 +28,8 @@ export interface Series {
   auto?: boolean;
   /** Fixed shuffles: table k plays with seed + 1000·k (a test suite replays the same games). */
   seed?: number;
+  /** A saved version played in seat 1 instead of the current list (version tests). */
+  play?: { versionId: number; label: string; text: string };
   /** Finish the tables in play, start no new ones (automatic testing at the end of its hours). */
   drain?: boolean;
 }
@@ -92,13 +94,13 @@ export function dealTables(pool: { same: PoolDeck[]; near: PoolDeck[] }, count: 
 
 export async function startSeries(
   deckId: number,
-  opts: { games: number; perTable: number; clock: number; auto?: boolean; tables?: number[][]; seed?: number },
+  opts: { games: number; perTable: number; clock: number; auto?: boolean; tables?: number[][]; seed?: number; play?: Series["play"] },
 ): Promise<Series> {
   if (!getDeck(getDb(), deckId)) throw new Error("Deck not found");
   const perTable = Math.max(1, Math.min(16, Math.round(opts.perTable)));
   const count = opts.tables?.length ?? Math.max(1, Math.ceil(opts.games / perTable));
   const tables = opts.tables ?? dealTables(await opponentPool(deckId), count);
-  const s: Series = { id: 0, deckId, status: "running", games: count * perTable, perTable, clock: opts.clock, tables, runs: [], startedAt: new Date().toISOString(), ...(opts.auto ? { auto: true } : {}), ...(opts.seed !== undefined ? { seed: opts.seed } : {}) };
+  const s: Series = { id: 0, deckId, status: "running", games: count * perTable, perTable, clock: opts.clock, tables, runs: [], startedAt: new Date().toISOString(), ...(opts.auto ? { auto: true } : {}), ...(opts.seed !== undefined ? { seed: opts.seed } : {}), ...(opts.play ? { play: opts.play } : {}) };
   const info = getDb().prepare("INSERT INTO sim_series (deck_id, json, created_at) VALUES (?, ?, ?)").run(deckId, JSON.stringify(s), s.startedAt);
   s.id = Number(info.lastInsertRowid);
   save(s);
@@ -135,6 +137,7 @@ function schedule(id: number) {
           workers: 1,
           series: { id: s.id, table: t + 1 },
           ...(s.seed !== undefined ? { seed: s.seed + 1000 * t } : {}),
+          ...(s.play ? { play: s.play } : {}),
         });
         s.runs.push(sim.id);
         save(s);

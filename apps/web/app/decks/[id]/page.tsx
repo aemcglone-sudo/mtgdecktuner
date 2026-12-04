@@ -18,6 +18,7 @@ import type { DeckLoop } from "@/lib/deckLoop";
 import { TuningSettings } from "@/components/TuningSettings";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
+import { VersionTestPanel } from "@/components/VersionTestPanel";
 import { DeckSummary } from "@/components/DeckSummary";
 import { AutoTestToggle } from "@/components/AutoTest";
 import { AutoTunePanel } from "@/components/AutoTunePanel";
@@ -762,6 +763,8 @@ export default function DeckReportPage() {
         <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
 
         <ProxyPanel deckId={id} deckName={deck.name} />
+
+        <VersionTestPanel deckId={id} deckVersion={deck.updatedAt} />
 
         <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
 

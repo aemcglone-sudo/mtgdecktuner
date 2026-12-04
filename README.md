@@ -285,6 +285,16 @@ sure the app is; runs under 16 games are flagged as a small sample.
 - **Versions list** with the cards out and in, what the swaps aimed to fix, and *Go back to vN* (the current list is
   saved first). Without a benchmark yet, earlier runs are grouped by version as a rough guide (different tables).
 
+### Which version is better? (deck page → Versions & export)
+
+Pick two versions (saved versions or the current list) and play both on the **same test suite**: the same
+tables of varied opponents at your power and the same shuffles, 40 or 80 games each. Version A plays
+first, then B. Saved versions are played from their snapshots, so your current deck isn't changed and
+these games are kept apart from the current version's results. The verdict compares win rate (Fisher's
+exact test), then rounds survived, damage dealt and taken, lands by round 3, commander casts and discards,
+and lists the card differences. Accepting suggested swaps now saves the list from before the swaps as a
+version first, so you can test "before vs after" and restore the old list if the swaps made it worse.
+
 ### Testing a change (seeds, repeats, comparisons)
 
 - Every run records Forge's random **seed**. The same seed, decks and seats give the same shuffles and the same games.

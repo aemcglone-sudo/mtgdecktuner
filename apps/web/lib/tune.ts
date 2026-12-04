@@ -31,6 +31,7 @@ import { analysisJob } from "./jobs";
 import type { Progress } from "./analyze";
 import { askForSwapPlan } from "./claude";
 import { getTuningModel } from "./models";
+import { listVersions, saveVersion } from "./versions";
 
 export type Decision = "pending" | "accepted" | "rejected";
 
@@ -55,6 +56,8 @@ export function weakness(s: { fixes?: string; reason: string }): { weak?: string
 }
 
 export interface Suggestion {
+  /** The list before this batch's swaps has been saved as a version. */
+  snapshotSaved?: boolean;
   id: number;
   deckId: number;
   createdAt: string;
@@ -268,6 +271,9 @@ export function decideSwap(deckId: number, suggestionId: number, swapId: string,
   const deck = getDeck(db, deckId)!;
 
   if (action === "accept" && swap.decision !== "accepted") {
+    // Keep the list as it was before this batch of swaps, so it can be compared or restored.
+    if (!sug.snapshotSaved && listVersions(deckId)[0]?.text !== deck.text) saveVersion(deck, "Before accepting suggested swaps");
+    sug.snapshotSaved = true;
     updateDeck(db, deckId, { text: applySwapToText(deck.text, swap.cutName!, swap.addName!) });
     swap.decision = "accepted";
     if (!swap.computed) recordSwap(deckId, { cut: swap.cutName!, add: swap.addName!, source: sug.auto ? "auto" : "you", outcome: "accepted" });

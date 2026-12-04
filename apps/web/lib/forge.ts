@@ -163,6 +163,11 @@ export interface SimRequest {
   workers?: number;
   /** The opponents were a random table the app picked (near this deck's power). */
   randomTable?: boolean;
+  /**
+   * Play a saved version of the deck in seat 1 instead of its current list (version tests). Its games
+   * are tagged with the version and kept out of the current version's statistics.
+   */
+  play?: { versionId: number; label: string; text: string };
   /** Table k of a store night (series): a new random table every few games. */
   series?: { id: number; table: number };
   /** A benchmark run: the deck's fixed table, batch k of its current version (seed = benchmark seed + 1000·k). */
@@ -278,7 +283,8 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
   const seats: SimSeat[] = [];
   const seatInfo: SimSeatInfo[] = [];
   for (const [i, d] of decks.entries()) {
-    const a = await analyze(d!.text, d!.settings);
+    const text = i === 0 && req.play ? req.play.text : d!.text;
+    const a = await analyze(text, d!.settings);
     const unverified = a.entries.filter((e) => !e.card).map((e) => e.inputName);
     if (unverified.length) throw new Error(`${d!.name} has unverified cards (${unverified.slice(0, 3).join(", ")}); fix them before simulating.`);
     const label = `${i + 1}-${d!.name}`.replace(/[^\w\- ]+/g, "").replace(/\s+/g, " ").slice(0, 40).trim();
@@ -293,7 +299,12 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
         .filter((e) => !e.isCommander)
         .map((e) => ({ name: fn(e), mv: e.card!.cmc, land: /\bLand\b/.test(e.card!.typeLine.split(" // ")[0]!) })),
     });
-    seats.push({ deckId: d!.id, name: d!.name, deckUpdatedAt: d!.updatedAt });
+    seats.push({
+      deckId: d!.id,
+      name: i === 0 && req.play ? `${d!.name} (${req.play.label})` : d!.name,
+      // A played version never matches the deck's current version, so its games don't pool with it.
+      deckUpdatedAt: i === 0 && req.play ? `version-${req.play.versionId}` : d!.updatedAt,
+    });
   }
 
   req = { ...req, seed: req.seed ?? Math.floor(Math.random() * 2_000_000_000), workers: Math.max(1, Math.min(req.workers ?? defaultWorkers(), req.games)) };
