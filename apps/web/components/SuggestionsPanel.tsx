@@ -177,7 +177,12 @@ export function SuggestionsPanel({
 
       {suggestion && (
         <>
-          <div className="rounded bg-[var(--bg)] p-3 text-sm">
+          {generating && (
+            <p className="text-sm text-[var(--muted)]">
+              Below are your previous swaps from {new Date(suggestion.createdAt).toLocaleString()}; the new ones replace them when Claude finishes.
+            </p>
+          )}
+          <div className={`rounded bg-[var(--bg)] p-3 text-sm ${generating ? "opacity-60" : ""}`}>
             <span className="font-medium">Claude&apos;s summary: </span>
             {suggestion.summary}
             {suggestion.sim && (

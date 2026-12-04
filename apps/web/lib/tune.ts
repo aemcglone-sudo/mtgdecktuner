@@ -140,15 +140,21 @@ export async function generateSuggestion(
     combos: a.audit.combos.map((c) => `${c.cards.join(" + ")}: ${c.produces.slice(0, 3).join(", ")}`),
     simulation: sim?.evidence,
   });
-  const asking = `Asking ${model.label} to choose from ${candidates.length} candidates (this can take a minute)`;
-  onProgress({ pct: 50, stage: asking });
-  const ticker = setInterval(() => onProgress({ pct: 50, stage: asking }), 15000);
-  let plan;
-  try {
-    plan = await askForSwapPlan(prompt, model, opts.client);
-  } finally {
-    clearInterval(ticker);
-  }
+  const asking = `Asking ${model.label} to choose from ${candidates.length} candidates`;
+  onProgress({ pct: 50, stage: `${asking}…` });
+  const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  const plan = await askForSwapPlan(prompt, model, opts.client, (p) =>
+    onProgress({
+      // Thinking fills 50–75%, writing the answer 75–90% (a typical answer is a few thousand characters).
+      pct: p.phase === "writing" ? Math.min(90, 75 + Math.round(p.chars / 400)) : Math.min(75, 50 + Math.round(p.seconds / 8)),
+      stage:
+        p.phase === "writing"
+          ? `${model.label} is writing the swaps · ${clock(p.seconds)}`
+          : p.phase === "thinking"
+            ? `${model.label} is thinking it over · ${clock(p.seconds)}${/opus/.test(model.id) ? " (Opus often takes 2–5 minutes)" : ""}`
+            : `${asking} · waiting for a reply · ${clock(p.seconds)}`,
+    }),
+  );
 
   onProgress({ pct: 92, stage: "Checking every suggested card against Scryfall data" });
   // Look up any card Claude named outside the candidate list, so the rejection can say why.
