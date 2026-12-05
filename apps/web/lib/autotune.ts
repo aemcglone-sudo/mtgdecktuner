@@ -153,7 +153,21 @@ export async function tuneStep(deckId: number, log: (text: string) => void): Pro
     return { seriesId: s.id };
   }
 
-  if (t.phase === "baseline") t.phase = "trying";
+  if (t.phase === "baseline" && t.base) {
+    // Already at the target: don't tinker; check it holds against fresh opponents first.
+    const rate = summarizeMetric("win", perGameMetrics(gamesOf(t.base.seriesIds), 1, { label: "", commanders: [], cards: [] }).win).mean;
+    if (rate >= t.target) {
+      const tables = dealTables(await opponentPool(deckId), SUITE_TABLES);
+      const s = await startSeries(deckId, { games: SUITE_TABLES * PER_TABLE, perTable: PER_TABLE, clock: 240, auto: true, tables, seed: Math.floor(Math.random() * 1_000_000_000) });
+      t.confirm = { seriesId: s.id };
+      t.phase = "confirming";
+      t.message = `The starting list already won ${pct(rate)} on the test suite (target ${pct(t.target)}); confirming against fresh opponents before changing anything (${s.games} games).`;
+      save(deckId, t);
+      log(`${name}: starting point ${pct(rate)} is already at the target; confirming on fresh tables (store night #${s.id}).`);
+      return { seriesId: s.id };
+    }
+    t.phase = "trying";
+  }
 
   if (t.phase === "measuring" && t.candidate?.seriesId !== undefined && t.base) {
     const A = perGameMetrics(gamesOf(t.base.seriesIds), 1, { label: "", commanders: [], cards: [] });

@@ -219,10 +219,12 @@ improved; otherwise it **undoes** them. When the suite win rate reaches the targ
 (new tables and shuffles) before it stops; three rounds in a row without improvement stop it as a plateau (*Keep
 tuning* resumes). It runs in automatic testing's hours or with *Run now*; a suite in play finishes even past the hours,
 and one cut off by a restart is replayed. If you edit the deck yourself, tuning starts over from your version.
+If the starting list is already at the target, it's confirmed on a fresh suite first and nothing is changed if it holds.
 
 **Swap history.** Every swap you accept, reject or undo, and every swap the auto-tuner keeps or undoes (with what it
 measured), is recorded per deck. Tuning, manual or automatic, gets the history and is blocked from bringing back a card
-that was cut and stayed out, cutting one that was added and kept, or repeating a swap that failed. The history is on the
+that was cut and stayed out, cutting one that was added and kept, repeating a swap that failed, or cutting a card whose cut
+was part of two auto-tune rounds that played worse. The history is on the
 Tune tab.
 
 **Updates never interrupt a simulation.** The auto-update script (`scripts/dev-sync.sh`) restarts the app after an

@@ -34,6 +34,10 @@ const stayed = (e: LedgerEntry) => e.outcome === "accepted" || e.outcome === "ke
 export function blockedBy(entries: LedgerEntry[], cut: string, add: string): string | undefined {
   const c = key(cut);
   const a = key(add);
+  // A card whose cut was part of two rounds that measured worse is probably pulling its weight.
+  const lastStayed = entries.findLastIndex((e) => stayed(e) && (key(e.cut) === c || key(e.add) === c));
+  const failedCuts = entries.slice(lastStayed + 1).filter((e) => e.source === "auto" && e.outcome === "undone" && key(e.cut) === c);
+  if (failedCuts.length >= 2) return `cutting ${cut} was part of ${failedCuts.length} auto-tune rounds that played worse, so it stays`;
   // Latest word wins for each card: a later undo cancels an earlier keep.
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i]!;
@@ -47,11 +51,15 @@ export function blockedBy(entries: LedgerEntry[], cut: string, add: string): str
 
 /** The history as prompt lines, newest last. */
 export function historyLines(deckId: number, max = 40): string[] {
-  return ledger(deckId)
+  const all = ledger(deckId);
+  const cutTried = [...new Set(all.filter((e) => e.source === "auto" && e.outcome === "undone").map((e) => e.cut))];
+  const keepIn = cutTried.filter((c) => blockedBy(all, c, "")?.startsWith("cutting "));
+  return all
     .slice(-max)
     .map((e) => {
       const who = e.source === "auto" ? `auto-tune${e.round ? ` round ${e.round}` : ""}` : "you";
       const what = e.outcome === "kept" ? "kept (measured better)" : e.outcome === "undone" ? "undone" : e.outcome === "accepted" ? "accepted" : "rejected";
       return `- ${e.at.slice(0, 10)} ${who}: cut ${e.cut}, add ${e.add}: ${what}${e.note ? `. ${e.note}` : ""}`;
-    });
+    })
+    .concat(keepIn.length ? [`- Do not cut: ${keepIn.join(", ")} (each was cut in two or more rounds that played worse).`] : []);
 }
