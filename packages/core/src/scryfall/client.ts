@@ -243,6 +243,40 @@ export class ScryfallClient {
     return result;
   }
 
+  /**
+   * Every card on MTG Arena that also exists in paper (Arena-only digital cards are left out: the
+   * simulator doesn't know them), as normalized names, including each face of double-faced cards.
+   * About 80 pages of results, so it's cached for the usual week.
+   */
+  async arenaNames(onPage?: (done: number, total: number) => void): Promise<Set<string>> {
+    const key = "arena-names";
+    const hit = await this.cache.getQuery?.(key);
+    if (hit && !isStale(hit.fetchedAt, this.maxAgeMs)) return new Set(hit.value as string[]);
+    const params = new URLSearchParams({ q: "game:arena game:paper", unique: "cards", order: "name" });
+    let url: string | undefined = `/cards/search?${params}`;
+    const names = new Set<string>();
+    let total = 0;
+    let seen = 0;
+    try {
+      while (url) {
+        const page: { data: ScryfallCardJson[]; has_more: boolean; next_page?: string; total_cards?: number } = await this.request(url);
+        total = page.total_cards ?? total;
+        for (const j of page.data) {
+          names.add(normalizeName(j.name));
+          for (const f of j.card_faces ?? []) names.add(normalizeName(f.name));
+        }
+        seen += page.data.length;
+        onPage?.(seen, total);
+        url = page.has_more ? page.next_page : undefined;
+      }
+    } catch (err) {
+      if (hit) return new Set(hit.value as string[]);
+      throw err;
+    }
+    await this.cache.putQuery?.(key, [...names]);
+    return names;
+  }
+
   /** The current Game Changer list, fetched from Scryfall (never hard-coded). */
   async gameChangers(): Promise<Card[]> {
     return this.search("is:gamechanger", { maxResults: 500, order: "name", cacheKey: "gamechangers" });

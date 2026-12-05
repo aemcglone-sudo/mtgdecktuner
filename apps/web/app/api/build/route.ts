@@ -25,6 +25,7 @@ export async function POST(req: Request) {
         themeLabel: body.themeLabel,
         plan: body.plan,
         maxPrice,
+        arenaOnly: body.arenaOnly === true,
         model: body.model ?? null,
         splashMax: body.splashMax === undefined ? undefined : Math.max(0, Math.min(4, Number(body.splashMax))),
       },

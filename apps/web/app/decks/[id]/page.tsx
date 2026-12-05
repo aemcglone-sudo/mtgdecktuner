@@ -371,6 +371,11 @@ export default function DeckReportPage() {
         loop={loop}
         controls={
           <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {deck.settings.arenaOnly && (
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold" title="Built from cards on MTG Arena; tuning suggests only Arena cards.">
+              MTG Arena
+            </span>
+          )}
           {!deck.settings.gauntlet && <AutoTestToggle deckId={id} />}
           <label className="text-xs text-[var(--muted)]">
             Rules{" "}

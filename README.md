@@ -162,6 +162,10 @@ remembered in this browser and applied before the page draws.
 6. **Repair (code):** after picking, roles below their minimum are filled, roles over their maximum are
    trimmed, and the curve is brought inside the bracket's average, without pushing any count out of range.
    Tests build Seluma and Hei Bai in every bracket (and with greedy picks) and require no failing checks.
+7. **MTG Arena cards only (optional):** every card, commander included, must be on MTG Arena. The list
+   comes from Scryfall (`game:arena game:paper`, about 80 pages, cached for a week). Arena-only digital
+   cards (Alchemy) are left out because Forge can't simulate them. The price cap isn't used. The deck is
+   marked "MTG Arena", and tuning it later (by you or the auto-tuner) only suggests Arena cards.
 
 ## Simulated games (Forge)
 

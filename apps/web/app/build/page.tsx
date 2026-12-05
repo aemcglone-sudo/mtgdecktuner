@@ -32,6 +32,7 @@ export default function BuildPage() {
   const [theme, setTheme] = useState("");
   const [plan, setPlan] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
+  const [arenaOnly, setArenaOnly] = useState(false);
   const [model, setModel] = useState(DEFAULT_TUNING_MODEL);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState({ pct: 0, stage: "Starting" });
@@ -83,7 +84,8 @@ export default function BuildPage() {
           theme: theme || undefined,
           themeLabel: themes.find((t) => t.slug === theme)?.label,
           plan,
-          maxPrice: maxPrice ? Number(maxPrice) : undefined,
+          maxPrice: maxPrice && !arenaOnly ? Number(maxPrice) : undefined,
+          arenaOnly,
           model: withModel,
           splashMax: rules.length ? splashMax : undefined,
         }),
@@ -146,14 +148,26 @@ export default function BuildPage() {
           <label className="text-sm space-y-1">
             <span className="font-medium block">Max price per card (USD, optional)</span>
             <input
-              value={maxPrice}
+              value={arenaOnly ? "" : maxPrice}
+              disabled={arenaOnly}
               onChange={(e) => setMaxPrice(e.target.value.replace(/[^\d.]/g, ""))}
               inputMode="decimal"
-              placeholder="no limit"
+              placeholder={arenaOnly ? "not used for Arena decks" : "no limit"}
               className="w-full rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5"
             />
           </label>
         </div>
+
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={arenaOnly} onChange={(e) => setArenaOnly(e.target.checked)} className="mt-1" />
+          <span>
+            <span className="font-medium">MTG Arena cards only</span>
+            <span className="block text-[var(--muted)]">
+              Every card, including the commander, must be on MTG Arena. Tuning this deck later keeps to Arena cards too. Arena-only digital cards
+              (Alchemy) are left out because the simulator can&apos;t play them.
+            </span>
+          </span>
+        </label>
 
         <div className="space-y-1 text-sm">
           <span className="font-medium block">Theme (from EDHREC, optional)</span>

@@ -91,6 +91,14 @@ describe("candidate filtering", () => {
     expect(addProblem(card("Armageddon"), ctx)).toMatch(/Mass land denial/);
     expect(addProblem(card("Changeling Outcast"), ctx)).toBeUndefined(); // off-color Angel via Rulebreaker
   });
+  it("keeps Arena-only decks to cards on MTG Arena", async () => {
+    const { ctx, audit, validation } = await setup();
+    const arena = { ...ctx, onlyNames: { names: new Set(["changeling outcast"]), label: "MTG Arena" } };
+    expect(addProblem(card("Changeling Outcast"), arena)).toBeUndefined();
+    expect(addProblem(card("Armageddon"), { ...arena, preset: { ...ctx.preset, restrictions: { ...ctx.preset.restrictions, massLandDenial: "allowed" } } })).toBe("Not on MTG Arena");
+    const qs = planCandidateQueries({ audit, preset, identity: validation.commanderIdentity, rules, arenaOnly: true });
+    for (const q of qs) expect(q.query).toContain("game:paper game:arena");
+  });
   it("drops illegal results and merges roles across searches", async () => {
     const { ctx } = await setup();
     const q = (role: Candidate["roles"][number]) => ({ role, tag: role, query: "" });

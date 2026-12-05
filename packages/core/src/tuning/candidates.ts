@@ -102,6 +102,8 @@ export interface CandidateContext {
   rules?: CustomRule[];
   /** Roles to search even when their checks pass (e.g. problems seen in simulated games). */
   extraRoles?: Role[];
+  /** Search only cards on MTG Arena (that also exist in paper, so the simulator knows them). */
+  arenaOnly?: boolean;
 }
 
 /**
@@ -109,6 +111,13 @@ export interface CandidateContext {
  * cheap upgrades for ramp, draw and removal. A high average mana value restricts every search to MV ≤ 3.
  */
 export function planCandidateQueries(ctx: CandidateContext): CandidateQuery[] {
+  return planQueries(ctx).map((q) => (ctx.arenaOnly ? { ...q, query: q.query.replace("game:paper", ARENA_QUERY) } : q));
+}
+
+/** Scryfall filter for cards on MTG Arena that also exist in paper (so the simulator knows them). */
+export const ARENA_QUERY = "game:paper game:arena";
+
+function planQueries(ctx: CandidateContext): CandidateQuery[] {
   const { needs } = roleGaps(ctx.audit, ctx.preset);
   const avg = ctx.audit.checks.find((c) => c.id === "avgManaValue");
   const highCurve = avg?.status === "fail" || avg?.status === "warn";
@@ -169,6 +178,8 @@ export interface FilterContext {
   rules?: CustomRule[];
   /** Current Game Changer count in the deck. */
   gameChangers: number;
+  /** When set, only cards whose name (normalized) is in this set can be added, e.g. cards on MTG Arena. */
+  onlyNames?: { names: Set<string>; label: string };
 }
 
 /** Why a card can't be added to this deck, or undefined if it can. Uses only fetched Scryfall data. */
@@ -179,6 +190,7 @@ export function addProblem(card: Card, ctx: FilterContext): string | undefined {
   if (outside.length && !ruleAllowsColorIdentity(ctx.rules ?? [], card)) {
     return `Outside the commander's color identity {${ctx.identity.join("") || "C"}} (card is ${COLORS.filter((c) => card.colorIdentity.includes(c)).join("")})`;
   }
+  if (ctx.onlyNames && !nameKeys(card).some((k) => ctx.onlyNames!.names.has(k))) return `Not on ${ctx.onlyNames.label}`;
   const inDeck = new Set(ctx.deck.flatMap((e) => (e.card ? nameKeys(e.card) : [normalizeName(e.inputName)])));
   if (nameKeys(card).some((k) => inDeck.has(k)) && !isBasicLand(card)) return "Already in the deck";
   const gcMax = ctx.preset.gameChangers.max;

@@ -4,8 +4,10 @@ import {
   type EdhrecPage,
   type Pick,
   type Role,
+  ARENA_QUERY,
   EDHREC_BRACKET_SLUGS,
   ROLE_OTAGS,
+  nameKeys,
   SLOT_NAMES,
   assembleBuild,
   buildBuildPrompt,
@@ -43,6 +45,8 @@ export interface BuildRequest {
   maxPrice?: number;
   /** Model id for Claude picks, or null for the basic (no AI) build. */
   model: string | null;
+  /** Only cards available on MTG Arena (that also exist in paper, so the simulator can play the deck). */
+  arenaOnly?: boolean;
   /** For commanders whose rule allows off-color cards (e.g. Rulebreaker): how many colors to splash. Default 2. */
   splashMax?: number;
 }
@@ -99,6 +103,17 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
   const cmdProblem = cmdCheck.issues.find((i) => i.code === "invalid-commander" || i.code === "invalid-pairing" || i.code === "banned");
   if (cmdProblem) throw new Error(cmdProblem.message);
   const identity = cmdCheck.commanderIdentity as Color[];
+  let onlyNames: { names: Set<string>; label: string } | undefined;
+  if (req.arenaOnly) {
+    onProgress({ pct: 3, stage: "Getting the list of cards on MTG Arena from Scryfall" });
+    const names = await scryfall.arenaNames((done, total) =>
+      onProgress({ pct: 3, stage: `Getting the list of cards on MTG Arena from Scryfall · ${done.toLocaleString()} of ${total.toLocaleString()}` }),
+    );
+    const missing = commanders.filter((c) => !nameKeys(c).some((k) => names.has(k)));
+    if (missing.length) throw new Error(`${missing.map((c) => c.name).join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} on MTG Arena, so an Arena-only deck can't be built around ${missing.length === 1 ? "it" : "them"}.`);
+    onlyNames = { names, label: "MTG Arena" };
+  }
+  const game = req.arenaOnly ? ARENA_QUERY : "game:paper";
   const rules = detectCustomRules(commanders);
 
   // EDHREC: the theme page if chosen, else the bracket page, else the main page.
@@ -117,21 +132,21 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
   // Scryfall role searches add breadth (and are the whole pool without EDHREC).
   const idc = identityClause(identity, rules);
   const searches: Array<{ q: string; role?: Role }> = [
-    ...SEARCH_ROLES.map((s) => ({ q: `otag:${s.tag} -t:land ${idc} legal:commander game:paper`, role: s.role })),
-    { q: `t:land -t:basic ${idc} legal:commander game:paper` },
+    ...SEARCH_ROLES.map((s) => ({ q: `otag:${s.tag} -t:land ${idc} legal:commander ${game}`, role: s.role })),
+    { q: `t:land -t:basic ${idc} legal:commander ${game}` },
   ];
   // Rule-allowed off-color types (e.g. Angels for Rulebreaker): search them directly, plus colorless
   // rocks that make any color, which help cast a splash.
   const ruleTypes = [...new Set(rules.flatMap((r) => JSON.stringify(r.match).match(/"subtype":"([^"]+)"/g) ?? []).map((m) => m.split(":")[1]!.replace(/"/g, "")))];
   if (ruleTypes.length && (req.splashMax ?? 2) > 0) {
-    for (const t of ruleTypes) searches.push({ q: `t:${t.toLowerCase()} legal:commander game:paper` });
-    searches.push({ q: `otag:ramp -t:land id<=c o:"any color" legal:commander game:paper`, role: "ramp" });
+    for (const t of ruleTypes) searches.push({ q: `t:${t.toLowerCase()} legal:commander ${game}` });
+    searches.push({ q: `otag:ramp -t:land id<=c o:"any color" legal:commander ${game}`, role: "ramp" });
   }
   const searchRole = new Map<string, Role>();
   const cards: Card[] = [];
   for (const [i, s] of searches.entries()) {
     onProgress({ pct: 8 + Math.round((i / searches.length) * 12), stage: `Searching Scryfall for candidates (${i + 1} of ${searches.length})` });
-    for (const c of await scryfall.search(s.q, { maxResults: edhrec ? 30 : 60 })) {
+    for (const c of await scryfall.search(s.q, { maxResults: edhrec && !req.arenaOnly ? 30 : 60 })) {
       cards.push(c);
       if (s.role && !searchRole.has(c.oracleId)) searchRole.set(c.oracleId, s.role);
     }
@@ -152,14 +167,14 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     edhrec: edhrec?.cards,
     searchRole,
     tags: tags.tags,
-    ctx: { deck: [], preset, identity, rules, gameChangers: 0 },
+    ctx: { deck: [], preset, identity, rules, gameChangers: 0, onlyNames },
     maxPrice: req.maxPrice,
   });
   // Splash: rule-allowed off-color cards are paid for with basics; keep the pool to the chosen colors.
   const splash = ruleTypes.length ? chooseSplash(fullPool, identity, req.splashMax ?? 2) : [];
   const manaColors = [...identity, ...splash] as Color[];
   const pool = limitPoolToColors(fullPool, manaColors);
-  if (pool.length < 60) throw new Error(`Only ${pool.length} usable candidate cards were found; try without a price cap or another theme.`);
+  if (pool.length < 60) throw new Error(`Only ${pool.length} usable candidate cards were found; try ${req.arenaOnly ? "without the MTG Arena limit, " : ""}without a price cap or another theme.`);
 
   const slots = computeSlots(preset, commanders.length);
   const nonbasicLands = identity.length <= 1 ? 8 : identity.length === 2 ? 14 : identity.length === 3 ? 18 : 22;
@@ -207,6 +222,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     commanders: commanders.map((c) => c.name),
     bracketId: preset.id,
     plan: plan?.trim() || undefined,
+    ...(req.arenaOnly ? { arenaOnly: true } : {}),
   });
   saveVersion(deck, req.model ? "Built with Claude" : "Built (basic)");
   const notes: BuildNotes = {
@@ -219,7 +235,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     chosen: result.chosen.map((c) => ({ name: c.card.name, slot: c.slot, source: c.source, reason: c.reason, inclusion: c.inclusion, synergy: c.synergy })),
     basics: result.basics,
     ignored: result.ignored,
-    notes: [...result.notes, ...(ed && !edhrec ? ["EDHREC had no data for this commander, so candidates came from Scryfall only."] : [])],
+    notes: [...result.notes, ...(req.arenaOnly && excluded.some((e) => e.reason === "Not on MTG Arena") ? [`${excluded.filter((e) => e.reason === "Not on MTG Arena").length} suggested cards were left out because they aren't on MTG Arena.`] : []), ...(ed && !edhrec ? ["EDHREC had no data for this commander, so candidates came from Scryfall only."] : [])],
     plan,
     model,
     usage,

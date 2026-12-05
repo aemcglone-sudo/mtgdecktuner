@@ -100,7 +100,8 @@ export async function generateSuggestion(
   }
   const preset = getPreset(deck.settings.bracketId);
   const identity = a.validation.commanderIdentity;
-  const ctx = { deck: a.entries, preset, identity, rules: a.rules, gameChangers: a.audit.metrics.gameChangers!.value };
+  const onlyNames = deck.settings.arenaOnly ? { names: await getScryfall().arenaNames(), label: "MTG Arena" } : undefined;
+  const ctx = { deck: a.entries, preset, identity, rules: a.rules, gameChangers: a.audit.metrics.gameChangers!.value, ...(onlyNames ? { onlyNames } : {}) };
 
   // Evidence from simulated games this deck played (any seat), computed from the Forge logs.
   let sim: { evidence: SimEvidence; roles: Role[]; meta: NonNullable<Suggestion["sim"]> } | undefined;
@@ -119,7 +120,7 @@ export async function generateSuggestion(
     sim = { evidence, roles, meta: { id: opts.simId, seat: pool.seat, games: pool.insights.games, problems: evidence.problems, runs: pool.runs.map((r) => r.id), reliable: pool.reliable } };
   }
 
-  const queries = planCandidateQueries({ audit: a.audit, preset, identity, rules: a.rules, extraRoles: sim?.roles });
+  const queries = planCandidateQueries({ audit: a.audit, preset, identity, rules: a.rules, extraRoles: sim?.roles, arenaOnly: !!deck.settings.arenaOnly });
   const scryfall = getScryfall();
   const results = [];
   for (const [i, q] of queries.entries()) {

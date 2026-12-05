@@ -13,6 +13,8 @@ export interface StoredSettings {
   acceptedCombos?: string[];
   /** Cards tuning must never cut in this deck (in addition to the default staples). */
   keep?: string[];
+  /** Only cards available on MTG Arena: tuning never suggests cards that aren't. */
+  arenaOnly?: boolean;
   /** Your description of how the deck works; Claude must follow it. */
   plan?: string;
   /** Protection rules (detected ones with your on/off choice, plus your own). */
