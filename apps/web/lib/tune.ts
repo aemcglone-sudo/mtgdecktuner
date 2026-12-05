@@ -273,7 +273,8 @@ export function decideSwap(deckId: number, suggestionId: number, swapId: string,
 
   if (action === "accept" && swap.decision !== "accepted") {
     // Keep the list as it was before this batch of swaps, so it can be compared or restored.
-    if (!sug.snapshotSaved && listVersions(deckId)[0]?.text !== deck.text) saveVersion(deck, "Before accepting suggested swaps");
+    // (The auto-tuner saves its own versions; skip lists that are already saved.)
+    if (!sug.auto && !sug.snapshotSaved && !listVersions(deckId).some((v) => v.text === deck.text)) saveVersion(deck, "Before accepting suggested swaps");
     sug.snapshotSaved = true;
     updateDeck(db, deckId, { text: applySwapToText(deck.text, swap.cutName!, swap.addName!) });
     swap.decision = "accepted";
