@@ -58,6 +58,12 @@ public final class Spectate {
     private static final PrintStream OUT = System.out;
     private static final Object LOCK = new Object();
     private static long lastEmit = 0;
+    /** Set when someone plays a seat (Play): only that player's hand is shown; others show a count. */
+    static volatile Integer viewer = null;
+
+    static void setDelay(int ms) {
+        delayMs = ms;
+    }
 
     public static void main(String[] args) throws Exception {
         if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true");
@@ -168,7 +174,9 @@ public final class Spectate {
                         || ev instanceof GameEventGameFinished;
                 if (!interesting) return;
                 snapshot(game, ev.getClass().getSimpleName().replace("GameEvent", ""), factor > 0);
-                if (factor > 0) pace(factor);
+                // Pace the AI players so you can follow; never slow down your own actions.
+                var pp = game.getPhaseHandler().getPriorityPlayer();
+                if (factor > 0 && (viewer == null || pp == null || pp.getId() != viewer)) pace(factor);
             } catch (Throwable t) {
                 emit(Map.of("type", "warning", "message", "snapshot failed: " + t));
             }
@@ -198,7 +206,19 @@ public final class Spectate {
             m.put("poison", p.getPoisonCounters());
             m.put("lost", p.hasLost());
             m.put("library", p.getCardsIn(ZoneType.Library).size());
-            m.put("hand", cards(p.getCardsIn(ZoneType.Hand)));
+            boolean seen = viewer == null || viewer == p.getId();
+            m.put("hand", seen ? cards(p.getCardsIn(ZoneType.Hand)) : new ArrayList<>());
+            m.put("handCount", p.getCardsIn(ZoneType.Hand).size());
+            if (viewer != null && viewer == p.getId()) {
+                Map<String, Object> pool = new LinkedHashMap<>();
+                String[] keys = { "W", "U", "B", "R", "G", "C" };
+                byte[] colors = { forge.card.MagicColor.WHITE, forge.card.MagicColor.BLUE, forge.card.MagicColor.BLACK, forge.card.MagicColor.RED, forge.card.MagicColor.GREEN, forge.card.MagicColor.COLORLESS };
+                for (int k = 0; k < keys.length; k++) {
+                    int n = p.getManaPool().getAmountOfColor(colors[k]);
+                    if (n > 0) pool.put(keys[k], n);
+                }
+                m.put("manaPool", pool);
+            }
             m.put("graveyard", cards(p.getCardsIn(ZoneType.Graveyard)));
             m.put("exile", cards(p.getCardsIn(ZoneType.Exile)));
             m.put("command", cards(p.getCardsIn(ZoneType.Command)));

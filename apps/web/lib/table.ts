@@ -12,7 +12,8 @@ import { imagesFor } from "./simReport";
 
 /**
  * Game tables: live games run by Forge's engine through our bridge (apps/web/forge-bridge), streamed to
- * the browser. Phase 1 is spectating: every seat is a Forge AI player.
+ * the browser. Watch mode: every seat is a Forge AI player. Play mode: you play seat 1 (prompts,
+ * clicks and questions go through the bridge's WebGui), Forge's AI plays the rest.
  */
 
 export interface TableSeat {
@@ -36,6 +37,10 @@ export interface TableState {
     lost: boolean;
     library: number;
     hand: TableCard[];
+    /** Cards in hand (opponents' hands are hidden in play mode). */
+    handCount?: number;
+    /** Your floating mana, in play mode. */
+    manaPool?: Record<string, number>;
     graveyard: TableCard[];
     exile: TableCard[];
     command: TableCard[];
@@ -65,8 +70,46 @@ export interface TableCard {
   controller?: number;
 }
 
+/** What Forge is asking you to do now (play mode). */
+export interface TablePrompt {
+  seq: number;
+  message: string;
+  card?: number;
+  ok: { label: string; enabled: boolean };
+  cancel: { label: string; enabled: boolean };
+  /** Cards Forge says you can pick now, and the ones already picked. */
+  selectable: number[];
+  targets: number[];
+  players: number[];
+  chosen: number[];
+  /** Your cards with something you can do now. */
+  actionable: number[];
+  /** Names of the pickable cards (some aren't on the table, e.g. a library search). */
+  cards?: Array<{ id: number; name: string }>;
+  min: number;
+  max: number;
+}
+
+/** A question that pauses the game until you answer (play mode). */
+export interface TableAsk {
+  id: number;
+  kind: "choose" | "confirm" | "number" | "text" | "order";
+  title: string;
+  min?: number;
+  max?: number;
+  options?: Array<{ i: number; label: string; card?: number; player?: number }>;
+  yes?: string;
+  no?: string;
+  card?: number;
+  initial?: string;
+}
+
 export interface TableInfo {
   id: number;
+  /** "play": you play seat 1; "watch": all seats are AI. */
+  mode: "play" | "watch";
+  /** Your player id in the game (play mode). */
+  you?: number;
   seats: TableSeat[];
   status: "starting" | "running" | "finished" | "failed" | "stopped";
   message?: string;
@@ -80,6 +123,8 @@ export interface TableInfo {
 interface Session extends TableInfo {
   child?: ChildProcess;
   state?: TableState;
+  prompt?: TablePrompt;
+  ask?: TableAsk;
   listeners: Set<(event: string, data: unknown) => void>;
   dir: string;
 }
@@ -110,7 +155,7 @@ function bridgeClasses(jarPath: string): string {
 }
 
 const publicInfo = (s: Session): TableInfo => {
-  const { child: _c, state: _s, listeners: _l, dir: _d, ...info } = s;
+  const { child: _c, state: _s, listeners: _l, dir: _d, prompt: _p, ask: _a, ...info } = s;
   return info;
 };
 
@@ -124,7 +169,7 @@ function broadcast(s: Session, event: string, data: unknown) {
   }
 }
 
-export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number }): Promise<TableInfo> {
+export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean }): Promise<TableInfo> {
   if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
   // Each game is a Java process with up to FORGE_MEMORY of RAM: keep it to two at a time.
   const running = [...tables.values()].filter((t) => t.status === "running" || t.status === "starting");
@@ -154,10 +199,11 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const id = (g.__ctTableSeq = (g.__ctTableSeq ?? 0) + 1);
   const session: Session = {
     id,
+    mode: opts.play ? "play" : "watch",
     seats,
     status: "starting",
     message: "Starting Forge",
-    delayMs: opts.delayMs ?? 700,
+    delayMs: opts.delayMs ?? (opts.play ? 350 : 700),
     paused: false,
     startedAt: new Date().toISOString(),
     images: imagesFor(names),
@@ -170,7 +216,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const mem = process.env.FORGE_MEMORY || "3g";
   const child = spawn(
     java,
-    [`-Xmx${mem}`, "-Djava.awt.headless=true", "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
+    [`-Xmx${mem}`, "-Djava.awt.headless=true", "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, opts.play ? "ct.bridge.Play" : "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
     { cwd: st.dir, stdio: ["pipe", "pipe", "pipe"] },
   );
   session.child = child;
@@ -184,7 +230,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
       if (!line.startsWith("CT>")) continue;
-      let msg: { type: string; message?: string; winner?: string | null };
+      let msg: { type: string; message?: string; winner?: string | null; player?: number; id?: number };
       try {
         msg = JSON.parse(line.slice(3));
       } catch {
@@ -198,6 +244,20 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
           broadcast(session, "info", publicInfo(session));
         }
         broadcast(session, "state", msg);
+      } else if (msg.type === "prompt") {
+        session.prompt = msg as unknown as TablePrompt;
+        broadcast(session, "prompt", msg);
+      } else if (msg.type === "ask") {
+        session.ask = msg as unknown as TableAsk;
+        broadcast(session, "ask", msg);
+      } else if (msg.type === "asked") {
+        if (session.ask?.id === msg.id) session.ask = undefined;
+        broadcast(session, "asked", { id: msg.id });
+      } else if (msg.type === "notice" || msg.type === "reveal") {
+        broadcast(session, "notice", msg);
+      } else if (msg.type === "seat") {
+        session.you = msg.player;
+        broadcast(session, "info", publicInfo(session));
       } else if (msg.type === "status") {
         session.message = msg.message;
         broadcast(session, "info", publicInfo(session));
@@ -231,9 +291,35 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   return publicInfo(session);
 }
 
-export function getTable(id: number): (TableInfo & { state?: TableState }) | undefined {
+export function getTable(id: number): (TableInfo & { state?: TableState; prompt?: TablePrompt; ask?: TableAsk }) | undefined {
   const s = tables.get(id);
-  return s ? { ...publicInfo(s), state: s.state } : undefined;
+  return s ? { ...publicInfo(s), state: s.state, prompt: s.prompt, ask: s.ask } : undefined;
+}
+
+export type TableAction =
+  | { kind: "card"; id: number }
+  | { kind: "player"; id: number }
+  | { kind: "ok" }
+  | { kind: "cancel" }
+  | { kind: "concede" }
+  | { kind: "mana"; color: "W" | "U" | "B" | "R" | "G" | "C" }
+  | { kind: "answer"; id: number; value: string };
+
+/** Your move in play mode: a click, a button, or an answer to a question. */
+export function actOnTable(id: number, a: TableAction): boolean {
+  const s = tables.get(id);
+  if (!s || s.mode !== "play" || !s.child?.stdin?.writable || s.status !== "running") return false;
+  const int = (n: unknown) => String(Math.trunc(Number(n)));
+  const line =
+    a.kind === "card" || a.kind === "player"
+      ? `${a.kind} ${int(a.id)}`
+      : a.kind === "mana"
+        ? `mana ${"WUBRGC".includes(a.color) ? a.color : "C"}`
+        : a.kind === "answer"
+          ? `answer ${int(a.id)} ${String(a.value).replace(/[\r\n]/g, " ").slice(0, 500)}`
+          : a.kind;
+  s.child.stdin.write(line + "\n");
+  return true;
 }
 
 export function subscribeTable(id: number, fn: (event: string, data: unknown) => void): (() => void) | undefined {
@@ -242,6 +328,8 @@ export function subscribeTable(id: number, fn: (event: string, data: unknown) =>
   s.listeners.add(fn);
   fn("info", publicInfo(s));
   if (s.state) fn("state", s.state);
+  if (s.prompt) fn("prompt", s.prompt);
+  if (s.ask) fn("ask", s.ask);
   return () => s.listeners.delete(fn);
 }
 

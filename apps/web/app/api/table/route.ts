@@ -4,11 +4,11 @@ import { startTable } from "@/lib/table";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-/** Start a live game. Body: {deckIds: number[] (2–4, seat order), delayMs?, seed?}. */
+/** Start a live game. Body: {deckIds: number[] (2–4, seat order), delayMs?, seed?, play? (you play seat 1)}. */
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { deckIds?: number[]; delayMs?: number; seed?: number };
+  const body = (await req.json().catch(() => ({}))) as { deckIds?: number[]; delayMs?: number; seed?: number; play?: boolean };
   try {
-    const t = await startTable({ deckIds: (body.deckIds ?? []).map(Number), delayMs: body.delayMs, seed: body.seed });
+    const t = await startTable({ deckIds: (body.deckIds ?? []).map(Number), delayMs: body.delayMs, seed: body.seed, play: body.play === true });
     return NextResponse.json({ table: t });
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 400 });

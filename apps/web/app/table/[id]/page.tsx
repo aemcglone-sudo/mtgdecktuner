@@ -2,7 +2,7 @@
 
 import { createContext, use, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { TableCard, TableInfo, TableState } from "@/lib/table";
+import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -105,6 +105,15 @@ function GameLog({ log, highlight, onClear }: { log: string[]; highlight: string
 /** Card ids that just arrived on the battlefield, so they can glow briefly. */
 const FreshCtx = createContext<Set<number>>(new Set());
 
+/** Play mode: what Forge is asking you, and how to answer by clicking. */
+interface PlayInfo {
+  prompt?: TablePrompt;
+  act: (a: TableAction) => void;
+  /** card id -> "chosen" | "pick" (Forge wants you to pick it) | "play" (you can play it now) */
+  marks: Map<number, "chosen" | "pick" | "play">;
+}
+const PlayCtx = createContext<PlayInfo | null>(null);
+
 /** Live game table: Forge plays every seat; the app shows the table as it changes, all on one screen. */
 export default function TablePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -122,6 +131,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   pauseOnLifeRef.current = pauseOnLife;
   const [highlight, setHighlight] = useState<string | null>(null);
   const [logOpen, setLogOpen] = useState(false);
+  const [prompt, setPrompt] = useState<TablePrompt | null>(null);
+  const [ask, setAsk] = useState<TableAsk | null>(null);
+  const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
+  const noticeSeq = useRef(0);
 
   useEffect(() => {
     const h = document.querySelector("body > header")?.getBoundingClientRect().bottom;
@@ -156,6 +169,17 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       for (const cid of [...seen.current.keys()]) if (!onField.has(cid)) seen.current.delete(cid);
       setState(s);
     });
+    es.addEventListener("prompt", (e) => setPrompt(JSON.parse((e as MessageEvent).data) as TablePrompt));
+    es.addEventListener("ask", (e) => setAsk(JSON.parse((e as MessageEvent).data) as TableAsk));
+    es.addEventListener("asked", (e) => {
+      const { id: done } = JSON.parse((e as MessageEvent).data) as { id: number };
+      setAsk((a) => (a && a.id === done ? null : a));
+    });
+    es.addEventListener("notice", (e) => {
+      const m = JSON.parse((e as MessageEvent).data) as { message?: string; title?: string; items?: Array<{ label: string }> };
+      const text = m.message ?? `${m.title}: ${(m.items ?? []).map((x) => x.label).join(", ")}`;
+      setNotices((xs) => [...xs.filter((x) => Date.now() - x.at < 8000), { at: Date.now(), key: ++noticeSeq.current, text }].slice(-4));
+    });
     es.onerror = () => setLost(true);
     es.onopen = () => setLost(false);
     return () => es.close();
@@ -172,6 +196,37 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .then((r) => r.json())
       .then((j: { table?: TableInfo }) => j.table && setInfo(j.table));
 
+  const act = (a: TableAction) =>
+    void fetch(`/api/table/${id}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) })
+      .then((r) => r.json())
+      .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4)));
+  const playing = info?.mode === "play";
+  const play = useMemo<PlayInfo | null>(() => {
+    if (!playing) return null;
+    const marks = new Map<number, "chosen" | "pick" | "play">();
+    if (prompt) {
+      for (const c of prompt.actionable) marks.set(c, "play");
+      for (const c of [...prompt.selectable, ...prompt.targets]) marks.set(c, "pick");
+      for (const c of prompt.chosen) marks.set(c, "chosen");
+    }
+    return { prompt: prompt ?? undefined, act, marks };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, prompt]);
+  // Space or Enter presses OK (unless you're typing or a question is open).
+  useEffect(() => {
+    if (!playing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (ask || (e.target as HTMLElement)?.closest("input, textarea, select, button")) return;
+      if ((e.key === " " || e.key === "Enter") && prompt?.ok.enabled) {
+        e.preventDefault();
+        act({ kind: "ok" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, prompt, ask]);
+
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
   const seatName = (pid: number) => info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`;
@@ -183,6 +238,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
   return (
     <CardPreviewProvider extra={extra}>
+      <PlayCtx.Provider value={play}>
       <FreshCtx.Provider value={fresh}>
         <div className="fixed inset-x-0 bottom-0 z-20 grid grid-rows-[auto_auto_minmax(0,1fr)] gap-2 bg-[var(--bg)] p-2 sm:p-3" style={{ top }}>
           {/* Top bar: turn, phase, whose turn, controls */}
@@ -205,7 +261,20 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               {info?.status === "finished" && <span className="font-semibold text-[var(--ok)]">{info.winner ? `${info.winner} won` : "Game over (draw)"}</span>}
               {(info?.status === "failed" || info?.status === "stopped") && <span className="text-[var(--bad)]">{info.message ?? info.status}</span>}
               {lost && live && <span className="text-[var(--warn)]">reconnecting…</span>}
-              {live && info && (
+              {live && info && playing && (
+                <>
+                  <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="How fast the computer players move">
+                    Opponents{" "}
+                    <select value={info.delayMs} onChange={(e) => void control({ action: "speed", delayMs: Number(e.target.value) })} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-sm text-[var(--ink)]" aria-label="Opponent speed">
+                      {SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}
+                      {!SPEEDS.some((s) => s.ms === info.delayMs) && <option value={info.delayMs}>{info.delayMs} ms</option>}
+                    </select>
+                  </label>
+                  <button onClick={() => confirm("Concede this game?") && act({ kind: "concede" })} className="text-[var(--muted)] hover:underline">Concede</button>
+                  <button onClick={() => confirm("Leave and end this game?") && void control({ action: "stop" })} className="text-[var(--muted)] hover:underline">Leave</button>
+                </>
+              )}
+              {live && info && !playing && (
                 <>
                   <button onClick={() => void control({ action: info.paused ? "resume" : "pause" })} className="rounded border border-[var(--line)] px-2 py-0.5">
                     {info.paused ? "▶ Resume" : "⏸ Pause"}
@@ -223,7 +292,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             </div>
           </header>
 
-          {/* What just happened, right above the board */}
+          {/* Play mode: what Forge is asking you */}
+          {playing ? (
+            <PromptBar prompt={prompt} state={state} you={state?.players.find((p) => p.id === info?.you)} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${info.winner} won.`}` : "Game over (draw).") : undefined} />
+          ) : (
+          /* What just happened, right above the board */
           <div className="flex min-h-[2.75rem] items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Now</span>
             <div className="min-w-0 flex-1">
@@ -237,19 +310,29 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               )}
             </div>
           </div>
+          )}
 
           {/* Board + log */}
           <div className="grid min-h-0 gap-2 lg:grid-cols-[minmax(0,1fr)_260px]">
-            <div className="relative grid min-h-0 gap-2" style={{ gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }}>
-              {state?.players.map((p) => {
+            <div
+              className="relative grid min-h-0 gap-2"
+              style={
+                playing
+                  ? { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1.25fr)" }
+                  : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
+              }
+            >
+              {[...(state?.players ?? [])].sort((a, b) => (playing ? Number(a.id === info?.you) - Number(b.id === info?.you) : 0)).map((p) => {
                 const fx = lifeFx.current.get(p.id);
                 return (
                   <Seat
                     key={p.id}
+                    you={playing && p.id === info?.you}
+                    span={playing && p.id === info?.you ? Math.max(1, n - 1) : undefined}
                     p={p}
                     name={seatName(p.id)}
-                    active={state.activePlayer === p.id}
-                    priority={state.priorityPlayer === p.id}
+                    active={state!.activePlayer === p.id}
+                    priority={state!.priorityPlayer === p.id}
                     seatName={seatName}
                     pop={
                       fx && fx.at && (now - fx.at < POP_MS || (info?.paused && fx.at === lastLifeAt))
@@ -298,11 +381,20 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             )}
           </div>
         </div>
+        {ask && <AskDialog ask={ask} act={act} />}
+        {notices.length > 0 && (
+          <div className="fixed right-4 top-24 z-40 w-[min(360px,calc(100vw-2rem))] space-y-1.5">
+            {notices.filter((x) => now - x.at < 7000).map((x) => (
+              <div key={x.key} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm shadow-lg">{x.text}</div>
+            ))}
+          </div>
+        )}
         <style>{`@keyframes ctfade { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
 @keyframes ctglow { 0% { box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15 } 100% { box-shadow: 0 0 0 0 transparent } }
 @keyframes ctpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) } }
 @keyframes ctflash { 0%, 100% { box-shadow: none } 20% { box-shadow: 0 0 0 3px var(--flash), 0 0 24px var(--flash) } }`}</style>
       </FreshCtx.Provider>
+      </PlayCtx.Provider>
     </CardPreviewProvider>
   );
 }
@@ -325,6 +417,8 @@ function PhaseStrip({ phase }: { phase: string | null }) {
 type Player = TableState["players"][number];
 
 function Seat({
+  you = false,
+  span,
   p,
   name,
   active,
@@ -334,6 +428,8 @@ function Seat({
   history,
   onCause,
 }: {
+  you?: boolean;
+  span?: number;
   p: Player;
   name: string;
   active: boolean;
@@ -344,6 +440,8 @@ function Seat({
   onCause: (cause: string) => void;
 }) {
   const [showHand, setShowHand] = useState(false);
+  const play = useContext(PlayCtx);
+  const pickPlayer = !!play && (play.prompt?.players.includes(p.id) ?? false);
   const [showLife, setShowLife] = useState(false);
   const lifeDelta = pop?.delta ?? 0;
   const [pile, setPile] = useState<"graveyard" | "exile" | null>(null);
@@ -361,6 +459,7 @@ function Seat({
     <section
       className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-[var(--panel)]"
       style={{
+        ...(span ? { gridColumn: `span ${span} / span ${span}` } : {}),
         borderLeftColor: active ? "var(--accent)" : "var(--line)",
         borderRightColor: active ? "var(--accent)" : "var(--line)",
         borderBottomColor: active ? "var(--accent)" : "var(--line)",
@@ -389,7 +488,17 @@ function Seat({
 
       {/* Header: name, life, counts */}
       <div className="flex items-center gap-2 border-b border-[var(--line)] px-2.5 py-1">
-        <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
+        {play && !you ? (
+          <button
+            onClick={() => play.act({ kind: "player", id: p.id })}
+            title="Click to choose this player (to attack or target them)"
+            className={`min-w-0 truncate rounded px-1 text-sm font-semibold hover:bg-[var(--accent-soft)] ${pickPlayer ? "ring-2 ring-[var(--accent)] animate-pulse" : ""}`}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="min-w-0 truncate text-sm font-semibold">{you ? "You" : name}</span>
+        )}
         {priority && <span className="shrink-0 rounded bg-[var(--bg)] px-1.5 text-[10px] text-[var(--muted)]">deciding</span>}
         <span className="ml-auto flex shrink-0 items-baseline gap-2">
           {lifeDelta !== 0 && (
@@ -410,7 +519,11 @@ function Seat({
       </div>
       <div className="flex flex-wrap gap-x-2.5 px-2.5 pt-0.5 text-[11px] text-[var(--muted)]">
         <span>Library {p.library}</span>
-        <button className="hover:underline" onClick={() => setShowHand(!showHand)}>Hand {p.hand.length} {showHand ? "▾" : "▸"}</button>
+        {play && !you ? (
+          <span>Hand {p.handCount ?? p.hand.length}</span>
+        ) : you ? null : (
+          <button className="hover:underline" onClick={() => setShowHand(!showHand)}>Hand {p.hand.length} {showHand ? "▾" : "▸"}</button>
+        )}
         <button className="hover:underline" onClick={() => setPile(pile === "graveyard" ? null : "graveyard")}>Graveyard {p.graveyard.length}</button>
         <button className="hover:underline" onClick={() => setPile(pile === "exile" ? null : "exile")}>Exile {p.exile.length}</button>
         {p.commanders.map((c) => c.casts > 0 && <span key={c.name} title="Commander tax: {2} per previous cast">{c.name.split(",")[0]} cast {c.casts}×</span>)}
@@ -448,6 +561,11 @@ function Seat({
 
       {/* Zones: each is one row that scrolls sideways when crowded, so the seat keeps its size */}
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
+        {you && (
+          <Zone label={`Your hand (${p.hand.length})`}>
+            <CardRow cards={p.hand} size="lg" empty="Empty" />
+          </Zone>
+        )}
         {(showHand || pile) && (
           <div className="rounded bg-[var(--bg)] p-1.5">
             {showHand && <Zone label={`Hand (${p.hand.length})`}><CardRow cards={p.hand} size="sm" empty="Empty" /></Zone>}
@@ -485,7 +603,7 @@ function Zone({ label, children }: { label: React.ReactNode; children: React.Rea
   );
 }
 
-function CardRow({ cards, size = "md", empty, attached }: { cards: TableCard[]; size?: "sm" | "md"; empty?: string; attached?: Map<number, TableCard[]> }) {
+function CardRow({ cards, size = "md", empty, attached }: { cards: TableCard[]; size?: "sm" | "md" | "lg"; empty?: string; attached?: Map<number, TableCard[]> }) {
   if (!cards.length) return empty ? <span className="text-xs text-[var(--muted)]">{empty}</span> : null;
   return (
     <div className="flex items-end gap-1.5 overflow-x-auto pb-1.5 pt-1">
@@ -502,10 +620,12 @@ function CardRow({ cards, size = "md", empty, attached }: { cards: TableCard[]; 
 }
 
 /** One card: its image when known (tokens get a text tile), sideways when tapped, with P/T and counters. */
-function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" }) {
+function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" | "lg" }) {
   const preview = useCardPreview();
   const fresh = useContext(FreshCtx).has(card.id);
-  const w = size === "sm" ? 40 : 54;
+  const play = useContext(PlayCtx);
+  const mark = play?.marks.get(card.id);
+  const w = size === "sm" ? 40 : size === "lg" ? 76 : 54;
   const h = Math.round(w * 1.395);
   const img = preview?.images.get(card.name)?.[0];
   const box = card.tapped ? { width: h, height: w } : { width: w, height: h };
@@ -513,9 +633,17 @@ function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" }
     ? { onMouseEnter: (e: React.MouseEvent) => preview.show(card.name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
     : {};
   return (
-    <div className="relative shrink-0" style={box} title={img ? undefined : card.name} {...hover}>
+    <div
+      className={`relative shrink-0 ${play ? "cursor-pointer" : ""}`}
+      style={box}
+      title={img ? undefined : card.name}
+      {...hover}
+      onClick={play && card.id > 0 ? () => play.act({ kind: "card", id: card.id }) : undefined}
+    >
       <div
-        className={`absolute left-1/2 top-1/2 overflow-hidden rounded-[4px] border transition-transform duration-300 ${card.attacking ? "ring-2 ring-[var(--bad)]" : ""}`}
+        className={`absolute left-1/2 top-1/2 overflow-hidden rounded-[4px] border transition-transform duration-300 ${
+          mark === "chosen" ? "ring-4 ring-yellow-400" : mark === "pick" ? "ring-[3px] ring-[var(--accent)] animate-pulse" : mark === "play" ? "ring-[3px] ring-[var(--ok)]" : card.attacking ? "ring-2 ring-[var(--bad)]" : ""
+        }`}
         style={{
           width: w,
           height: h,
@@ -557,9 +685,17 @@ function LandChip({ name, total, tapped, ids }: { name: string; total: number; t
   const freshSet = useContext(FreshCtx);
   const isFresh = ids.some((i) => freshSet.has(i));
   const has = preview?.images.has(name);
+  const play = useContext(PlayCtx);
+  const marks = ids.map((i) => play?.marks.get(i));
+  const mark = marks.includes("chosen") ? "chosen" : marks.includes("pick") ? "pick" : marks.includes("play") ? "play" : undefined;
+  // A click taps (or picks) one land of the group: a marked one first, else an untapped one.
+  const target = ids.find((i) => play?.marks.get(i) === "pick") ?? ids.find((i) => play?.marks.get(i) === "play") ?? ids.find((_, k) => k >= tapped) ?? ids[0];
   return (
     <span
-      className="rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px]"
+      onClick={play && target !== undefined ? () => play.act({ kind: "card", id: target }) : undefined}
+      className={`rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] ${play ? "cursor-pointer hover:border-[var(--accent)]" : ""} ${
+        mark === "chosen" ? "ring-2 ring-yellow-400" : mark === "pick" ? "ring-2 ring-[var(--accent)] animate-pulse" : mark === "play" ? "ring-2 ring-[var(--ok)]" : ""
+      }`}
       style={{ animation: isFresh ? `ctglow ${FRESH_MS}ms ease-out` : undefined }}
       onMouseEnter={has ? (e) => preview!.show(name, e.clientX, e.clientY) : undefined}
       onMouseMove={has ? (e) => preview!.move(e.clientX, e.clientY) : undefined}
@@ -569,5 +705,161 @@ function LandChip({ name, total, tapped, ids }: { name: string; total: number; t
       {total > 1 && <span className="tabular-nums"> ×{total}</span>}
       {tapped > 0 && <span className="text-[var(--muted)]"> ({tapped} tapped)</span>}
     </span>
+  );
+}
+
+const MANA: Array<{ k: "W" | "U" | "B" | "R" | "G" | "C"; bg: string; fg: string }> = [
+  { k: "W", bg: "#f8f4d8", fg: "#4a4220" },
+  { k: "U", bg: "#bcdcf5", fg: "#0b3c66" },
+  { k: "B", bg: "#5b5560", fg: "#f3eef6" },
+  { k: "R", bg: "#f2b8a2", fg: "#6e1a04" },
+  { k: "G", bg: "#b9dcbd", fg: "#0f4a1c" },
+  { k: "C", bg: "#d9d6d0", fg: "#3b3935" },
+];
+
+/** What Forge is asking you now, with its OK/Cancel buttons, your floating mana and the latest event. */
+function PromptBar({ prompt, state, you, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
+  // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
+  const onTable = new Set<number>();
+  for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.command, ...(p.id === you?.id ? p.hand : [])]) onTable.add(c.id);
+  const tray = (prompt?.cards ?? []).filter((c, i, xs) => !onTable.has(c.id) && xs.findIndex((x) => x.id === c.id) === i);
+  const waiting = !prompt || /^Waiting for/i.test(prompt.message);
+  const yourMove = live && !waiting && !finished;
+  const lines = (prompt?.message ?? "").split("\n").filter(Boolean);
+  // Forge's priority prompt is "Priority: You / Turn / Phase / Stack": show it as one friendly line.
+  const isPriority = lines[0]?.startsWith("Priority: You");
+  const stack = lines.find((l) => l.startsWith("Stack:"))?.replace("Stack: ", "");
+  const headline = finished ?? (!live ? "Game over." : waiting ? (prompt?.message ?? "Starting…") : isPriority ? (stack && stack !== "Empty" ? `Respond, or press OK to let the stack resolve (${stack.toLowerCase()})` : "Your move: play a card, or press OK to pass") : lines.join(" · "));
+  const pool = Object.entries(you?.manaPool ?? {});
+  return (
+    <div
+      className={`flex min-h-[3.25rem] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-1.5 transition-colors ${yourMove ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--panel)]"}`}
+    >
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">{finished ? "Result" : yourMove ? "You" : "Wait"}</span>
+      <div className="min-w-0 flex-1">
+        <div className={`text-sm ${yourMove ? "font-semibold" : "text-[var(--muted)]"}`}>{headline}</div>
+        {recent && <div className="truncate text-xs text-[var(--muted)]"><LogText line={recent} /></div>}
+      </div>
+      {pool.length > 0 && (
+        <span className="flex items-center gap-1" title="Your floating mana: click one to spend it">
+          {pool.map(([k, n]) => {
+            const m = MANA.find((x) => x.k === k)!;
+            return (
+              <button key={k} onClick={() => act({ kind: "mana", color: m.k })} className="rounded-full px-2 py-0.5 text-xs font-bold tabular-nums" style={{ background: m.bg, color: m.fg }}>
+                {n}{k}
+              </button>
+            );
+          })}
+        </span>
+      )}
+      {prompt && live && !finished && (
+        <span className="flex items-center gap-2">
+          {prompt.cancel.enabled && (
+            <button onClick={() => act({ kind: "cancel" })} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm">
+              {prompt.cancel.label}
+            </button>
+          )}
+          <button
+            onClick={() => act({ kind: "ok" })}
+            disabled={!prompt.ok.enabled}
+            title="Space or Enter"
+            className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40"
+          >
+            {prompt.ok.label}
+          </button>
+        </span>
+      )}
+      {tray.length > 0 && live && !finished && (
+        <div className="w-full">
+          <div className="mb-0.5 text-[11px] text-[var(--muted)]">Click one to choose it:</div>
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {tray.map((c) => <CardTile key={c.id} card={{ id: c.id, name: c.name }} />)}
+          </div>
+        </div>
+      )}
+      {finished && (
+        <Link href="/play" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">Play again</Link>
+      )}
+    </div>
+  );
+}
+
+/** A question Forge is waiting on: pick from a list, yes/no, a number, some text, or an order. */
+function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const [num, setNum] = useState(String(ask.min ?? ask.initial ?? ""));
+  const preview = useCardPreview();
+  const answer = (value: string) => act({ kind: "answer", id: ask.id, value });
+  const opts = ask.options ?? [];
+  const min = ask.min ?? 0;
+  const max = ask.max ?? 1;
+  const single = ask.kind === "choose" && max === 1;
+  const toggle = (i: number) => {
+    if (single) return answer(String(i));
+    setPicked((xs) => (xs.includes(i) ? xs.filter((x) => x !== i) : ask.kind === "order" || xs.length < max ? [...xs, i] : xs));
+  };
+  const hover = (name: string) =>
+    preview?.images.has(name)
+      ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
+      : {};
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div role="dialog" aria-modal className="max-h-[85vh] w-[min(560px,100%)] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-2xl">
+        <h2 className="mb-3 whitespace-pre-line font-semibold">{ask.title}</h2>
+        {ask.kind === "confirm" && (
+          <div className="flex justify-end gap-2">
+            <button onClick={() => answer("0")} className="rounded-md border border-[var(--line)] px-4 py-1.5">{ask.no ?? "No"}</button>
+            <button onClick={() => answer("1")} className="rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)]">{ask.yes ?? "Yes"}</button>
+          </div>
+        )}
+        {(ask.kind === "number" || ask.kind === "text") && (
+          <form onSubmit={(e) => (e.preventDefault(), answer(num))} className="flex items-center gap-2">
+            <input autoFocus value={num} onChange={(e) => setNum(e.target.value)} inputMode={ask.kind === "number" ? "numeric" : "text"} className="w-40 rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-1" />
+            {ask.kind === "number" && ask.max !== undefined && <span className="text-xs text-[var(--muted)]">{ask.min ?? 0}–{ask.max}</span>}
+            <button className="ml-auto rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)]">OK</button>
+          </form>
+        )}
+        {(ask.kind === "choose" || ask.kind === "order") && (
+          <>
+            {ask.kind === "order" && <p className="mb-2 text-xs text-[var(--muted)]">Click them in order; the first you click is first. Anything left goes after, in the order shown.</p>}
+            {!single && ask.kind === "choose" && <p className="mb-2 text-xs text-[var(--muted)]">Choose {min === max ? min : `${min}–${max}`}.</p>}
+            <ul className="space-y-1">
+              {opts.map((o) => {
+                const pos = picked.indexOf(o.i);
+                return (
+                  <li key={o.i}>
+                    <button
+                      onClick={() => toggle(o.i)}
+                      {...(o.card !== undefined ? hover(o.label.split(" - ")[0]!) : {})}
+                      className={`flex w-full items-start gap-2 rounded-md border px-3 py-1.5 text-left text-sm ${pos >= 0 ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] hover:border-[var(--accent)]"}`}
+                    >
+                      {!single && <span className="w-5 shrink-0 font-semibold tabular-nums text-[var(--accent)]">{pos >= 0 ? (ask.kind === "order" ? pos + 1 : "✓") : ""}</span>}
+                      <span className="whitespace-pre-line">{o.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {!single && (
+              <div className="mt-3 flex justify-end gap-2">
+                {picked.length > 0 && <button onClick={() => setPicked([])} className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm">Clear</button>}
+                <button
+                  disabled={ask.kind === "choose" && picked.length < min}
+                  onClick={() => answer(picked.join(","))}
+                  className="rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)] disabled:opacity-40"
+                >
+                  Done
+                </button>
+              </div>
+            )}
+            {single && min === 0 && (
+              <div className="mt-3 flex justify-end">
+                <button onClick={() => answer("")} className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm">None</button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

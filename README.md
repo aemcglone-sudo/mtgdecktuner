@@ -328,17 +328,27 @@ You play your deck yourself against Forge's computer players, in Forge's own gam
 
 Games you play yourself aren't recorded in the app.
 
-## Our own game table (/table, in progress)
+## Our own game table (/table)
 
-The goal is to play in the app instead of Forge's window. Forge's engine and AI still run every rule; a small Java
-bridge (`apps/web/forge-bridge`) runs the game and streams the table to the browser as JSON.
+Play in the app instead of Forge's window. Forge's engine and AI still run every rule; a small Java bridge
+(`apps/web/forge-bridge`) runs the game and streams the table to the browser as JSON.
 
-- **Phase 1 (now): watch.** Play page → "Watch a robot game": all seats are Forge AI. The table shows life, poison,
-  commander damage and tax, command zone, creatures, other permanents, lands (grouped), hands, graveyard/exile, the stack,
-  the phase and a game log, with pause, speed and stop. Hover a card for its image.
+- **Play a seat (Play page → "Play in the app").** You take seat 1 with your deck; Forge's AI plays the opponents you
+  picked. Your seat is the bottom row, opponents are above (their hands show as counts only).
+  - The bar at the bottom says what Forge wants ("Your move: play a card, or press OK to pass", "Select creatures to
+    attack", "Pay Mana Cost", and so on), with **OK** (Space or Enter) and **Cancel**.
+  - Green rings mark cards you can play or activate now; a pulsing ring marks cards you can choose. Click a card to play
+    it, attack with it, block with it or target it; click an opponent's name to target that player.
+  - Mana: OK pays automatically ("Auto"); click a land or a mana chip to pay yourself.
+  - Cards you have to choose from that aren't on the table (a library search, a graveyard) appear in a row in the bar.
+  - Other decisions (choose cards, order triggers, yes/no, a number) open a dialog.
+  - Opponents' speed can be changed in the header; Concede and Leave are there too. Combat damage among several blockers
+    is assigned automatically (lethal to each in order, the rest to the last, or to the player with trample).
+- **Watch (Play page → "Watch the robots play").** All seats are Forge AI. The table shows life, poison, commander damage
+  and tax, command zone, creatures, other permanents, lands (grouped), hands, graveyard/exile, the stack, the phase and a
+  game log, with pause, speed and stop. Hover a card for its image.
 - The bridge is compiled automatically with your Java's `javac` against the Forge you use (the first game takes a few
-  seconds longer). At most two games run at once.
-- **Next: play a seat yourself**: priority, casting, attacking/blocking, targets, then every other kind of decision.
+  seconds longer, and again after an update). At most two games run at once.
 
 ### Splash colors (Rulebreaker and similar rules)
 

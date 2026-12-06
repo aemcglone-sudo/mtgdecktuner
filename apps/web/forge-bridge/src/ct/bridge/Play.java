@@ -1,0 +1,220 @@
+package ct.bridge;
+
+import forge.deck.Deck;
+import forge.deck.io.DeckSerializer;
+import forge.game.Game;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.card.CardView;
+import forge.game.player.Player;
+import forge.game.player.PlayerView;
+import forge.game.player.RegisteredPlayer;
+import forge.gamemodes.match.HostedMatch;
+import forge.gui.GuiBase;
+import forge.interfaces.IGameController;
+import forge.model.FModel;
+import forge.player.GamePlayerUtil;
+import forge.player.LobbyPlayerHuman;
+import forge.util.MyRandom;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Commander Tuner bridge, phase 2: you play seat 1 yourself, Forge's AI plays the others. The table is
+ * streamed like Spectate (your hand only; opponents' hands as counts), plus your prompts and dialogs
+ * through WebGui. Commands on stdin, one per line: "card <id>", "player <id>", "ok", "cancel",
+ * "mana <W|U|B|R|G|C>", "answer <askId> <value>", "speed <ms>", "concede", "stop".
+ *
+ * Usage: java -cp forge.jar:bridge ct.bridge.Play <delayMs> <seed|-> <you.dck> <opponent.dck> [...]
+ */
+public final class Play {
+    private static volatile WebGui GUI;
+    private static volatile Game game;
+    private static volatile HostedMatch match;
+
+    public static void main(String[] args) throws Exception {
+        if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true");
+        Spectate.setDelay(600); // loads Spectate now, so it keeps the real stdout for our protocol
+        System.setOut(new PrintStream(System.err, true));
+        if (args.length < 4) {
+            Spectate.emit(Map.of("type", "error", "message", "usage: <delayMs> <seed|-> <you.dck> <opponent.dck> [...]"));
+            System.exit(2);
+        }
+        Spectate.setDelay(Integer.parseInt(args[0]));
+        if (!"-".equals(args[1])) MyRandom.setRandom(new Random(Long.parseLong(args[1])));
+
+        Spectate.emit(Map.of("type", "status", "message", "Loading Forge's card database"));
+        GuiBase.setInterface(new forge.GuiDesktop());
+        FModel.initialize(null, null);
+        GUI = new WebGui();
+
+        List<RegisteredPlayer> players = new ArrayList<>();
+        RegisteredPlayer you = null;
+        for (int i = 2; i < args.length; i++) {
+            Deck d = DeckSerializer.fromFile(new File(args[i]));
+            if (d == null) {
+                Spectate.emit(Map.of("type", "error", "message", "Could not load deck " + args[i]));
+                System.exit(3);
+            }
+            RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
+            if (i == 2) {
+                rp.setPlayer(new LobbyPlayerHuman("You"));
+                you = rp;
+            } else {
+                rp.setPlayer(GamePlayerUtil.createAiPlayer(d.getName(), i - 2));
+            }
+            players.add(rp);
+        }
+
+        Thread input = new Thread(Play::readCommands, "ct-commands");
+        input.setDaemon(true);
+        input.start();
+
+        GameRules rules = new GameRules(GameType.Commander);
+        rules.setAppliedVariants(EnumSet.of(GameType.Commander));
+        match = new HostedMatch();
+        Object done = new Object();
+        match.setEndGameHook(() -> {
+            synchronized (done) {
+                done.notifyAll();
+            }
+        });
+        Spectate.emit(Map.of("type", "status", "message", "Game starting"));
+        match.startMatch(rules, EnumSet.of(GameType.Commander), players, Map.of(you, GUI), null);
+
+        // The game runs on Forge's own thread; find it, then watch it.
+        for (int i = 0; i < 600 && match.getGame() == null; i++) Thread.sleep(100);
+        game = match.getGame();
+        if (game == null) {
+            Spectate.emit(Map.of("type", "error", "message", "Forge didn't start the game."));
+            System.exit(4);
+        }
+        Player human = game.getPlayers().get(0);
+        GUI.humanId = human.getId();
+        GUI.playable = () -> playable(human);
+        Spectate.viewer = human.getId();
+        Spectate.emit(Map.of("type", "seat", "player", human.getId()));
+        game.subscribeToEvents(new Spectate.Listener(game));
+        Spectate.snapshot(game, "start", true);
+
+        while (!game.isGameOver()) {
+            synchronized (done) {
+                done.wait(1000);
+            }
+        }
+        Spectate.snapshot(game, "end", true);
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("type", "finished");
+        end.put("winner", game.getOutcome() != null && !game.getOutcome().isDraw() && game.getOutcome().getWinningLobbyPlayer() != null
+                ? game.getOutcome().getWinningLobbyPlayer().getName() : null);
+        Spectate.emit(end);
+        System.exit(0);
+    }
+
+    /** Cards you can play or activate right now (mana abilities don't count: they're for paying). */
+    static List<Integer> playable(Player p) {
+        List<Integer> out = new ArrayList<>();
+        List<forge.game.card.Card> cards = new ArrayList<>();
+        for (forge.game.zone.ZoneType z : List.of(forge.game.zone.ZoneType.Hand, forge.game.zone.ZoneType.Battlefield, forge.game.zone.ZoneType.Command)) {
+            for (forge.game.card.Card c : p.getCardsIn(z)) cards.add(c);
+        }
+        for (forge.game.card.Card c : p.getCardsActivatableInExternalZones(true)) if (!cards.contains(c)) cards.add(c);
+        for (forge.game.card.Card c : cards) {
+            for (forge.game.spellability.SpellAbility sa : c.getAllPossibleAbilities(p, true)) {
+                if (sa.isManaAbility()) continue;
+                boolean affordable;
+                try {
+                    affordable = sa.isLandAbility() || forge.ai.ComputerUtilMana.canPayManaCost(sa, p, 0, false);
+                } catch (RuntimeException e) {
+                    affordable = true; // when unsure, let Forge decide on click
+                }
+                if (affordable) {
+                    out.add(c.getId());
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    private static IGameController controller() {
+        return GUI.getGameController();
+    }
+
+    private static CardView card(int id) {
+        if (game == null) return null;
+        var c = game.findById(id);
+        return c == null ? null : c.getView();
+    }
+
+    private static PlayerView player(int id) {
+        if (game == null) return null;
+        for (Player p : game.getPlayers()) if (p.getId() == id) return p.getView();
+        return null;
+    }
+
+    /** Clicks go through Forge's GUI thread, like the desktop app's. */
+    private static void onGui(Runnable r) {
+        GuiBase.getInterface().invokeInEdtLater(() -> {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                Spectate.emit(Map.of("type", "warning", "message", "action failed: " + t));
+            }
+        });
+    }
+
+    private static void readCommands() {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(System.in))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                String[] p = line.split(" ", 3);
+                try {
+                    switch (p[0]) {
+                        case "card" -> {
+                            CardView c = card(Integer.parseInt(p[1]));
+                            if (c != null) onGui(() -> controller().selectCard(c, null, null));
+                        }
+                        case "player" -> {
+                            PlayerView pv = player(Integer.parseInt(p[1]));
+                            if (pv != null) onGui(() -> controller().selectPlayer(pv, null));
+                        }
+                        case "ok" -> onGui(() -> controller().selectButtonOk());
+                        case "cancel" -> onGui(() -> controller().selectButtonCancel());
+                        case "mana" -> {
+                            byte color = switch (p[1]) {
+                                case "W" -> forge.card.MagicColor.WHITE;
+                                case "U" -> forge.card.MagicColor.BLUE;
+                                case "B" -> forge.card.MagicColor.BLACK;
+                                case "R" -> forge.card.MagicColor.RED;
+                                case "G" -> forge.card.MagicColor.GREEN;
+                                default -> forge.card.MagicColor.COLORLESS;
+                            };
+                            onGui(() -> controller().useMana(color));
+                        }
+                        case "answer" -> GUI.answer(p[1], p.length > 2 ? p[2] : "");
+                        case "speed" -> Spectate.setDelay(Math.max(0, Integer.parseInt(p[1])));
+                        case "concede" -> onGui(() -> controller().concede());
+                        case "stop" -> System.exit(0);
+                        default -> { }
+                    }
+                } catch (RuntimeException e) {
+                    Spectate.emit(Map.of("type", "warning", "message", "bad command: " + line));
+                }
+            }
+        } catch (Exception ignored) {
+            // stdin closed: the app went away
+        }
+        System.exit(0);
+    }
+}
