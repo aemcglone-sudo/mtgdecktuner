@@ -90,7 +90,7 @@ export function CardPreviewProvider({
     <Ctx.Provider value={api}>
       {children}
       {state && (
-        <div className="pointer-events-none fixed z-50 flex gap-2" style={style} aria-hidden>
+        <div className="pointer-events-none fixed z-[70] flex gap-2" style={style} aria-hidden>
           {state.urls.map((u) => (
             // eslint-disable-next-line @next/next/no-img-element
             <img

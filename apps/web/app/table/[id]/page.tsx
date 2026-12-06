@@ -64,6 +64,8 @@ function tidyLine(line: string, names: string[]): string {
   out = out
     .replace(/\bYou (\w+)\b/g, (m, v: string) => (YOU_VERBS[v] ? `You ${YOU_VERBS[v]}` : m))
     .replace(/(\bYou \w+(?: \w+)?) their\b/g, "$1 your")
+    .replace(/ __ /g, " // ")
+    .replace(/\bYou, you\b/g, "You")
     .replace(/ targeting \[\]/g, "")
     .replace(/ targeting \[([^\]]+)\]/g, " → $1");
   return out;
@@ -150,6 +152,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [state, setState] = useState<TableState | null>(null);
   const [lost, setLost] = useState(false);
   const [top, setTop] = useState(48);
+  const [full, setFull] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const seen = useRef(new Map<number, number>()); // card id -> when it arrived on the battlefield
   const lifeFx = useRef(new Map<number, { delta: number; at: number; last: number; cause?: string }>());
@@ -167,6 +170,21 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const youRef = useRef<number | undefined>(undefined);
   youRef.current = info?.mode === "play" ? info.you : undefined;
 
+  // Full screen: the browser's own (F key or the button), and the table covers the app's menu while you play.
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement);
+    on();
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  const toggleFull = () => (document.fullscreenElement ? void document.exitFullscreen() : void document.documentElement.requestFullscreen?.().catch(() => {}));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement)?.closest("input, textarea, select")) toggleFull();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     const h = document.querySelector("body > header")?.getBoundingClientRect().bottom;
     if (h) setTop(Math.round(h));
@@ -211,6 +229,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     es.addEventListener("notice", (e) => {
       const m = JSON.parse((e as MessageEvent).data) as { message?: string; title?: string; items?: Array<{ label: string }> };
       const text = m.message ?? `${m.title}: ${(m.items ?? []).map((x) => x.label).join(", ")}`;
+      // Forge's note that its AI plays some opponent cards badly is for deck builders, not for you mid-game.
+      if (/^AI can't play these cards well/i.test(text)) return;
       setNotices((xs) => [...xs.filter((x) => Date.now() - x.at < 8000), { at: Date.now(), key: ++noticeSeq.current, text }].slice(-4));
     });
     es.onerror = () => setLost(true);
@@ -275,7 +295,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     <CardPreviewProvider extra={extra}>
       <PlayCtx.Provider value={play}>
       <FreshCtx.Provider value={fresh}>
-        <div className="fixed inset-x-0 bottom-0 z-20 grid grid-rows-[auto_auto_minmax(0,1fr)] gap-2 bg-[var(--bg)] p-2 sm:p-3" style={{ top }}>
+        <div className={`fixed inset-x-0 bottom-0 grid grid-rows-[auto_auto_minmax(0,1fr)] gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
           {/* Top bar: turn, phase, whose turn, controls */}
           <header className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
             <Link href="/play" className="text-sm text-[var(--muted)] hover:underline">← Play</Link>
@@ -283,7 +303,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <>
                 <span className="text-sm font-semibold tabular-nums">Turn {state.turn}</span>
                 <PhaseStrip phase={state.phase} />
-                {state.activePlayer !== null && (
+                {state.activePlayer !== null && state.players.some((p) => p.id === state.activePlayer) && (
                   <span className="flex min-w-0 items-center gap-1.5 text-sm">
                     <Dot seat={state.activePlayer} /> <span className="truncate">{playing && state.activePlayer === info?.you ? "Your turn" : `${seatName(state.activePlayer)}'s turn`}</span>
                   </span>
@@ -293,6 +313,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <span className="text-sm text-[var(--muted)]">{info?.message ?? "Connecting…"}</span>
             )}
             <div className="ml-auto flex items-center gap-2 text-sm">
+              <button onClick={toggleFull} className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" title="Full screen (F)">
+                {full ? "Exit full screen" : "⛶ Full screen"}
+              </button>
               {info?.status === "finished" && <span className="font-semibold text-[var(--ok)]">{info.winner ? (playing && info.winner === "You" ? "You won!" : `${shortName(info.winner)} won`) : "Game over (draw)"}</span>}
               {(info?.status === "failed" || info?.status === "stopped") && <span className="text-[var(--bad)]">{info.message ?? info.status}</span>}
               {lost && live && <span className="text-[var(--warn)]">reconnecting…</span>}
@@ -422,7 +445,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         </div>
         {ask && <AskDialog ask={ask} act={act} />}
         {notices.length > 0 && (
-          <div className="fixed right-4 top-24 z-40 w-[min(360px,calc(100vw-2rem))] space-y-1.5">
+          <div className="fixed right-4 top-24 z-[60] w-[min(360px,calc(100vw-2rem))] space-y-1.5">
             {notices.filter((x) => now - x.at < 7000).map((x) => (
               <div key={x.key} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm shadow-lg">{x.text}</div>
             ))}
@@ -527,13 +550,13 @@ function Seat({
 
       {/* Header: name, life, counts */}
       <div className="flex items-center gap-2 border-b border-[var(--line)] px-2.5 py-1">
-        {play && !you ? (
+        {play && (!you || pickPlayer) ? (
           <button
             onClick={() => play.act({ kind: "player", id: p.id })}
             title="Click to choose this player (to attack or target them)"
             className={`min-w-0 truncate rounded px-1 text-sm font-semibold hover:bg-[var(--accent-soft)] ${pickPlayer ? "ring-2 ring-[var(--accent)] animate-pulse" : ""}`}
           >
-            {name}
+            {you ? "You" : name}
           </button>
         ) : (
           <span className="min-w-0 truncate text-sm font-semibold">{you ? "You · your battlefield" : name}</span>
@@ -810,6 +833,7 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
   if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (click an opponent's name first to pick who). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
   if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Click an attacking creature (red ring), then one of your creatures to block it. Press Block when done, or with none chosen to take the damage.", ok: "Block", cancel: prompt.cancel.label };
   if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
+  if (/who would you like to start/i.test(text)) return { title: "You won the coin toss: who goes first?", hint: "Click a player's name (yourself at the bottom, or an opponent).", ok: prompt.ok.label, cancel: prompt.cancel.label };
   if (/keep your hand/i.test(text)) return { title: "Keep this opening hand?", hint: lines.slice(0, -1).join(" "), ok: prompt.ok.label, cancel: prompt.cancel.label };
   return { title: lines.at(-1) ?? text, hint: lines.slice(0, -1).join(" · "), ok: prompt.ok.label, cancel: prompt.cancel.label };
 }
@@ -915,7 +939,7 @@ function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void 
       ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
       : {};
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal className="max-h-[85vh] w-[min(560px,100%)] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-2xl">
         <h2 className="mb-3 whitespace-pre-line font-semibold">{ask.title}</h2>
         {ask.kind === "confirm" && (

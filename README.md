@@ -342,7 +342,8 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   - Mana: OK pays automatically ("Auto"); click a land or a mana chip to pay yourself.
   - Cards you have to choose from that aren't on the table (a library search, a graveyard) appear in a row in the bar.
   - Other decisions (choose cards, order triggers, yes/no, a number) open a dialog.
-  - Opponents' speed can be changed in the header; Concede and Leave are there too. Combat damage among several blockers
+  - The game opens full screen (press F or the button in the header to switch). Opponents' speed can be changed in
+    the header; Concede and Leave are there too. Combat damage among several blockers
     is assigned automatically (lethal to each in order, the rest to the last, or to the player with trample).
 - **Watch (Play page → "Watch the robots play").** All seats are Forge AI. The table shows life, poison, commander damage
   and tax, command zone, creatures, other permanents, lands (grouped), hands, graveyard/exile, the stack, the phase and a

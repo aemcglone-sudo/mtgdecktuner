@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ForgeStatus } from "@/lib/forge";
 import type { BracketFit } from "@/lib/bracketFit";
 import type { ExportResult } from "@/lib/forgePlay";
@@ -20,6 +21,7 @@ const step = "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-
 
 /** Play your deck yourself against Forge's computer players, in Forge's own game window. */
 export default function PlayPage() {
+  const router = useRouter();
   const [status, setStatus] = useState<ForgeStatus | null>(null);
   const [decks, setDecks] = useState<DeckItem[]>([]);
   const [mine, setMine] = useState<number | null>(null);
@@ -132,11 +134,13 @@ export default function PlayPage() {
               key={mode}
               disabled={!mine || !!busy || !status?.ready}
               onClick={async () => {
+                // Games are played full screen; the browser only allows that straight from a click.
+                if (mode === "play" && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
                 setBusy(mode);
                 setMsg(null);
                 try {
                   const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...opponents], play: mode === "play" }) });
-                  window.location.href = `/table/${r.table.id}`;
+                  router.push(`/table/${r.table.id}`);
                 } catch (e) {
                   setMsg({ tone: "bad", text: (e as Error).message });
                   setBusy(null);
