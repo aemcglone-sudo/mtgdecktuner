@@ -42,6 +42,33 @@ interface LifeEvent {
 
 const LIFE_LINE = /^Life: (.+) (-?\d+) > (-?\d+)\.?$/;
 
+/** "Krenko, Mob Boss (EDHREC average, Bracket 3)" -> "Krenko, Mob Boss": the label after the name is for picking decks, not playing. */
+function shortName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, "").trim() || name;
+}
+
+const YOU_VERBS: Record<string, string> = {
+  has: "have", searches: "search", puts: "put", shuffles: "shuffle", draws: "draw", discards: "discard", gains: "gain",
+  loses: "lose", pays: "pay", sacrifices: "sacrifice", reveals: "reveal", mills: "mill", chooses: "choose", taps: "tap",
+  untaps: "untap", returns: "return", exiles: "exile", creates: "create", controls: "control", is: "are", was: "were",
+  deals: "deal", scries: "scry", looks: "look", casts: "cast", activates: "activate", attacks: "attack", blocks: "block",
+};
+
+/** Forge's log, easier to read: short player names, "You have" instead of "You has", no empty target lists. */
+function tidyLine(line: string, names: string[]): string {
+  let out = line;
+  for (const n of names) {
+    const sh = shortName(n);
+    if (sh !== n) out = out.split(n).join(sh);
+  }
+  out = out
+    .replace(/\bYou (\w+)\b/g, (m, v: string) => (YOU_VERBS[v] ? `You ${YOU_VERBS[v]}` : m))
+    .replace(/(\bYou \w+(?: \w+)?) their\b/g, "$1 your")
+    .replace(/ targeting \[\]/g, "")
+    .replace(/ targeting \[([^\]]+)\]/g, " → $1");
+  return out;
+}
+
 /** The log line that most likely changed this player's life: damage to them, or them losing/gaining/paying life. */
 function findCause(log: string[], name: string): string | undefined {
   const recent = log.slice(-14).reverse().filter((l) => !LIFE_LINE.test(l));
@@ -49,6 +76,8 @@ function findCause(log: string[], name: string): string | undefined {
   return (
     recent.find((l) => /damage to/i.test(l) && mentions(l)) ??
     recent.find((l) => mentions(l) && /\b(lose|loses|gain|gains|pay|pays|drain)\b/i.test(l)) ??
+    // Something they just did themselves (e.g. "You played Blood Crypt" for a shockland's 2 life).
+    recent.find((l) => l.startsWith(name + " ")) ??
     // Otherwise the most recent spell or ability (e.g. Swords to Plowshares gives life to the exiled creature's controller).
     recent.find((l) => /\b(cast|activated|triggered)\b/.test(l)) ??
     recent[0]
@@ -135,6 +164,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [ask, setAsk] = useState<TableAsk | null>(null);
   const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
   const noticeSeq = useRef(0);
+  const youRef = useRef<number | undefined>(undefined);
+  youRef.current = info?.mode === "play" ? info.you : undefined;
 
   useEffect(() => {
     const h = document.querySelector("body > header")?.getBoundingClientRect().bottom;
@@ -160,7 +191,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         if (!fx) lifeFx.current.set(p.id, { delta: 0, at: 0, last: p.life });
         else if (fx.last !== p.life) {
           const keep = t - fx.at < POP_MS ? fx.delta : 0;
-          const cause = findCause(s.log, p.name);
+          const names = s.players.map((x) => x.name).sort((a, b) => b.length - a.length);
+          const raw = findCause(s.log, p.id === youRef.current ? "You" : p.name);
+          const cause = raw === undefined ? undefined : tidyLine(raw, names);
           lifeFx.current.set(p.id, { delta: keep + p.life - fx.last, at: t, last: p.life, cause });
           lifeEvents.current = [...lifeEvents.current, { pid: p.id, from: fx.last, to: p.life, cause, turn: s.turn, at: t }].slice(-200);
           if (pauseOnLifeRef.current) pauseNow();
@@ -229,10 +262,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
-  const seatName = (pid: number) => info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`;
+  const seatName = (pid: number) => shortName(info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`);
+  const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
+  const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
   const live = info?.status === "running" || info?.status === "starting";
   const n = state?.players.length ?? 0;
-  const recent = state ? state.log.slice(-3).reverse() : [];
+  const recent = log.slice(-3).reverse();
   // While paused, the latest life change stays on screen so you can look at it.
   const lastLifeAt = lifeEvents.current.at(-1)?.at;
 
@@ -250,7 +285,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 <PhaseStrip phase={state.phase} />
                 {state.activePlayer !== null && (
                   <span className="flex min-w-0 items-center gap-1.5 text-sm">
-                    <Dot seat={state.activePlayer} /> <span className="truncate">{seatName(state.activePlayer)}&apos;s turn</span>
+                    <Dot seat={state.activePlayer} /> <span className="truncate">{playing && state.activePlayer === info?.you ? "Your turn" : `${seatName(state.activePlayer)}'s turn`}</span>
                   </span>
                 )}
               </>
@@ -258,7 +293,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <span className="text-sm text-[var(--muted)]">{info?.message ?? "Connecting…"}</span>
             )}
             <div className="ml-auto flex items-center gap-2 text-sm">
-              {info?.status === "finished" && <span className="font-semibold text-[var(--ok)]">{info.winner ? `${info.winner} won` : "Game over (draw)"}</span>}
+              {info?.status === "finished" && <span className="font-semibold text-[var(--ok)]">{info.winner ? (playing && info.winner === "You" ? "You won!" : `${shortName(info.winner)} won`) : "Game over (draw)"}</span>}
               {(info?.status === "failed" || info?.status === "stopped") && <span className="text-[var(--bad)]">{info.message ?? info.status}</span>}
               {lost && live && <span className="text-[var(--warn)]">reconnecting…</span>}
               {live && info && playing && (
@@ -294,7 +329,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
-            <PromptBar prompt={prompt} state={state} you={state?.players.find((p) => p.id === info?.you)} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${info.winner} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
           ) : (
           /* What just happened, right above the board */
           <div className="flex min-h-[2.75rem] items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
@@ -302,7 +337,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             <div className="min-w-0 flex-1">
               {recent.length ? (
                 <>
-                  <div key={state!.log.length} className="truncate text-sm font-medium animate-[ctfade_0.4s_ease-out]"><LogText line={recent[0]!} /></div>
+                  <div key={log.length} className="truncate text-sm font-medium animate-[ctfade_0.4s_ease-out]"><LogText line={recent[0]!} /></div>
                   <div className="truncate text-xs text-[var(--muted)]">{recent.slice(1).map((l, i) => <span key={i}>{i > 0 && "  ·  "}<LogText line={l} /></span>)}</div>
                 </>
               ) : (
@@ -318,7 +353,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               className="relative grid min-h-0 gap-2"
               style={
                 playing
-                  ? { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1.25fr)" }
+                  ? { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr) auto" }
                   : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
               }
             >
@@ -330,9 +365,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     you={playing && p.id === info?.you}
                     span={playing && p.id === info?.you ? Math.max(1, n - 1) : undefined}
                     p={p}
-                    name={seatName(p.id)}
+                    name={playing && p.id === info?.you ? "You" : seatName(p.id)}
                     active={state!.activePlayer === p.id}
-                    priority={state!.priorityPlayer === p.id}
+                    priority={live && state!.priorityPlayer === p.id}
                     seatName={seatName}
                     pop={
                       fx && fx.at && (now - fx.at < POP_MS || (info?.paused && fx.at === lastLifeAt))
@@ -347,7 +382,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   />
                 );
               })}
-              {state && state.stack.length > 0 && (
+              {playing && state && (() => {
+                const me = state.players.find((p) => p.id === info?.you);
+                return me ? <HandDock cards={me.hand} span={Math.max(1, n - 1)} /> : null;
+              })()}
+              {!playing && state && state.stack.length > 0 && (
                 <div className="pointer-events-auto absolute left-1/2 top-1/2 z-10 w-[min(420px,90%)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-2 border-[var(--accent)] bg-[var(--panel)] p-2 shadow-2xl">
                   <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)]">On the stack (top first)</div>
                   <ol className="max-h-56 space-y-1.5 overflow-y-auto">
@@ -365,7 +404,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               )}
             </div>
             <aside className="hidden min-h-0 flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 lg:flex">
-              <GameLog log={state?.log ?? []} highlight={highlight} onClear={() => setHighlight(null)} />
+              <GameLog log={log} highlight={highlight} onClear={() => setHighlight(null)} />
             </aside>
           </div>
 
@@ -376,7 +415,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             </button>
             {logOpen && (
               <div className="fixed bottom-16 right-4 z-30 flex h-[60vh] w-[min(360px,calc(100vw-2rem))] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 shadow-2xl">
-                <GameLog log={state?.log ?? []} highlight={highlight} onClear={() => setHighlight(null)} />
+                <GameLog log={log} highlight={highlight} onClear={() => setHighlight(null)} />
               </div>
             )}
           </div>
@@ -497,9 +536,10 @@ function Seat({
             {name}
           </button>
         ) : (
-          <span className="min-w-0 truncate text-sm font-semibold">{you ? "You" : name}</span>
+          <span className="min-w-0 truncate text-sm font-semibold">{you ? "You · your battlefield" : name}</span>
         )}
-        {priority && <span className="shrink-0 rounded bg-[var(--bg)] px-1.5 text-[10px] text-[var(--muted)]">deciding</span>}
+        {active && <span className="shrink-0 rounded bg-[var(--accent)] px-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--on-accent)]">{you ? "Your turn" : "Their turn"}</span>}
+        {priority && !you && <span className="shrink-0 animate-pulse text-[11px] text-[var(--muted)]">thinking…</span>}
         <span className="ml-auto flex shrink-0 items-baseline gap-2">
           {lifeDelta !== 0 && (
             <span className="text-sm font-bold tabular-nums" style={{ color: lifeDelta < 0 ? "var(--bad)" : "var(--ok)" }}>
@@ -561,26 +601,21 @@ function Seat({
 
       {/* Zones: each is one row that scrolls sideways when crowded, so the seat keeps its size */}
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
-        {you && (
-          <Zone label={`Your hand (${p.hand.length})`}>
-            <CardRow cards={p.hand} size="lg" empty="Empty" />
-          </Zone>
-        )}
         {(showHand || pile) && (
           <div className="rounded bg-[var(--bg)] p-1.5">
             {showHand && <Zone label={`Hand (${p.hand.length})`}><CardRow cards={p.hand} size="sm" empty="Empty" /></Zone>}
             {pile && <Zone label={pile === "graveyard" ? "Graveyard (newest first)" : "Exile"}><CardRow cards={[...p[pile]].reverse()} size="sm" empty="Empty" /></Zone>}
           </div>
         )}
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-x-4">
           {p.command.length > 0 && (
             <Zone label="Command"><CardRow cards={p.command} attached={attached} /></Zone>
           )}
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 max-w-full">
             <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" /></Zone>
           </div>
+          {others.length > 0 && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} /></Zone></div>}
         </div>
-        {others.length > 0 && <Zone label="Other permanents"><CardRow cards={others} attached={attached} /></Zone>}
         <Zone label={`Lands ${lands.length} (${lands.filter((l) => !l.tapped).length} untapped)`}>
           <div className="flex flex-wrap gap-1">
             {landGroups.map(([nm, cs]) => (
@@ -620,12 +655,12 @@ function CardRow({ cards, size = "md", empty, attached }: { cards: TableCard[]; 
 }
 
 /** One card: its image when known (tokens get a text tile), sideways when tapped, with P/T and counters. */
-function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" | "lg" }) {
+function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" | "lg" | "xl" }) {
   const preview = useCardPreview();
   const fresh = useContext(FreshCtx).has(card.id);
   const play = useContext(PlayCtx);
   const mark = play?.marks.get(card.id);
-  const w = size === "sm" ? 40 : size === "lg" ? 76 : 54;
+  const w = size === "sm" ? 40 : size === "lg" ? 76 : size === "xl" ? 92 : 54;
   const h = Math.round(w * 1.395);
   const img = preview?.images.get(card.name)?.[0];
   const box = card.tapped ? { width: h, height: w } : { width: w, height: h };
@@ -717,68 +752,145 @@ const MANA: Array<{ k: "W" | "U" | "B" | "R" | "G" | "C"; bg: string; fg: string
   { k: "C", bg: "#d9d6d0", fg: "#3b3935" },
 ];
 
-/** What Forge is asking you now, with its OK/Cancel buttons, your floating mana and the latest event. */
-function PromptBar({ prompt, state, you, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
+/** Your hand: big cards along the bottom, always in view. Green ring = you can play it now. */
+function HandDock({ cards, span }: { cards: TableCard[]; span: number }) {
+  return (
+    <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1" style={{ gridColumn: `span ${span} / span ${span}` }}>
+      <div className="flex items-baseline gap-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+        Your hand ({cards.length})
+        <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Click to play.</span>
+      </div>
+      {cards.length ? (
+        <div className="flex items-end gap-2 overflow-x-auto pb-1.5 pt-1.5">
+          {cards.map((c) => <CardTile key={c.id} card={c} size="xl" />)}
+        </div>
+      ) : (
+        <div className="py-3 text-xs text-[var(--muted)]">Empty</div>
+      )}
+    </section>
+  );
+}
+
+type Stack = TableState["stack"];
+
+/** Forge's prompt in plain words: what's happening, what you can do, and what each button does. */
+function explain(prompt: TablePrompt, state: TableState | null, youId: number | undefined, seatName: (id: number) => string) {
+  const lines = prompt.message.split("\n").filter(Boolean);
+  const yourTurn = state?.activePlayer === youId;
+  if (lines[0]?.startsWith("Priority: You")) {
+    const stack: Stack = state?.stack ?? [];
+    if (stack.length) {
+      const top = stack[0]!;
+      const mine = top.player === youId;
+      return {
+        title: `${mine ? "Your " : ""}${top.card ?? "An ability"} is about to resolve`,
+        hint: "Respond with an instant or ability (green ring), or let it happen.",
+        ok: "Let it resolve",
+        cancel: "Skip to end of turn",
+      };
+    }
+    const phase = state?.phase ?? "";
+    if (yourTurn) {
+      return {
+        title: /main/i.test(phase) ? `Your turn: ${/2|post/i.test(phase) ? "second main phase" : "main phase"}` : `Your turn: ${phase.toLowerCase()}`,
+        hint: /main/i.test(phase) ? "Play a land or cast spells (green ring = playable). Press Next when you're done." : "Do something now, or move on.",
+        ok: /main/i.test(phase) && !/2|post/i.test(phase) ? "Next: combat" : "Next",
+        cancel: "End my turn",
+      };
+    }
+    const who = state?.activePlayer != null ? seatName(state.activePlayer) : "Their";
+    return {
+      title: `${who}'s turn: ${phase.toLowerCase() || "waiting"}`,
+      hint: "You can cast instants or use abilities now (green ring), or keep passing.",
+      ok: "Pass",
+      cancel: "Skip to end of turn",
+    };
+  }
+  const text = lines.join(" · ");
+  if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (click an opponent's name first to pick who). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
+  if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Click an attacking creature (red ring), then one of your creatures to block it. Press Block when done, or with none chosen to take the damage.", ok: "Block", cancel: prompt.cancel.label };
+  if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
+  if (/keep your hand/i.test(text)) return { title: "Keep this opening hand?", hint: lines.slice(0, -1).join(" "), ok: prompt.ok.label, cancel: prompt.cancel.label };
+  return { title: lines.at(-1) ?? text, hint: lines.slice(0, -1).join(" · "), ok: prompt.ok.label, cancel: prompt.cancel.label };
+}
+
+/** What Forge is asking you now, in plain words, with what's on the stack, your floating mana and the buttons. */
+function PromptBar({ prompt, state, you, seatName, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
   for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.command, ...(p.id === you?.id ? p.hand : [])]) onTable.add(c.id);
   const tray = (prompt?.cards ?? []).filter((c, i, xs) => !onTable.has(c.id) && xs.findIndex((x) => x.id === c.id) === i);
   const waiting = !prompt || /^Waiting for/i.test(prompt.message);
   const yourMove = live && !waiting && !finished;
-  const lines = (prompt?.message ?? "").split("\n").filter(Boolean);
-  // Forge's priority prompt is "Priority: You / Turn / Phase / Stack": show it as one friendly line.
-  const isPriority = lines[0]?.startsWith("Priority: You");
-  const stack = lines.find((l) => l.startsWith("Stack:"))?.replace("Stack: ", "");
-  const headline = finished ?? (!live ? "Game over." : waiting ? (prompt?.message ?? "Starting…") : isPriority ? (stack && stack !== "Empty" ? `Respond, or press OK to let the stack resolve (${stack.toLowerCase()})` : "Your move: play a card, or press OK to pass") : lines.join(" · "));
+  const ex = prompt && yourMove ? explain(prompt, state, you?.id, seatName) : null;
+  const who = state?.priorityPlayer != null && state.priorityPlayer !== you?.id ? seatName(state.priorityPlayer) : null;
+  const title = finished ?? (!live ? "Game over." : ex ? ex.title : who ? `${who} is thinking…` : "Waiting for the other players…");
   const pool = Object.entries(you?.manaPool ?? {});
+  const stack = state?.stack ?? [];
   return (
-    <div
-      className={`flex min-h-[3.25rem] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-1.5 transition-colors ${yourMove ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--panel)]"}`}
-    >
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">{finished ? "Result" : yourMove ? "You" : "Wait"}</span>
-      <div className="min-w-0 flex-1">
-        <div className={`text-sm ${yourMove ? "font-semibold" : "text-[var(--muted)]"}`}>{headline}</div>
-        {recent && <div className="truncate text-xs text-[var(--muted)]"><LogText line={recent} /></div>}
-      </div>
-      {pool.length > 0 && (
-        <span className="flex items-center gap-1" title="Your floating mana: click one to spend it">
-          {pool.map(([k, n]) => {
-            const m = MANA.find((x) => x.k === k)!;
-            return (
-              <button key={k} onClick={() => act({ kind: "mana", color: m.k })} className="rounded-full px-2 py-0.5 text-xs font-bold tabular-nums" style={{ background: m.bg, color: m.fg }}>
-                {n}{k}
+    <div className={`rounded-lg border-2 px-3 py-2 transition-colors ${yourMove ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--panel)]"}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {stack.length > 0 && (
+          <div className="flex items-center gap-2" title="The stack: the top one resolves first">
+            {stack.slice(0, 3).map((it, i) => (
+              <div key={`${it.id}-${i}`} className={`flex items-center gap-1.5 ${i ? "opacity-60" : ""}`}>
+                {it.card && <CardTile card={{ id: it.id ?? -1 - i, name: it.card }} size={i ? "sm" : "md"} />}
+                {i === 0 && (
+                  <div className="max-w-56 text-xs">
+                    <div className="flex items-center gap-1 font-semibold">{it.player !== null && <Dot seat={it.player} />}{it.player === you?.id ? "You" : it.player !== null ? seatName(it.player) : ""}</div>
+                    <div className="line-clamp-3 text-[var(--muted)]">{it.text}</div>
+                  </div>
+                )}
+              </div>
+            ))}
+            {stack.length > 3 && <span className="text-xs text-[var(--muted)]">+{stack.length - 3} more</span>}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div data-prompt="" data-mine={yourMove ? "" : undefined} className={`text-base leading-snug ${yourMove ? "font-semibold" : "text-[var(--muted)]"}`}>{title}</div>
+          {ex?.hint ? <div className="text-xs text-[var(--muted)]">{ex.hint}</div> : recent ? <div className="truncate text-xs text-[var(--muted)]"><LogText line={recent} /></div> : null}
+        </div>
+        {pool.length > 0 && (
+          <span className="flex items-center gap-1" title="Your floating mana: click one to spend it">
+            <span className="text-[11px] text-[var(--muted)]">Mana</span>
+            {pool.map(([k, n]) => {
+              const m = MANA.find((x) => x.k === k)!;
+              return (
+                <button key={k} onClick={() => act({ kind: "mana", color: m.k })} className="rounded-full px-2 py-0.5 text-xs font-bold tabular-nums" style={{ background: m.bg, color: m.fg }}>
+                  {n}{k}
+                </button>
+              );
+            })}
+          </span>
+        )}
+        {prompt && ex && (
+          <span className="flex items-center gap-2">
+            {prompt.cancel.enabled && (
+              <button onClick={() => act({ kind: "cancel" })} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm" title={`Forge: ${prompt.cancel.label}`}>
+                {ex.cancel}
               </button>
-            );
-          })}
-        </span>
-      )}
-      {prompt && live && !finished && (
-        <span className="flex items-center gap-2">
-          {prompt.cancel.enabled && (
-            <button onClick={() => act({ kind: "cancel" })} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm">
-              {prompt.cancel.label}
+            )}
+            <button
+              onClick={() => act({ kind: "ok" })}
+              disabled={!prompt.ok.enabled}
+              title={`Space or Enter (Forge: ${prompt.ok.label})`}
+              className="rounded-md bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40"
+            >
+              {ex.ok}
             </button>
-          )}
-          <button
-            onClick={() => act({ kind: "ok" })}
-            disabled={!prompt.ok.enabled}
-            title="Space or Enter"
-            className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40"
-          >
-            {prompt.ok.label}
-          </button>
-        </span>
-      )}
-      {tray.length > 0 && live && !finished && (
-        <div className="w-full">
+          </span>
+        )}
+        {finished && (
+          <Link href="/play" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">Play again</Link>
+        )}
+      </div>
+      {tray.length > 0 && yourMove && (
+        <div className="mt-1.5">
           <div className="mb-0.5 text-[11px] text-[var(--muted)]">Click one to choose it:</div>
           <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {tray.map((c) => <CardTile key={c.id} card={{ id: c.id, name: c.name }} />)}
+            {tray.map((c) => <CardTile key={c.id} card={{ id: c.id, name: c.name }} size="lg" />)}
           </div>
         </div>
-      )}
-      {finished && (
-        <Link href="/play" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">Play again</Link>
       )}
     </div>
   );
