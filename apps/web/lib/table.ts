@@ -65,6 +65,10 @@ export interface TableCard {
   damage?: number;
   sick?: boolean;
   attacking?: boolean;
+  /** The player this creature attacks. */
+  attackingPlayer?: number;
+  /** The attackers this creature blocks. */
+  blocking?: number[];
   attachedTo?: number;
   counters?: Record<string, number>;
   controller?: number;

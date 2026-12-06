@@ -284,7 +284,17 @@ public final class Spectate {
                 m.put("toughness", c.getNetToughness());
                 if (c.getDamage() > 0) m.put("damage", c.getDamage());
                 if (c.isSick()) m.put("sick", true);
-                if (c.getGame() != null && c.getGame().getCombat() != null && c.getGame().getCombat().isAttacking(c)) m.put("attacking", true);
+                var combat = c.getGame() == null ? null : c.getGame().getCombat();
+                if (combat != null && combat.isAttacking(c)) {
+                    m.put("attacking", true);
+                    var def = combat.getDefenderPlayerByAttacker(c);
+                    if (def != null) m.put("attackingPlayer", def.getId());
+                }
+                if (combat != null && combat.isBlocking(c)) {
+                    List<Integer> blocked = new ArrayList<>();
+                    for (var a : combat.getAttackersBlockedBy(c)) blocked.add(a.getId());
+                    m.put("blocking", blocked);
+                }
             }
             if (c.getAttachedTo() != null) m.put("attachedTo", c.getAttachedTo().getId());
             Map<String, Object> counters = new LinkedHashMap<>();

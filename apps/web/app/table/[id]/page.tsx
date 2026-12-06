@@ -4,6 +4,7 @@ import { createContext, use, useContext, useEffect, useMemo, useRef, useState } 
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
 const SPEEDS = [
@@ -144,6 +145,12 @@ interface PlayInfo {
   marks: Map<number, "chosen" | "pick" | "play">;
 }
 const PlayCtx = createContext<PlayInfo | null>(null);
+/** Which side of the table a card is on (your attackers slide up, opponents' slide down). */
+const SideCtx = createContext<{ you: boolean }>({ you: false });
+/** Card and player names by id, for "attacking Kaalia" / "blocking Goblin Token" labels. */
+const NamesCtx = createContext<{ card: Map<number, string>; player: (id: number) => string }>({ card: new Map(), player: () => "" });
+/** Card spring: quick, settles without wobble. */
+const SPRING = { type: "spring", stiffness: 420, damping: 34 } as const;
 
 /** Live game table: Forge plays every seat; the app shows the table as it changes, all on one screen. */
 export default function TablePage({ params }: { params: Promise<{ id: string }> }) {
@@ -168,6 +175,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
   const noticeSeq = useRef(0);
   const youRef = useRef<number | undefined>(undefined);
+  const namesRef = useRef<string[]>([]);
   youRef.current = info?.mode === "play" ? info.you : undefined;
 
   // Full screen: the browser's own (F key or the button), and the table covers the app's menu while you play.
@@ -228,9 +236,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     });
     es.addEventListener("notice", (e) => {
       const m = JSON.parse((e as MessageEvent).data) as { message?: string; title?: string; items?: Array<{ label: string }> };
-      const text = m.message ?? `${m.title}: ${(m.items ?? []).map((x) => x.label).join(", ")}`;
+      let text = m.message ?? `${m.title}: ${(m.items ?? []).map((x) => x.label).join(", ")}`;
       // Forge's note that its AI plays some opponent cards badly is for deck builders, not for you mid-game.
       if (/^AI can't play these cards well/i.test(text)) return;
+      text = tidyLine(text, namesRef.current);
       setNotices((xs) => [...xs.filter((x) => Date.now() - x.at < 8000), { at: Date.now(), key: ++noticeSeq.current, text }].slice(-4));
     });
     es.onerror = () => setLost(true);
@@ -285,7 +294,53 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const seatName = (pid: number) => shortName(info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
   const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
+  namesRef.current = fullNames;
   const live = info?.status === "running" || info?.status === "starting";
+  // Who went first: seen at turn 1, or worked back from the current turn (players take turns in seat order).
+  const firstRef = useRef<number | null>(null);
+  if (state && firstRef.current === null && state.turn >= 1 && state.activePlayer !== null) {
+    const ids = state.players.map((p) => p.id);
+    const k = ids.indexOf(state.activePlayer);
+    if (k >= 0) firstRef.current = ids[(((k - (state.turn - 1)) % ids.length) + ids.length) % ids.length]!;
+  }
+  const turnOrder = useMemo(() => {
+    const ids = (state?.players ?? []).map((p) => p.id);
+    const k = firstRef.current === null ? -1 : ids.indexOf(firstRef.current);
+    return k < 0 ? [] : [...ids.slice(k), ...ids.slice(0, k)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.players.length, firstRef.current]);
+  const youId = playing ? info?.you : undefined;
+  const nameOf = (pid: number) => (pid === youId ? "You" : seatName(pid));
+  const cardNames = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const p of state?.players ?? []) for (const c of p.battlefield) m.set(c.id, c.name);
+    return m;
+  }, [state]);
+  const onField = useMemo(() => new Set(cardNames.keys()), [cardNames]);
+  // Banners: who goes first (once, at the start), then whose turn it is each time it changes.
+  const [banner, setBanner] = useState<{ key: string; title: string; sub?: string; order?: number[] } | null>(null);
+  const shownStart = useRef(false);
+  const lastTurnKey = useRef("");
+  useEffect(() => {
+    if (!state || state.activePlayer === null || state.turn < 1 || !live) return;
+    const key = `${state.turn}-${state.activePlayer}`;
+    if (key === lastTurnKey.current) return;
+    lastTurnKey.current = key;
+    if (!shownStart.current) {
+      shownStart.current = true;
+      if (state.turn <= 1 && turnOrder.length) {
+        setBanner({ key: "start", title: `${nameOf(turnOrder[0]!)} ${turnOrder[0] === youId ? "go" : "goes"} first`, sub: "Turns go clockwise:", order: turnOrder });
+        return;
+      }
+    }
+    setBanner({ key, title: state.activePlayer === youId ? "Your turn" : `${seatName(state.activePlayer)}'s turn`, sub: `Turn ${state.turn}` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.turn, state?.activePlayer, live, turnOrder]);
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner((b) => (b?.key === banner.key ? null : b)), banner.order ? 4500 : 1600);
+    return () => clearTimeout(t);
+  }, [banner]);
   const n = state?.players.length ?? 0;
   const recent = log.slice(-3).reverse();
   // While paused, the latest life change stays on screen so you can look at it.
@@ -294,8 +349,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   return (
     <CardPreviewProvider extra={extra}>
       <PlayCtx.Provider value={play}>
+      <NamesCtx.Provider value={{ card: cardNames, player: nameOf }}>
+      <LayoutGroup>
       <FreshCtx.Provider value={fresh}>
-        <div className={`fixed inset-x-0 bottom-0 grid grid-rows-[auto_auto_minmax(0,1fr)] gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
+        <div className={`fixed inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
           {/* Top bar: turn, phase, whose turn, controls */}
           <header className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
             <Link href="/play" className="text-sm text-[var(--muted)] hover:underline">← Play</Link>
@@ -352,7 +409,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
           ) : (
           /* What just happened, right above the board */
           <div className="flex min-h-[2.75rem] items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
@@ -386,6 +443,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   <Seat
                     key={p.id}
                     you={playing && p.id === info?.you}
+                    order={turnOrder.indexOf(p.id) + 1 || undefined}
                     span={playing && p.id === info?.you ? Math.max(1, n - 1) : undefined}
                     p={p}
                     name={playing && p.id === info?.you ? "You" : seatName(p.id)}
@@ -405,6 +463,32 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   />
                 );
               })}
+              <AnimatePresence>
+                {banner && (
+                  <motion.div
+                    key={banner.key}
+                    initial={{ opacity: 0, scale: 0.85, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 1.05, transition: { duration: 0.3 } }}
+                    transition={{ type: "spring", stiffness: 300, damping: 26 }}
+                    className="pointer-events-none absolute left-1/2 top-[38%] z-30 -translate-x-1/2 -translate-y-1/2 rounded-2xl border-2 border-[var(--accent)] bg-[var(--panel)]/95 px-8 py-4 text-center shadow-2xl"
+                  >
+                    <div className="text-2xl font-bold">{banner.title}</div>
+                    {banner.sub && <div className="mt-0.5 text-sm text-[var(--muted)]">{banner.sub}</div>}
+                    {banner.order && (
+                      <div className="mt-2 flex items-center justify-center gap-1.5 text-sm">
+                        {banner.order.map((pid, i) => (
+                          <span key={pid} className="flex items-center gap-1.5">
+                            {i > 0 && <span className="text-[var(--muted)]">→</span>}
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: SEAT_COLORS[pid % 4] }}>{i + 1}</span>
+                            <span className="font-medium">{nameOf(pid)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
               {playing && state && (() => {
                 const me = state.players.find((p) => p.id === info?.you);
                 return me ? <HandDock cards={me.hand} span={Math.max(1, n - 1)} /> : null;
@@ -415,7 +499,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   <ol className="max-h-56 space-y-1.5 overflow-y-auto">
                     {state.stack.map((s, i) => (
                       <li key={`${s.id}-${i}`} className="flex gap-2 text-xs">
-                        {s.card && <CardTile card={{ id: s.id ?? -i, name: s.card }} size="sm" />}
+                        {s.card && <CardTile card={{ id: s.id ?? -i, name: s.card }} size="sm" fly={s.id !== null && !onField.has(s.id)} />}
                         <div className="min-w-0">
                           <div className="flex items-center gap-1 font-medium">{s.player !== null && <Dot seat={s.player} />}{s.card}</div>
                           <div className="line-clamp-3 text-[var(--muted)]">{s.text}</div>
@@ -456,6 +540,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 @keyframes ctpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) } }
 @keyframes ctflash { 0%, 100% { box-shadow: none } 20% { box-shadow: 0 0 0 3px var(--flash), 0 0 24px var(--flash) } }`}</style>
       </FreshCtx.Provider>
+      </LayoutGroup>
+      </NamesCtx.Provider>
       </PlayCtx.Provider>
     </CardPreviewProvider>
   );
@@ -480,6 +566,7 @@ type Player = TableState["players"][number];
 
 function Seat({
   you = false,
+  order,
   span,
   p,
   name,
@@ -491,6 +578,7 @@ function Seat({
   onCause,
 }: {
   you?: boolean;
+  order?: number;
   span?: number;
   p: Player;
   name: string;
@@ -550,6 +638,11 @@ function Seat({
 
       {/* Header: name, life, counts */}
       <div className="flex items-center gap-2 border-b border-[var(--line)] px-2.5 py-1">
+        {order !== undefined && (
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: color }} title={`Turn order: ${order}${["st", "nd", "rd"][order - 1] ?? "th"}`}>
+            {order}
+          </span>
+        )}
         {play && (!you || pickPlayer) ? (
           <button
             onClick={() => play.act({ kind: "player", id: p.id })}
@@ -623,6 +716,7 @@ function Seat({
       )}
 
       {/* Zones: each is one row that scrolls sideways when crowded, so the seat keeps its size */}
+      <SideCtx.Provider value={{ you }}>
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
         {(showHand || pile) && (
           <div className="rounded bg-[var(--bg)] p-1.5">
@@ -648,6 +742,7 @@ function Seat({
           </div>
         </Zone>
       </div>
+      </SideCtx.Provider>
     </section>
   );
 }
@@ -664,21 +759,49 @@ function Zone({ label, children }: { label: React.ReactNode; children: React.Rea
 function CardRow({ cards, size = "md", empty, attached }: { cards: TableCard[]; size?: "sm" | "md" | "lg"; empty?: string; attached?: Map<number, TableCard[]> }) {
   if (!cards.length) return empty ? <span className="text-xs text-[var(--muted)]">{empty}</span> : null;
   return (
-    <div className="flex items-end gap-1.5 overflow-x-auto pb-1.5 pt-1">
-      {cards.map((c) => (
-        <div key={c.id} className="flex shrink-0 flex-col items-center">
-          <CardTile card={c} size={size} />
-          {attached?.get(c.id)?.map((a) => (
-            <span key={a.id} className="mt-0.5 max-w-[80px] truncate rounded bg-[var(--bg)] px-1 text-[10px]" title={a.name}>+ {a.name}</span>
-          ))}
-        </div>
-      ))}
+    <div className="flex items-end gap-1.5 overflow-x-auto pb-1.5 pt-4">
+      <AnimatePresence initial={false}>
+        {cards.map((c) => (
+          <div key={c.id} className="flex shrink-0 flex-col items-center">
+            <CardTile card={c} size={size} />
+            <CombatLabel card={c} />
+            {attached?.get(c.id)?.map((a) => (
+              <span key={a.id} className="mt-0.5 max-w-[80px] truncate rounded bg-[var(--bg)] px-1 text-[10px]" title={a.name}>+ {a.name}</span>
+            ))}
+          </div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
 
 /** One card: its image when known (tokens get a text tile), sideways when tapped, with P/T and counters. */
-function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" | "lg" | "xl" }) {
+/** "⚔ Kaalia" under an attacker, "🛡 Goblin Token" under a blocker. */
+function CombatLabel({ card }: { card: TableCard }) {
+  const names = useContext(NamesCtx);
+  const side = useContext(SideCtx);
+  const text = card.blocking?.length
+    ? `🛡 ${card.blocking.map((id) => names.card.get(id) ?? "?").join(", ")}`
+    : card.attacking && card.attackingPlayer !== undefined
+      ? `⚔ ${names.player(card.attackingPlayer)}`
+      : null;
+  if (!text) return null;
+  return (
+    <motion.span
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      // Opponents' attackers slide down toward you; keep the label clear of the card.
+      style={{ marginTop: side.you ? 4 : 16 }}
+      className={`max-w-[90px] truncate rounded px-1 text-[10px] font-semibold ${card.blocking?.length ? "bg-sky-600 text-white" : "bg-[var(--bad)] text-white"}`}
+      title={text}
+    >
+      {text}
+    </motion.span>
+  );
+}
+
+function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "sm" | "md" | "lg" | "xl"; fly?: boolean }) {
+  const side = useContext(SideCtx);
   const preview = useCardPreview();
   const fresh = useContext(FreshCtx).has(card.id);
   const play = useContext(PlayCtx);
@@ -691,7 +814,14 @@ function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" |
     ? { onMouseEnter: (e: React.MouseEvent) => preview.show(card.name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
     : {};
   return (
-    <div
+    <motion.div
+      // The same card keeps one identity everywhere, so it glides from hand to stack to battlefield.
+      layoutId={fly && card.id > 0 ? `card-${card.id}` : undefined}
+      layout={fly && card.id > 0 ? "position" : undefined}
+      initial={{ opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1, y: card.attacking ? (side.you ? -12 : 12) : card.blocking?.length ? (side.you ? -6 : 6) : 0 }}
+      exit={{ opacity: 0, scale: 0.4, transition: { duration: 0.25 } }}
+      transition={SPRING}
       className={`relative shrink-0 ${play ? "cursor-pointer" : ""}`}
       style={box}
       title={img ? undefined : card.name}
@@ -699,7 +829,7 @@ function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" |
       onClick={play && card.id > 0 ? () => play.act({ kind: "card", id: card.id }) : undefined}
     >
       <div
-        className={`absolute left-1/2 top-1/2 overflow-hidden rounded-[4px] border transition-transform duration-300 ${
+        className={`absolute left-1/2 top-1/2 overflow-hidden rounded-[4px] border transition-transform duration-500 ease-out ${
           mark === "chosen" ? "ring-4 ring-yellow-400" : mark === "pick" ? "ring-[3px] ring-[var(--accent)] animate-pulse" : mark === "play" ? "ring-[3px] ring-[var(--ok)]" : card.attacking ? "ring-2 ring-[var(--bad)]" : ""
         }`}
         style={{
@@ -734,7 +864,7 @@ function CardTile({ card, size = "md" }: { card: TableCard; size?: "sm" | "md" |
           {Object.values(card.counters).reduce((a, b) => a + b, 0)}
         </span>
       )}
-    </div>
+    </motion.div>
   );
 }
 
@@ -785,7 +915,9 @@ function HandDock({ cards, span }: { cards: TableCard[]; span: number }) {
       </div>
       {cards.length ? (
         <div className="flex items-end gap-2 overflow-x-auto pb-1.5 pt-1.5">
-          {cards.map((c) => <CardTile key={c.id} card={c} size="xl" />)}
+          <AnimatePresence initial={false}>
+            {cards.map((c) => <CardTile key={c.id} card={c} size="xl" />)}
+          </AnimatePresence>
         </div>
       ) : (
         <div className="py-3 text-xs text-[var(--muted)]">Empty</div>
@@ -839,7 +971,7 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
 }
 
 /** What Forge is asking you now, in plain words, with what's on the stack, your floating mana and the buttons. */
-function PromptBar({ prompt, state, you, seatName, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
+function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
   for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.command, ...(p.id === you?.id ? p.hand : [])]) onTable.add(c.id);
@@ -858,7 +990,7 @@ function PromptBar({ prompt, state, you, seatName, live, act, recent, finished }
           <div className="flex items-center gap-2" title="The stack: the top one resolves first">
             {stack.slice(0, 3).map((it, i) => (
               <div key={`${it.id}-${i}`} className={`flex items-center gap-1.5 ${i ? "opacity-60" : ""}`}>
-                {it.card && <CardTile card={{ id: it.id ?? -1 - i, name: it.card }} size={i ? "sm" : "md"} />}
+                {it.card && <CardTile card={{ id: it.id ?? -1 - i, name: it.card }} size={i ? "sm" : "md"} fly={it.id !== null && !onField.has(it.id)} />}
                 {i === 0 && (
                   <div className="max-w-56 text-xs">
                     <div className="flex items-center gap-1 font-semibold">{it.player !== null && <Dot seat={it.player} />}{it.player === you?.id ? "You" : it.player !== null ? seatName(it.player) : ""}</div>

@@ -342,6 +342,10 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   - Mana: OK pays automatically ("Auto"); click a land or a mana chip to pay yourself.
   - Cards you have to choose from that aren't on the table (a library search, a graveyard) appear in a row in the bar.
   - Other decisions (choose cards, order triggers, yes/no, a number) open a dialog.
+  - Forge flips a coin for who chooses the first player; a banner then shows who goes first and the turn order
+    (clockwise: you, then the opponents left to right), and each seat has its number. A short banner marks each new turn.
+  - Cards move: they glide from your hand to the stack to the battlefield, tap and untap smoothly, fade out when they
+    leave, and attackers slide toward their target with "⚔ who" under them; blockers show "🛡 what they block".
   - The game opens full screen (press F or the button in the header to switch). Opponents' speed can be changed in
     the header; Concede and Leave are there too. Combat damage among several blockers
     is assigned automatically (lethal to each in order, the rest to the last, or to the player with trample).
