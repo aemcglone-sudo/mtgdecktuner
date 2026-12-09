@@ -46,6 +46,7 @@ function WinConCard({ w, chosen, rank, isFirst, onToggle, onPrimary }: { w: WinC
                 {rank === "primary" ? "Primary" : "Backup"}
               </span>
             )}
+            {rank && <span className="text-[11px] text-[var(--muted)]">{w.kind === "strategy" ? "strategy" : "way to close"}</span>}
             <span className="font-semibold">{w.title}</span>
             <Badge tone={TONE[w.strength]}>{LABEL[w.strength]}</Badge>
             <span className="text-[11px] text-[var(--muted)]">{SOURCE[w.source]}</span>
@@ -132,7 +133,7 @@ export function WinConsPanel({
         </button>
       </div>
       <p className="text-sm text-[var(--muted)]">
-        Pick one <b>primary</b> plan, plus backups if you like. Tuning builds toward the primary and never cuts its key cards; backups stay possible (their finishers are kept) but get no new cards. Forge&apos;s AI may not play your plan well, so simulation evidence never counts these cards against the deck.
+        Pick one <b>primary</b> plan, usually the deck&apos;s strategy, plus backups if you like (a combo or another way to close). Tuning builds toward the primary and never cuts its key cards; backups stay possible (their finishers are kept) but get no new cards. Forge&apos;s AI may not play your plan well, so simulation evidence never counts these cards against the deck.
       </p>
 
       {chosen.length > 0 ? (
@@ -164,9 +165,21 @@ export function WinConsPanel({
             {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
             {!suggestions && !error && <p className="text-sm text-[var(--muted)]">Reading the cards…</p>}
             {suggestions && others.length === 0 && <p className="text-sm text-[var(--muted)]">{chosen.length ? "You've chosen every suggestion." : "The app found no clear win condition in the card text. Ask Claude, or write your own below."}</p>}
-            <ul className="space-y-2">
-              {others.map((w) => <WinConCard key={w.id} w={w} chosen={false} isFirst={chosen.length === 0} onToggle={() => toggle(w)} />)}
-            </ul>
+            {[
+              { label: "The deck's strategy", note: "what it's built to do every game, and how that wins", items: others.filter((w) => w.kind === "strategy") },
+              { label: "Ways to close the game", note: "combos, alternate wins and combat: good backups", items: others.filter((w) => w.kind !== "strategy") },
+            ]
+              .filter((g) => g.items.length)
+              .map((g) => (
+                <div key={g.label} className="mt-3">
+                  <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                    {g.label} <span className="font-normal normal-case tracking-normal">· {g.note}</span>
+                  </h4>
+                  <ul className="space-y-2">
+                    {g.items.map((w) => <WinConCard key={w.id} w={w} chosen={false} isFirst={chosen.length === 0} onToggle={() => toggle(w)} />)}
+                  </ul>
+                </div>
+              ))}
           </div>
 
           <form

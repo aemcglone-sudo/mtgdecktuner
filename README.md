@@ -117,7 +117,13 @@ remembered in this browser and applied before the page draws.
 
 ### How this deck wins (deck page → Overview)
 
-- The app reads every card's rules text and suggests the ways the deck can win, each with the cards it relies on:
+- The app reads every card's rules text and suggests, first, **the deck's strategy**: what it's built to do every
+  game. It looks for the theme the payoffs and the commander share (extra card draw, spellslinger, aristocrats,
+  tokens, +1/+1 counters, lifegain, artifacts, enchantress, landfall, graveyard, blink, theft, tribal, "any number
+  of" engines), and says which cards make it happen, what the payoffs give you (Treasure, tokens, cards, removal…)
+  and how that closes the game, naming the combos that fit. E.g. "Extra card draw, led by Bard, King of Dale …
+  closes by flooding the board, then Moonshaker Cavalry; or Faerie Mastermind + Smothering Tithe + Bard".
+- Then **ways to close the game**, each with the cards it relies on:
   "any number of" engines (e.g. 19 Sphinx's Approach and the Sphinxes it fetches), emptying your own library into
   Thassa's Oracle / Jace / Laboratory Maniac, Commander Spellbook combos, other "you win the game" cards, poison,
   draining the table, milling opponents, commander damage, going wide with tokens, and combat.

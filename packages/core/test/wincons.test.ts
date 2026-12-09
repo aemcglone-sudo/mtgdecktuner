@@ -56,7 +56,7 @@ describe("suggestWinCons", () => {
     const engine = wins.find((w) => w.id === "engine:Sphinx's Approach")!;
     const empty = wins.find((w) => w.id === "empty-library")!;
     const [p, b] = winConLines([engine, empty]);
-    expect(p).toMatch(/^- PRIMARY: Sphinx's Approach engine: .*Key cards \(never cut\): Sphinx's Approach/);
+    expect(p).toMatch(/^- PRIMARY strategy: Sphinx's Approach engine: .*Key cards \(never cut\): Sphinx's Approach/);
     expect(b).toMatch(/^- BACKUP: .*Never cut: Thassa's Oracle\..*may be trimmed.*Unesh/);
   });
 
@@ -70,5 +70,44 @@ describe("suggestWinCons", () => {
       expect(out.length).toBeGreaterThan(0);
       for (const w of out) expect(w.keyCards.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("deck strategy", () => {
+  const C = "Creature — ";
+  const cards = [
+    mk("Faerie Mastermind", `${C}Faerie Rogue`, "Flash\nFlying\nWhenever an opponent draws their second card each turn, you draw a card.\n{3}{U}: Each player draws a card.", { keywords: ["Flying"] }),
+    mk("Bard, King of Dale", `Legendary ${C}Human Noble Archer`, "Reach, vigilance\nIf you would draw a card except the first one you draw in each of your draw steps, draw two cards instead.\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead."),
+    mk("Gleaming Splendor", "Enchantment", "Whenever an opponent draws their second card each turn, you create a Treasure token.\n{2}{W}: Two target players each draw a card."),
+    mk("Notion Thief", `${C}Human Rogue`, "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card."),
+    mk("Smothering Tithe", "Enchantment", "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."),
+    mk("Mischievous Mystic", `${C}Human Wizard`, "Flying\nWhenever you draw your second card each turn, create a 1/1 blue Faerie creature token with flying.", { keywords: ["Flying"] }),
+    mk("Daughter of the Deep", `${C}Merfolk Noble`, "Whenever you draw your second card each turn, create a 1/1 blue Merfolk creature token.\n{U}, {T}: Target Merfolk can't be blocked this turn."),
+    mk("Emrakul's Messenger", `${C}Eldrazi Faerie Rogue`, "Devoid\nFlying\nWhenever you draw your second card each turn, create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\"", { keywords: ["Flying"] }),
+    mk("M.O.D.O.K., Evil Intellect", `Legendary Artifact ${C}Villain`, "Flying\nWhenever you draw your second card each turn, target opponent sacrifices a nontoken creature of their choice.", { keywords: ["Flying"] }),
+    mk("Moonshaker Cavalry", `${C}Spirit Knight`, "Flying\nWhen this creature enters, creatures you control gain flying and get +X/+X until end of turn, where X is the number of creatures you control.", { keywords: ["Flying"], cmc: 8 }),
+    mk("Kami of the Crescent Moon", `Legendary ${C}Spirit`, "At the beginning of each player's draw step, that player draws an additional card."),
+    ...Array.from({ length: 12 }, (_, i) => mk(`Filler ${i}`, `${C}Human`, "Vigilance")),
+  ];
+  const combo = { id: "c1", cards: ["Faerie Mastermind", "Smothering Tithe", "Bard, King of Dale"], produces: ["Infinite card draw for all players"], requires: [], relevant: true } as unknown as import("../src/index").SpellbookCombo;
+  const wins = suggestWinCons(cards.map((c) => entry(c)), [combo]);
+
+  it("names the draw strategy first, with its payoffs, rewards and how it closes", () => {
+    const s = wins[0]!;
+    expect(s.kind).toBe("strategy");
+    expect(s.id).toBe("strategy:draw");
+    expect(s.how).toMatch(/Treasure/);
+    expect(s.how).toMatch(/creature tokens/);
+    expect(s.how).toMatch(/Makes it happen: .*Notion Thief/);
+    expect(s.how).toMatch(/finish with Moonshaker Cavalry/);
+    expect(s.how).toMatch(/Faerie Mastermind \+ Smothering Tithe \+ Bard/);
+    expect(s.keyCards).toEqual(expect.arrayContaining(["Mischievous Mystic", "Kami of the Crescent Moon", "Moonshaker Cavalry"]));
+    expect(s.finishers).toContain("Moonshaker Cavalry");
+  });
+
+  it("keeps combos as ways to close, after the strategy", () => {
+    const i = wins.findIndex((w) => w.id === "combo:c1");
+    expect(i).toBeGreaterThan(0);
+    expect(wins[i]!.kind).toBe("finish");
   });
 });

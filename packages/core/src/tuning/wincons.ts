@@ -18,6 +18,11 @@ export interface WinCon {
    * these are protected, so tuning can trim its supporting cards to make room for the primary plan.
    */
   finishers?: string[];
+  /**
+   * "strategy": what the deck is built to do every game (its engine, payoffs and how that closes).
+   * "finish": one specific way a game ends (a combo, an alternate win, combat).
+   */
+  kind?: "strategy" | "finish";
   /** How much of the deck points this way: "strong" (built around it), "some", or "a little". */
   strength: "strong" | "some" | "a little";
   source: "app" | "claude" | "you";
@@ -71,6 +76,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
         (fetches ? ` It puts ${fetches[1]} cards onto the battlefield (${payoffs.length} in the deck), and those win the game.` : ""),
       keyCards: [i.card.name, ...payoffs.map((p) => p.card.name)],
       finishers: [i.card.name],
+      kind: "strategy",
       strength: "strong",
       source: "app",
     });
@@ -214,10 +220,221 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
     });
   }
 
+  // 11. The deck's strategy: what it's built to do (themes the payoffs and the commander point at),
+  // and how that closes the game.
+  const finishes = out.filter((w) => w.kind !== "strategy").map((w) => ({ ...w, kind: "finish" as const }));
+  const strategies = [...out.filter((w) => w.kind === "strategy"), ...suggestStrategies(items, commanders, finishes, anthems)];
+
   const rank = { strong: 0, some: 1, "a little": 2 } as const;
-  return out
-    .map((w) => ({ ...w, keyCards: [...new Set(w.keyCards)], finishers: [...new Set(w.finishers ?? [])] }))
-    .sort((a, b) => rank[a.strength] - rank[b.strength]);
+  const tidy = (w: WinCon) => ({ ...w, keyCards: [...new Set(w.keyCards)], finishers: [...new Set(w.finishers ?? [])] });
+  return [...strategies.map(tidy), ...finishes.map(tidy).sort((a, b) => rank[a.strength] - rank[b.strength])];
+}
+
+interface Theme {
+  id: string;
+  /** Title, e.g. "Card-draw engine". */
+  name: string;
+  /** What the deck does, for the start of the description. */
+  plan: string;
+  /** Cards that pay off the theme (usually "Whenever …" triggers). */
+  payoff: RegExp;
+  /** Cards that make the theme happen. */
+  enabler?: RegExp;
+  enablerType?: RegExp;
+  /** Payoffs needed before the theme counts (fewer when the commander is part of it). */
+  min?: number;
+}
+
+const THEMES: Theme[] = [
+  {
+    id: "draw",
+    name: "Extra card draw",
+    plan: "Make players draw extra cards and get paid for every draw",
+    payoff: /whenever (?:you|an opponent|a player|each player|another player)\b[^.]{0,60}? draws? (?:a card|(?:their|your) (?:second|third) card|one or more cards|cards)|whenever you draw/i,
+    enabler: /\b(?:each player|each opponent|target player|two target players|target opponent)(?: each)? draws?\b|would draw a card|draws? an additional card|\bdraw (?:two|three|four|X|that many) cards\b|draws? cards equal/i,
+  },
+  {
+    id: "spells",
+    name: "Spellslinger",
+    plan: "Cast lots of instants and sorceries and get paid for each one",
+    payoff: /whenever you cast (?:an?|your (?:first|second)) (?:instant|sorcery|noncreature)|whenever you cast or copy an instant/i,
+    enablerType: /\b(?:Instant|Sorcery)\b/,
+  },
+  {
+    id: "aristocrats",
+    name: "Sacrifice for value (aristocrats)",
+    plan: "Sacrifice your own creatures on purpose and get paid when they die",
+    payoff: /whenever (?:a|another|one or more)(?: other)? (?:nontoken )?creatures?(?: you control)? (?:dies|die)\b|whenever you sacrifice/i,
+    enabler: /\bsacrifice (?:a|another|any number of) (?:creature|permanent|artifact)s?\b/i,
+  },
+  {
+    id: "tokens",
+    name: "Go wide with tokens",
+    plan: "Fill the board with tokens and get paid for each one",
+    payoff: /whenever (?:one or more )?(?:creature )?tokens?[^.]{0,30} enters?|twice that many (?:of those )?tokens|tokens you control get \+|for each (?:creature )?token you control/i,
+    enabler: /\bcreate (?:a|an|two|three|four|five|X|\d+|that many) [^.]*tokens?\b/i,
+  },
+  {
+    id: "counters",
+    name: "+1/+1 counters",
+    plan: "Spread +1/+1 counters around and get paid for them",
+    payoff: /whenever (?:one or more )?\+1\/\+1 counters?|(?:that many|twice that many|additional|one more) \+1\/\+1 counters?|with (?:a|one or more) \+1\/\+1 counters? on (?:it|them)|\bproliferate\b/i,
+    enabler: /\bput (?:a|an|two|three|X|\w+) \+1\/\+1 counters?/i,
+  },
+  {
+    id: "lifegain",
+    name: "Lifegain",
+    plan: "Gain life over and over and get paid each time",
+    payoff: /whenever you gain life/i,
+    enabler: /\byou gain (?:\d+|X|that much) life\b|\blifelink\b/i,
+  },
+  {
+    id: "artifacts",
+    name: "Artifacts",
+    plan: "Play lots of artifacts and get paid for each one",
+    payoff: /whenever (?:an|another|one or more)(?: nontoken)? artifacts?(?: you control)? (?:enters?|is put)|whenever you cast an artifact|for each artifact you control/i,
+    enablerType: /\bArtifact\b/,
+  },
+  {
+    id: "enchantments",
+    name: "Enchantress",
+    plan: "Play lots of enchantments and get paid for each one",
+    payoff: /whenever you cast an enchantment|whenever (?:an|another) enchantment(?: you control)? enters|for each enchantment you control/i,
+    enablerType: /\bEnchantment\b/,
+  },
+  {
+    id: "landfall",
+    name: "Landfall",
+    plan: "Put extra lands onto the battlefield and get paid each time",
+    payoff: /whenever a land(?: you control)? enters|\blandfall\b/i,
+    enabler: /play an additional land|search your library for [^.]*land cards?[^.]*(?:onto the battlefield|into your hand)|put (?:a|up to \w+) land cards? [^.]*onto the battlefield/i,
+  },
+  {
+    id: "graveyard",
+    name: "Graveyard value (reanimator)",
+    plan: "Fill your graveyard, then bring the best cards back",
+    payoff: /from (?:your|a) graveyard (?:to|onto) the battlefield|cast [^.]{0,40}from your graveyard/i,
+    enabler: new RegExp(`${SELF_MILL.source}|\\bdiscard (?:a|two|three|any number of) cards?`, "i"),
+  },
+  {
+    id: "blink",
+    name: "Blink and enter triggers",
+    plan: "Exile and return your own creatures to reuse their enter triggers",
+    payoff: /^(?:[^.]*\.\s)?When [^.]* enters/,
+    enabler: /exile (?:another |up to \w+ )?(?:other )?target (?:[^.]*?)(?:you control|creature)[^.]*(?:then )?return (?:it|that card|those cards|them) to the battlefield|return (?:it|that card|those cards) to the battlefield under (?:its|their) owner's control/i,
+    min: 8,
+  },
+  {
+    id: "theft",
+    name: "Steal their stuff",
+    plan: "Take control of and use your opponents' cards",
+    payoff: /\bgain control of\b|cast [^.]* (?:spells? )?(?:from among|you don't own|an opponent owns)|exiled with [^.]* you may (?:play|cast)/i,
+  },
+];
+
+const REWARDS: Array<[RegExp, string]> = [
+  [/Treasure token/i, "Treasure"],
+  [/create [^.]*creature tokens?|create [^.]*\d+\/\d+ [^.]*token/i, "creature tokens"],
+  [/\byou draw (?:a|that many|two) cards?\b|\bdraw a card\b/i, "cards"],
+  [/sacrifices? (?:a|an) [^.]*of their choice|destroy target|exile target [^.]*(?:an opponent controls|creature)/i, "removal"],
+  [/loses? (?:\d+|X|that much) life|deals? (?:\d+|X) damage/i, "damage"],
+  [/\+1\/\+1 counters?/i, "+1/+1 counters"],
+  [/you gain (?:\d+|X|that much) life/i, "life"],
+  [/\badd \{|\badd (?:one|two|X) mana/i, "mana"],
+];
+
+/** The themes this deck is built around, best first, each with how it closes. */
+function suggestStrategies(items: Item[], commanders: Card[], finishes: WinCon[], pumps: Item[]): WinCon[] {
+  const count = (xs: Item[]) => xs.reduce((a, i) => a + i.qty, 0);
+  const cmdNames = new Set(commanders.map((c) => c.name));
+  const nonland = items.filter((i) => !isLand(i.card));
+  const scored: Array<{ w: WinCon; score: number }> = [];
+
+  const closing = (cards: Set<string>, payoffs: Item[]) => {
+    const makesCreatures = payoffs.some((i) => /create [^.]*creature tokens?|\d+\/\d+ [^.]*creature token/i.test(i.text));
+    const massPump = pumps.length ? pumps : items.filter((i) => /creatures you control (?:gain [^.]* and )?get \+/i.test(i.text));
+    const combos = finishes.filter((f) => f.id.startsWith("combo:") && f.keyCards.some((n) => cards.has(n)));
+    const other = finishes
+      .filter((f) => !f.id.startsWith("combo:") && f.id !== "combat" && f.id !== "go-wide")
+      .map((f) => ({ f, n: f.keyCards.filter((n) => cards.has(n)).length }))
+      .filter((x) => x.n >= 2)
+      .sort((a, b) => b.n - a.n)[0]?.f;
+    const parts: string[] = [];
+    const closers: string[] = [];
+    if (makesCreatures) {
+      parts.push(`flood the board with creatures, then attack${massPump.length ? ` and finish with ${list(massPump.map((i) => short(i.card.name)), 2)}` : ""}`);
+      closers.push(...massPump.slice(0, 2).map((i) => i.card.name));
+    }
+    if (other) {
+      parts.push(other.title.charAt(0).toLowerCase() + other.title.slice(1));
+      closers.push(...(other.finishers ?? []));
+    }
+    if (combos.length) {
+      parts.push(`combos that fit the plan (${combos.slice(0, 2).map((c) => c.keyCards.map(short).join(" + ")).join("; ")}${combos.length > 2 ? ` and ${combos.length - 2} more` : ""})`);
+      closers.push(...combos[0]!.keyCards);
+    }
+    if (!parts.length) parts.push("the card advantage it builds, then combat");
+    return { text: `Closes the game: ${parts.join("; or ")}.`, closers };
+  };
+
+  for (const t of THEMES) {
+    const payoffs = nonland.filter((i) => t.payoff.test(i.text));
+    const enablers = nonland.filter((i) => !payoffs.includes(i) && ((t.enabler && t.enabler.test(i.text)) || (t.enablerType && t.enablerType.test(i.card.typeLine))));
+    const cmd = commanders.some((c) => t.payoff.test(txt(c)) || (t.enabler?.test(txt(c)) ?? false));
+    const min = t.min ?? 3;
+    if (count(payoffs) < (cmd ? 1 : min)) continue;
+    // Type-based enablers (every instant, every artifact) are plentiful; count them for less.
+    const score = count(payoffs) * 2 + Math.min(count(enablers), 12) * (t.enablerType ? 0.3 : 0.6) + (cmd ? 6 : 0);
+    if (score < 7) continue;
+    const rewards = REWARDS.filter(([re]) => payoffs.some((i) => re.test(i.text.replace(t.payoff, "")))).map(([, r]) => r);
+    const cards = new Set([...payoffs, ...enablers].map((i) => i.card.name));
+    const close = closing(cards, payoffs);
+    const lead = commanders.find((c) => t.payoff.test(txt(c)) || (t.enabler?.test(txt(c)) ?? false));
+    const keyEnablers = t.enablerType ? [] : enablers;
+    scored.push({
+      score,
+      w: {
+        id: `strategy:${t.id}`,
+        title: lead ? `${t.name}, led by ${short(lead.name)}` : t.name,
+        how:
+          `${t.plan}${rewards.length ? ` (${list(rewards, 6)})` : ""}. ` +
+          (keyEnablers.length ? `Makes it happen: ${list(keyEnablers.map((i) => short(i.card.name)), 4)}. ` : t.enablerType ? `${count(enablers)} ${t.name === "Spellslinger" ? "instants and sorceries" : `${t.enablerType.source.replace(/\\b/g, "").toLowerCase()}s`} feed it. ` : "") +
+          `Payoffs: ${list(payoffs.map((i) => short(i.card.name)), 5)}. ${close.text}`,
+        keyCards: [...commanders.filter((c) => cmdNames.has(c.name) && lead === c).map((c) => c.name), ...payoffs.map((i) => i.card.name), ...keyEnablers.map((i) => i.card.name), ...close.closers],
+        finishers: [...close.closers, ...payoffs.slice(0, 2).map((i) => i.card.name)],
+        kind: "strategy",
+        strength: strength(score, 10, 16),
+        source: "app",
+      },
+    });
+  }
+
+  // Tribal: a creature type that most of the creatures share.
+  const creatures = items.filter((i) => isCreature(i.card));
+  const types = new Map<string, Item[]>();
+  for (const i of creatures) for (const t of (i.card.typeLine.split("—")[1] ?? "").trim().split(/\s+/).filter(Boolean)) types.set(t, [...(types.get(t) ?? []), i]);
+  const [tribe, members] = [...types].sort((a, b) => count(b[1]) - count(a[1]))[0] ?? [];
+  const lords = tribe ? nonland.filter((i) => new RegExp(`\\b(?:other )?${tribe}s?\\b[^.]*(?:you control get|you cast cost|spells? you cast)|(?:whenever (?:a|an|another)|or another) ${tribe}\\b|for each ${tribe}\\b|choose a creature type`, "i").test(i.text)) : [];
+  // A shared type only counts as a plan when cards reward it, or nearly every creature has it.
+  if (tribe && members && count(members) >= 12 && (lords.length >= 2 || count(members) >= count(creatures) * 0.7)) {
+    const cards = new Set(members.map((i) => i.card.name));
+    const close = closing(cards, members);
+    scored.push({
+      score: count(members) / 2 + lords.length * 2,
+      w: {
+        id: `strategy:tribal:${tribe}`,
+        title: `${tribe} tribal`,
+        how: `Play ${tribe} creatures (${count(members)} in the deck)${lords.length ? ` and the cards that reward them (${list(lords.map((i) => short(i.card.name)), 4)})` : ""}. ${close.text}`,
+        keyCards: [...lords, ...members].map((i) => i.card.name),
+        finishers: [...close.closers, ...lords.slice(0, 2).map((i) => i.card.name)],
+        kind: "strategy",
+        strength: strength(count(members), 16, 24),
+        source: "app",
+      },
+    });
+  }
+
+  return scored.sort((a, b) => b.score - a.score).slice(0, 3).map((x) => x.w);
 }
 
 /** Card names from the deck mentioned in your own words, so a written win con protects them too. */
@@ -251,9 +468,10 @@ export function winConProtection(chosen: WinCon[]): Array<[card: string, why: st
 /** The chosen win cons as prompt text for Claude: the first is the primary plan, the rest are backups. */
 export function winConLines(chosen: WinCon[]): string[] {
   return chosen.map((w, i) => {
-    if (i === 0) return `- PRIMARY: ${w.title}: ${w.how}${w.keyCards.length ? ` Key cards (never cut): ${w.keyCards.join(", ")}.` : ""}`;
+    const what = w.kind === "strategy" ? " strategy" : "";
+    if (i === 0) return `- PRIMARY${what}: ${w.title}: ${w.how}${w.keyCards.length ? ` Key cards (never cut): ${w.keyCards.join(", ")}.` : ""}`;
     const fin = protectedByWinCon(w, false);
     const rest = w.keyCards.filter((n) => !fin.includes(n));
-    return `- BACKUP: ${w.title}: ${w.how} Never cut: ${fin.join(", ") || "(none)"}.${rest.length ? ` Its other cards may be trimmed to make room for the primary plan: ${rest.join(", ")}.` : ""}`;
+    return `- BACKUP${what}: ${w.title}: ${w.how} Never cut: ${fin.join(", ") || "(none)"}.${rest.length ? ` Its other cards may be trimmed to make room for the primary plan: ${rest.join(", ")}.` : ""}`;
   });
 }
