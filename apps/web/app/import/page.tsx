@@ -243,7 +243,7 @@ export default function ImportPage() {
                   onChange={(e) => run({ commanders: [e.target.value], rules: undefined })}
                 >
                   {!v.commanders.length && <option value="">choose…</option>}
-                  {data.entries.map((e) => (
+                  {data.entries.filter((e, i, xs) => xs.findIndex((x) => x.inputName === e.inputName) === i).map((e) => (
                     <option key={e.inputName} value={e.inputName}>
                       {e.card?.name ?? e.inputName}
                     </option>
@@ -293,8 +293,8 @@ export default function ImportPage() {
               <div className="rounded-md border border-[var(--line)] bg-[var(--panel)] p-4">
                 <h2 className="text-sm font-semibold mb-2">Names Scryfall could not find</h2>
                 <ul className="space-y-1 text-sm">
-                  {unresolved.map((e) => (
-                    <li key={e.inputName}>
+                  {unresolved.map((e, i) => (
+                    <li key={`${i}-${e.inputName}`}>
                       <span className="font-mono">{e.inputName}</span>
                       {e.suggestions?.length ? (
                         <span className="text-[var(--muted)]">
@@ -342,11 +342,11 @@ export default function ImportPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.entries.map((e) => {
+                  {data.entries.map((e, i) => {
                     const name = e.card?.name ?? e.inputName;
                     const codes = flagged.get(name) ?? [];
                     return (
-                      <tr key={e.inputName} className="border-b border-[var(--line)] last:border-0 align-top">
+                      <tr key={`${i}-${e.inputName}`} className="border-b border-[var(--line)] last:border-0 align-top">
                         <td className="p-2 tabular-nums">{e.quantity}</td>
                         <td className="p-2">
                           {e.card ? (
