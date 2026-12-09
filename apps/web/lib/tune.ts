@@ -1,4 +1,4 @@
-import { planText, winConKeyCards } from "./wincons";
+import { planText, winConCards } from "./wincons";
 import {
   DEFAULT_NEVER_CUT,
   newFailuresAfterSwap,
@@ -108,8 +108,8 @@ export async function generateSuggestion(
   let sim: { evidence: SimEvidence; roles: Role[]; meta: NonNullable<Suggestion["sim"]> } | undefined;
   const rolesOf = (n: string) => a.audit.cards.find((c) => c.name === n)?.classification.roles;
   // Key cards of the chosen win conditions are protected like rule-protected cards, with the reason shown.
-  const winConCards: Array<[string, string]> = (deck.settings.winCons ?? []).flatMap((w) => w.keyCards.map((n): [string, string] => [n, `win condition: ${w.title}`]));
-  const protectedCards: Array<[string, string]> = [...a.protectedCards, ...winConCards.filter(([n]) => !a.protectedCards.some(([m]) => m === n))];
+  const winCons = winConCards(deck.settings);
+  const protectedCards: Array<[string, string]> = [...winCons, ...a.protectedCards];
   const protectedBy = new Map<string, string>();
   for (const [n, why] of protectedCards) if (!protectedBy.has(n)) protectedBy.set(n, why);
   const keep = [...new Set([...DEFAULT_NEVER_CUT, ...(deck.settings.keep ?? [])])];
@@ -121,7 +121,7 @@ export async function generateSuggestion(
     const comboCards = new Set(a.audit.combos.flatMap((c) => c.cards));
     const exempt = (n: string) =>
       (rolesOf(n) ?? []).some((r) => r === "removal" || r === "wipe" || r === "protection") || comboCards.has(n) || protectedBy.has(n) || keep.includes(n);
-    const { evidence, roles } = simEvidence(pool.insights, pool.seats, (n) => byForge.get(n) ?? n, { exempt, planCards: winConKeyCards(deck.settings) });
+    const { evidence, roles } = simEvidence(pool.insights, pool.seats, (n) => byForge.get(n) ?? n, { exempt, planCards: winCons.map(([n]) => n) });
     sim = { evidence, roles, meta: { id: opts.simId, seat: pool.seat, games: pool.insights.games, problems: evidence.problems, runs: pool.runs.map((r) => r.id), reliable: pool.reliable } };
   }
 

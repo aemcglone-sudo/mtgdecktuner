@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type WinCon, cardsNamedIn } from "@commander-tuner/core";
+import { type WinCon, cardsNamedIn, protectedByWinCon } from "@commander-tuner/core";
 import { TUNING_MODELS } from "@/lib/models";
 import { fetchJson } from "./fetchJson";
 import { CardName } from "./CardPreview";
@@ -11,13 +11,13 @@ const TONE = { strong: "ok", some: "accent", "a little": "muted" } as const;
 const LABEL = { strong: "built for this", some: "partly", "a little": "a little" } as const;
 const SOURCE = { app: "found by the app", claude: "Claude's idea", you: "written by you" } as const;
 
-function KeyCards({ names }: { names: string[] }) {
+function KeyCards({ names, label = "Key cards (never cut)" }: { names: string[]; label?: string }) {
   const [all, setAll] = useState(false);
   if (!names.length) return null;
   const shown = all ? names : names.slice(0, 8);
   return (
     <div className="mt-1 text-xs text-[var(--muted)]">
-      Key cards (never cut):{" "}
+      {label}:{" "}
       {shown.map((n, i) => (
         <span key={n}>
           {i > 0 && ", "}
@@ -33,24 +33,37 @@ function KeyCards({ names }: { names: string[] }) {
   );
 }
 
-function WinConCard({ w, chosen, onToggle }: { w: WinCon; chosen: boolean; onToggle: () => void }) {
+function WinConCard({ w, chosen, rank, isFirst, onToggle, onPrimary }: { w: WinCon; chosen: boolean; rank?: "primary" | "backup"; isFirst?: boolean; onToggle: () => void; onPrimary?: () => void }) {
+  const kept = rank === "backup" ? protectedByWinCon(w, false) : w.keyCards;
+  const trimmable = w.keyCards.filter((n) => !kept.includes(n));
   return (
-    <li className={`rounded-md border p-3 ${chosen ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}>
+    <li className={`rounded-md border p-3 ${rank === "primary" ? "border-2 border-[var(--accent)] bg-[var(--accent-soft)]" : chosen ? "border-[var(--accent)]" : "border-[var(--line)]"}`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            {rank && (
+              <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${rank === "primary" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--bg)] text-[var(--muted)]"}`}>
+                {rank === "primary" ? "Primary" : "Backup"}
+              </span>
+            )}
             <span className="font-semibold">{w.title}</span>
             <Badge tone={TONE[w.strength]}>{LABEL[w.strength]}</Badge>
             <span className="text-[11px] text-[var(--muted)]">{SOURCE[w.source]}</span>
           </div>
           <p className="mt-0.5 text-sm">{w.how}</p>
-          <KeyCards names={w.keyCards} />
+          <KeyCards names={kept} />
+          {trimmable.length > 0 && <KeyCards names={trimmable} label="Supporting cards (a backup's may be trimmed to make room for the primary)" />}
         </div>
+        {onPrimary && (
+          <button onClick={onPrimary} className="shrink-0 rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-sm">
+            Make primary
+          </button>
+        )}
         <button
           onClick={onToggle}
           className={`shrink-0 rounded-md px-3 py-1 text-sm ${chosen ? "border border-[var(--line)] bg-[var(--panel)]" : "bg-[var(--accent)] font-medium text-[var(--on-accent)]"}`}
         >
-          {chosen ? "Remove" : "Use this"}
+          {chosen ? "Remove" : isFirst ? "Use as primary" : "Add as backup"}
         </button>
       </div>
     </li>
@@ -115,16 +128,25 @@ export function WinConsPanel({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">How this deck wins</h2>
         <button onClick={() => setOpen(!open)} className="text-sm text-[var(--accent)] hover:underline">
-          {open ? "Hide suggestions" : chosen.length ? "Change or add" : "Choose"}
+          {open ? "Hide suggestions" : chosen.length ? "Add a backup or change" : "Choose"}
         </button>
       </div>
       <p className="text-sm text-[var(--muted)]">
-        Tuning, the deck summary and the primer aim for these, and their key cards are never cut. Forge&apos;s AI may not play your plan well, so simulated results are judged against it too.
+        Pick one <b>primary</b> plan, plus backups if you like. Tuning builds toward the primary and never cuts its key cards; backups stay possible (their finishers are kept) but get no new cards. Forge&apos;s AI may not play your plan well, so simulation evidence never counts these cards against the deck.
       </p>
 
       {chosen.length > 0 ? (
         <ul className="mt-3 space-y-2">
-          {chosen.map((w) => <WinConCard key={w.id} w={w} chosen onToggle={() => toggle(w)} />)}
+          {chosen.map((w, i) => (
+            <WinConCard
+              key={w.id}
+              w={w}
+              chosen
+              rank={i === 0 ? "primary" : "backup"}
+              onToggle={() => toggle(w)}
+              onPrimary={i > 0 ? () => onSave([w, ...chosen.filter((c) => c.id !== w.id)]) : undefined}
+            />
+          ))}
         </ul>
       ) : (
         <p className="mt-3 rounded bg-[var(--bg)] p-2 text-sm">No win condition chosen yet. Until you choose, tuning guesses the plan from the cards (and simulations tend to read every deck as a combat deck).</p>
@@ -143,7 +165,7 @@ export function WinConsPanel({
             {!suggestions && !error && <p className="text-sm text-[var(--muted)]">Reading the cards…</p>}
             {suggestions && others.length === 0 && <p className="text-sm text-[var(--muted)]">{chosen.length ? "You've chosen every suggestion." : "The app found no clear win condition in the card text. Ask Claude, or write your own below."}</p>}
             <ul className="space-y-2">
-              {others.map((w) => <WinConCard key={w.id} w={w} chosen={false} onToggle={() => toggle(w)} />)}
+              {others.map((w) => <WinConCard key={w.id} w={w} chosen={false} isFirst={chosen.length === 0} onToggle={() => toggle(w)} />)}
             </ul>
           </div>
 
@@ -152,7 +174,7 @@ export function WinConsPanel({
             onSubmit={(e) => {
               e.preventDefault();
               if (!title.trim()) return;
-              onSave([...chosen, { id: `you:${Date.now()}`, title: title.trim(), how: how.trim(), keyCards: named, strength: "strong", source: "you" }]);
+              onSave([...chosen, { id: `you:${Date.now()}`, title: title.trim(), how: how.trim(), keyCards: named, finishers: named, strength: "strong", source: "you" }]);
               setTitle("");
               setHow("");
             }}

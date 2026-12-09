@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { type WinCon, isVerified, stripReminder, suggestWinCons, winConLines } from "@commander-tuner/core";
+import { type WinCon, isVerified, stripReminder, suggestWinCons, winConLines, winConProtection } from "@commander-tuner/core";
 import type { DeckRow, StoredSettings } from "./decks";
 import { analysisJob } from "./jobs";
 import { askStructured } from "./claude";
@@ -19,6 +19,7 @@ const WinConsSchema = z.object({
         title: z.string().describe("Short name, e.g. 'Sphinx's Approach engine into Thassa's Oracle'."),
         how: z.string().describe("1-3 sentences: how the deck gets there and closes the game, in plain words."),
         keyCards: z.array(z.string()).describe("Exact names of deck cards this plan depends on."),
+        finishers: z.array(z.string()).describe("The 1-4 of those key cards that actually close the game (protected even when this is only a backup plan)."),
         strength: z.enum(["strong", "some", "a little"]).describe("How much of the deck is built for this plan."),
       }),
     )
@@ -45,6 +46,7 @@ export async function claudeWinCons(deck: DeckRow, opts: { model?: string; clien
     title: w.title,
     how: w.how,
     keyCards: [...new Set(w.keyCards.map((n) => byLower.get(n.toLowerCase())).filter((n): n is string => !!n))],
+    finishers: [...new Set(w.finishers.map((n) => byLower.get(n.toLowerCase())).filter((n): n is string => !!n))],
     strength: w.strength,
     source: "claude" as const,
   }));
@@ -52,11 +54,11 @@ export async function claudeWinCons(deck: DeckRow, opts: { model?: string; clien
 
 /** The plan Claude must follow when tuning: your notes plus the win conditions you chose. */
 export function planText(settings: StoredSettings): string | undefined {
-  const parts = [settings.plan?.trim(), settings.winCons?.length ? `How this deck wins (chosen by the player; tune toward these, never against them):\n${winConLines(settings.winCons).join("\n")}` : ""].filter(Boolean);
+  const parts = [settings.plan?.trim(), settings.winCons?.length ? `How this deck wins (chosen by the player). Build toward the PRIMARY plan: it gets new cards and slots first. Keep BACKUP plans possible, but never add cards just for them:\n${winConLines(settings.winCons).join("\n")}` : ""].filter(Boolean);
   return parts.length ? parts.join("\n\n") : undefined;
 }
 
-/** Key cards of the chosen win conditions: never cut. */
-export function winConKeyCards(settings: StoredSettings): string[] {
-  return [...new Set((settings.winCons ?? []).flatMap((w) => w.keyCards))];
+/** Cards the chosen win conditions protect, with the reason: all of the primary plan's key cards, a backup's finishers. */
+export function winConCards(settings: StoredSettings): Array<[card: string, why: string]> {
+  return winConProtection(settings.winCons ?? []);
 }

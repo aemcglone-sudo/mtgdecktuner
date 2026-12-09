@@ -31,7 +31,7 @@ import { SimulationPanel } from "@/components/SimulationPanel";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
-import { DEFAULT_NEVER_CUT } from "@commander-tuner/core";
+import { DEFAULT_NEVER_CUT, winConProtection } from "@commander-tuner/core";
 import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
 
 interface DeckResponse {
@@ -340,7 +340,7 @@ export default function DeckReportPage() {
   };
   const keepSet = new Set([...DEFAULT_NEVER_CUT, ...(settings.keep ?? [])]);
   const protectedMap = new Map(a.protectedCards);
-  for (const w of settings.winCons ?? []) for (const n of w.keyCards) if (!protectedMap.has(n)) protectedMap.set(n, `win condition: ${w.title}`);
+  for (const [n, why] of winConProtection(settings.winCons ?? [])) if (!protectedMap.has(n)) protectedMap.set(n, why);
 
   const saveOverride = (name: string, roles: Role[] | null) => {
     const next = { ...overrides };

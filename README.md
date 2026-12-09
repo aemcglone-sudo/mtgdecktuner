@@ -122,11 +122,14 @@ remembered in this browser and applied before the page draws.
   Thassa's Oracle / Jace / Laboratory Maniac, Commander Spellbook combos, other "you win the game" cards, poison,
   draining the table, milling opponents, commander damage, going wide with tokens, and combat.
 - **Ask Claude for more ideas** has Claude read the whole list too; card names it gives are checked against the deck.
-- Choose one or more, or **write your own**: cards from the deck named in your text are found and protected.
-- Your choice steers tuning, the deck summary and the primer. Key cards are never cut (a cut is rejected with
-  "protected (win condition: …)"). In simulation evidence they're never counted as "stuck in hand" or "never cast",
-  and tuning is told how often Forge's AI actually played them, since the AI often plays engines and alternate
-  wins poorly.
+- Choose one **primary** plan, plus any number of **backups**, or **write your own**: cards from the deck named in
+  your text are found and protected. **Make primary** swaps a backup to the front.
+- Tuning builds toward the primary, and its key cards are never cut. Backups stay possible: only their finishers
+  (the cards that actually win) are protected, their other cards may be trimmed to make room for the primary, and
+  tuning adds no new cards for them. A rejected cut says why, e.g. "protected (primary win condition: …)".
+- The plan steers tuning, the deck summary and the primer. In simulation evidence the protected cards are never
+  counted as "stuck in hand" or "never cast", and tuning is told how often Forge's AI actually played them, since
+  the AI often plays engines and alternate wins poorly.
 
 ## Export, primer and versions (Milestone 5)
 

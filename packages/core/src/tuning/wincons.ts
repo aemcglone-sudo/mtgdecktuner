@@ -13,6 +13,11 @@ export interface WinCon {
   how: string;
   /** Deck cards the plan depends on (names as in the deck). */
   keyCards: string[];
+  /**
+   * The cards that actually close the game (a subset of keyCards). When this is a backup plan only
+   * these are protected, so tuning can trim its supporting cards to make room for the primary plan.
+   */
+  finishers?: string[];
   /** How much of the deck points this way: "strong" (built around it), "some", or "a little". */
   strength: "strong" | "some" | "a little";
   source: "app" | "claude" | "you";
@@ -65,6 +70,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
         (graveyard ? " It gets stronger with copies in your graveyard, so filling the graveyard (casting, discarding, self-mill) is part of the plan." : "") +
         (fetches ? ` It puts ${fetches[1]} cards onto the battlefield (${payoffs.length} in the deck), and those win the game.` : ""),
       keyCards: [i.card.name, ...payoffs.map((p) => p.card.name)],
+      finishers: [i.card.name],
       strength: "strong",
       source: "app",
     });
@@ -81,6 +87,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: `Empty your library, win with ${list(emptyWins.map((i) => short(i.card.name)), 2)}`,
       how: `Mill and draw through your own library${helpers.length ? ` (${list(helpers.map((i) => short(i.card.name)))})` : ""}, then win with ${list(emptyWins.map((i) => short(i.card.name)), 3)} once it's empty or nearly empty.`,
       keyCards: [...emptyWins, ...mill].map((i) => i.card.name),
+      finishers: emptyWins.map((i) => i.card.name),
       strength: strength(emptyWins.length + mill.length / 2, 1.5, 4),
       source: "app",
     });
@@ -95,6 +102,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: `Combo: ${inDeck.map(short).join(" + ")}`,
       how: `${c.produces.slice(0, 3).join(", ") || "Wins"}${c.requires.length ? ` (also needs ${c.requires.join(", ")})` : ""}.`,
       keyCards: inDeck,
+      finishers: inDeck,
       strength: "strong",
       source: "app",
     });
@@ -108,6 +116,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: `Alternate win: ${short(i.card.name)}`,
       how: i.text.split(/(?<=\.)\s/).find((s) => /win the game/i.test(s)) ?? i.text,
       keyCards: [i.card.name],
+      finishers: [i.card.name],
       strength: "some",
       source: "app",
     });
@@ -122,6 +131,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: "Poison counters",
       how: `Give each opponent 10 poison counters with ${list(poison.map((i) => short(i.card.name)))}${prolif.length ? `, then proliferate (${list(prolif.map((i) => short(i.card.name)), 3)})` : ""}.`,
       keyCards: [...poison, ...prolif].map((i) => i.card.name),
+      finishers: [...prolif.slice(0, 2), ...poison.slice(0, 2)].map((i) => i.card.name),
       strength: strength(count(poison), 6, 12),
       source: "app",
     });
@@ -136,6 +146,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: "Drain the table",
       how: `Repeated life loss to every opponent (${list(drain.map((i) => short(i.card.name)))})${outlets.length ? `, fuelled by sacrifice outlets (${list(outlets.map((i) => short(i.card.name)), 3)})` : ""}.`,
       keyCards: [...drain, ...outlets].map((i) => i.card.name),
+      finishers: drain.slice(0, 3).map((i) => i.card.name),
       strength: strength(count(drain), 8, 12),
       source: "app",
     });
@@ -149,6 +160,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: "Mill your opponents",
       how: `Empty every opponent's library (${list(millOpp.map((i) => short(i.card.name)))}).`,
       keyCards: millOpp.map((i) => i.card.name),
+      finishers: millOpp.slice(0, 3).map((i) => i.card.name),
       strength: strength(count(millOpp), 6, 10),
       source: "app",
     });
@@ -163,6 +175,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: `Commander damage with ${short(cmdCreatures[0]!.name)}`,
       how: `Suit up the commander with Equipment and Auras (${list(gear.map((i) => short(i.card.name)))}) and deal 21 commander damage to each opponent.`,
       keyCards: [...cmdCreatures.map((c) => c.name), ...gear.map((i) => i.card.name)],
+      finishers: cmdCreatures.map((c) => c.name),
       strength: strength(count(gear), 8, 12),
       source: "app",
     });
@@ -177,6 +190,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: "Go wide with tokens",
       how: `Make lots of creature tokens (${list(tokens.map((i) => short(i.card.name)))})${anthems.length ? ` and pump them all (${list(anthems.map((i) => short(i.card.name)), 3)})` : ""}, then attack with everything.`,
       keyCards: [...anthems, ...tokens].map((i) => i.card.name),
+      finishers: anthems.slice(0, 3).map((i) => i.card.name),
       strength: strength(count(tokens) + count(anthems), 10, 16),
       source: "app",
     });
@@ -194,6 +208,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       title: "Win in combat",
       how: `Attack with your creatures (${count(creatures)} in the deck${evasive.length ? `, ${evasive.length} with flying, trample or menace` : ""}), led by ${list(threats.map((i) => short(i.card.name)), 4)}.${anthems.length ? ` Pump them with ${list(anthems.map((i) => short(i.card.name)), 3)}.` : ""}`,
       keyCards: [...threats, ...anthems].map((i) => i.card.name),
+      finishers: [...anthems.slice(0, 2), ...threats.slice(0, 2)].map((i) => i.card.name),
       strength: strength(count(creatures), 22, 32),
       source: "app",
     });
@@ -201,7 +216,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
 
   const rank = { strong: 0, some: 1, "a little": 2 } as const;
   return out
-    .map((w) => ({ ...w, keyCards: [...new Set(w.keyCards)] }))
+    .map((w) => ({ ...w, keyCards: [...new Set(w.keyCards)], finishers: [...new Set(w.finishers ?? [])] }))
     .sort((a, b) => rank[a.strength] - rank[b.strength]);
 }
 
@@ -216,7 +231,29 @@ export function cardsNamedIn(text: string, deckNames: string[]): string[] {
   });
 }
 
-/** The chosen win cons as prompt text for Claude. */
+/**
+ * Cards a chosen win condition protects. The first chosen one is the primary plan: all its key
+ * cards. Backups keep only their finishers (or their first three key cards when none are marked).
+ */
+export function protectedByWinCon(w: WinCon, primary: boolean): string[] {
+  return primary ? w.keyCards : w.finishers?.length ? w.finishers : w.keyCards.slice(0, 3);
+}
+
+/** Every protected card with the reason, primary plan first. */
+export function winConProtection(chosen: WinCon[]): Array<[card: string, why: string]> {
+  const out = new Map<string, string>();
+  chosen.forEach((w, i) => {
+    for (const n of protectedByWinCon(w, i === 0)) if (!out.has(n)) out.set(n, `${i === 0 ? "primary win condition" : "backup win condition"}: ${w.title}`);
+  });
+  return [...out];
+}
+
+/** The chosen win cons as prompt text for Claude: the first is the primary plan, the rest are backups. */
 export function winConLines(chosen: WinCon[]): string[] {
-  return chosen.map((w) => `- ${w.title}: ${w.how}${w.keyCards.length ? ` Key cards: ${w.keyCards.join(", ")}.` : ""}`);
+  return chosen.map((w, i) => {
+    if (i === 0) return `- PRIMARY: ${w.title}: ${w.how}${w.keyCards.length ? ` Key cards (never cut): ${w.keyCards.join(", ")}.` : ""}`;
+    const fin = protectedByWinCon(w, false);
+    const rest = w.keyCards.filter((n) => !fin.includes(n));
+    return `- BACKUP: ${w.title}: ${w.how} Never cut: ${fin.join(", ") || "(none)"}.${rest.length ? ` Its other cards may be trimmed to make room for the primary plan: ${rest.join(", ")}.` : ""}`;
+  });
 }

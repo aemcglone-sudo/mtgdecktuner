@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Card, type ResolvedEntry, cardsNamedIn, suggestWinCons, winConLines } from "../src/index";
+import { type Card, type ResolvedEntry, cardsNamedIn, suggestWinCons, winConLines, winConProtection } from "../src/index";
 import { resolveText, sampleDeck } from "./helpers";
 
 const mk = (name: string, typeLine: string, oracleText: string, extra: Partial<Card> = {}): Card => ({
@@ -38,8 +38,26 @@ describe("suggestWinCons", () => {
     expect(wins[0]!.strength).toBe("strong");
   });
 
-  it("turns choices into prompt lines", () => {
-    expect(winConLines([wins[0]!])[0]).toMatch(/^- Sphinx's Approach engine: .*Key cards: Sphinx's Approach/);
+  it("primary protects every key card; a backup only its finishers", () => {
+    const engine = wins.find((w) => w.id === "engine:Sphinx's Approach")!;
+    const empty = wins.find((w) => w.id === "empty-library")!;
+    const combat = wins.find((w) => w.id === "combat")!;
+    const prot = new Map(winConProtection([engine, empty, combat]));
+    expect(prot.get("Test Sphinx 3")).toBe("primary win condition: Sphinx's Approach engine");
+    expect(prot.get("Thassa's Oracle")).toMatch(/^backup win condition: Empty your library/);
+    expect(prot.has("Unesh, Criosphinx Sovereign")).toBe(true); // a Sphinx: primary key card
+    // Swap the order: now the engine is a backup, so only Sphinx's Approach itself stays protected.
+    const swapped = new Map(winConProtection([empty, engine]));
+    expect(swapped.get("Sphinx's Approach")).toMatch(/^backup/);
+    expect(swapped.has("Test Sphinx 3")).toBe(false);
+  });
+
+  it("turns choices into prompt lines, primary first", () => {
+    const engine = wins.find((w) => w.id === "engine:Sphinx's Approach")!;
+    const empty = wins.find((w) => w.id === "empty-library")!;
+    const [p, b] = winConLines([engine, empty]);
+    expect(p).toMatch(/^- PRIMARY: Sphinx's Approach engine: .*Key cards \(never cut\): Sphinx's Approach/);
+    expect(b).toMatch(/^- BACKUP: .*Never cut: Thassa's Oracle\..*may be trimmed.*Unesh/);
   });
 
   it("finds deck cards named in your own words", () => {
