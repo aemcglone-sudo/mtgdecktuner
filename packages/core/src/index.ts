@@ -23,6 +23,7 @@ export * from "./tuning/swaps";
 export * from "./tuning/prompt";
 export * from "./tuning/protect";
 export * from "./tuning/simulate";
+export * from "./tuning/wincons";
 export * from "./brackets/presets";
 export * from "./primer/primer";
 export * from "./edhrec/client";

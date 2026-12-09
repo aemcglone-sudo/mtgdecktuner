@@ -1,3 +1,4 @@
+import { planText, winConKeyCards } from "./wincons";
 import {
   DEFAULT_NEVER_CUT,
   newFailuresAfterSwap,
@@ -106,7 +107,11 @@ export async function generateSuggestion(
   // Evidence from simulated games this deck played (any seat), computed from the Forge logs.
   let sim: { evidence: SimEvidence; roles: Role[]; meta: NonNullable<Suggestion["sim"]> } | undefined;
   const rolesOf = (n: string) => a.audit.cards.find((c) => c.name === n)?.classification.roles;
-  const protectedBy = new Map(a.protectedCards);
+  // Key cards of the chosen win conditions are protected like rule-protected cards, with the reason shown.
+  const winConCards: Array<[string, string]> = (deck.settings.winCons ?? []).flatMap((w) => w.keyCards.map((n): [string, string] => [n, `win condition: ${w.title}`]));
+  const protectedCards: Array<[string, string]> = [...a.protectedCards, ...winConCards.filter(([n]) => !a.protectedCards.some(([m]) => m === n))];
+  const protectedBy = new Map<string, string>();
+  for (const [n, why] of protectedCards) if (!protectedBy.has(n)) protectedBy.set(n, why);
   const keep = [...new Set([...DEFAULT_NEVER_CUT, ...(deck.settings.keep ?? [])])];
   if (opts.simId) {
     const pool = pooledEvidence(deck.id, opts.simId);
@@ -116,7 +121,7 @@ export async function generateSuggestion(
     const comboCards = new Set(a.audit.combos.flatMap((c) => c.cards));
     const exempt = (n: string) =>
       (rolesOf(n) ?? []).some((r) => r === "removal" || r === "wipe" || r === "protection") || comboCards.has(n) || protectedBy.has(n) || keep.includes(n);
-    const { evidence, roles } = simEvidence(pool.insights, pool.seats, (n) => byForge.get(n) ?? n, { exempt });
+    const { evidence, roles } = simEvidence(pool.insights, pool.seats, (n) => byForge.get(n) ?? n, { exempt, planCards: winConKeyCards(deck.settings) });
     sim = { evidence, roles, meta: { id: opts.simId, seat: pool.seat, games: pool.insights.games, problems: evidence.problems, runs: pool.runs.map((r) => r.id), reliable: pool.reliable } };
   }
 
@@ -142,8 +147,8 @@ export async function generateSuggestion(
     candidates,
     keep,
     avoid,
-    plan: deck.settings.plan,
-    protectedLines: a.protectedCards.map(([n, rule]) => `${n} (${rule})`),
+    plan: planText(deck.settings),
+    protectedLines: [...protectedBy].map(([n, rule]) => `${n} (${rule})`),
     combos: a.audit.combos.map((c) => `${c.cards.join(" + ")}: ${c.produces.slice(0, 3).join(", ")}`),
     simulation: sim?.evidence,
     history: historyLines(deck.id),

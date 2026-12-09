@@ -755,7 +755,12 @@ export function simEvidence(
   ins: SeatInsights,
   seats: number,
   deckName: (forgeName: string) => string = (n) => n,
-  opts: { exempt?: (deckCardName: string) => boolean; reliableGames?: number } = {},
+  opts: {
+    exempt?: (deckCardName: string) => boolean;
+    reliableGames?: number;
+    /** Key cards of the win conditions the player chose (deck names): reported, never evidence to cut. */
+    planCards?: string[];
+  } = {},
 ): {
   evidence: SimEvidence;
   roles: Role[];
@@ -772,7 +777,14 @@ export function simEvidence(
   const deckCards = new Set(ins.cards.map((c) => c.card));
   const exempt = opts.exempt ?? (() => false);
   const mapDeck = (xs: Iterable<string>) => [...xs].filter((x) => deckCards.has(x) && !key.has(x)).map(deckName);
-  const stuck = reliable ? mapDeck(ins.cards.filter((c) => !c.land && c.timesDiscarded >= 2).map((c) => c.card)) : [];
+  const plan = new Set(opts.planCards ?? []);
+  const stuck = reliable ? mapDeck(ins.cards.filter((c) => !c.land && c.timesDiscarded >= 2).map((c) => c.card)).filter((n) => !exempt(n) && !plan.has(n)) : [];
+  // How Forge's AI actually used the chosen plan's cards (it often plays engines and alternate wins poorly).
+  const planUsage = ins.cards
+    .filter((c) => plan.has(deckName(c.card)))
+    .sort((a, b) => b.casts + b.timesDiscarded - (a.casts + a.timesDiscarded))
+    .slice(0, 8)
+    .map((c) => `${deckName(c.card)}: cast ${c.casts} time${c.casts === 1 ? "" : "s"} in ${c.gamesCast} of ${ins.games} games${c.timesDiscarded ? `, discarded ${c.timesDiscarded} time${c.timesDiscarded === 1 ? "" : "s"}` : ""}`);
   const unused = reliable ? mapDeck(ins.neverCast).filter((n) => !exempt(n) && !stuck.includes(n)) : [];
   return {
     evidence: {
@@ -787,7 +799,8 @@ export function simEvidence(
       ],
       keyCards: [...key].filter((x) => deckCards.has(x)).map(deckName),
       stuckCards: stuck,
-      unusedCards: unused,
+      unusedCards: unused.filter((n) => !plan.has(n)),
+      planUsage,
       threats: ins.threats.slice(0, 5).map((t) => t.card),
       minSwaps: Math.min(6, Math.max(problems.length ? 2 : 0, problems.filter((f) => f.roles?.length).length * 2)),
     },

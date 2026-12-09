@@ -1,3 +1,4 @@
+import { planText } from "./wincons";
 import { type ComboTrack, type DeckStory, deckStory, forgeCardName, getPreset, isVerified, trackCombos } from "@commander-tuner/core";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
@@ -99,7 +100,7 @@ export async function summaryFacts(deck: DeckRow): Promise<SummaryFacts> {
   return {
     version: deck.updatedAt,
     commanders: a.entries.filter((e) => e.isCommander).map((e) => e.card?.name ?? e.inputName),
-    plan: deck.settings.plan,
+    plan: planText(deck.settings),
     gameChangers: { cards: names("gameChangers"), cap: preset.gameChangers.max, bracket: preset.name },
     combos: a.audit.combos.map((c) => ({
       id: c.id,

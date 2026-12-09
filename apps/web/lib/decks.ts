@@ -17,6 +17,8 @@ export interface StoredSettings {
   arenaOnly?: boolean;
   /** Your description of how the deck works; Claude must follow it. */
   plan?: string;
+  /** The ways this deck wins, chosen from the app's suggestions or written by you. Their key cards are never cut. */
+  winCons?: import("@commander-tuner/core").WinCon[];
   /** Protection rules (detected ones with your on/off choice, plus your own). */
   protect?: ProtectRule[];
   /** Set for decks imported as gauntlet opponents (EDHREC average decks, tournament decks). */

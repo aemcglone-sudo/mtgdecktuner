@@ -1,3 +1,4 @@
+import { planText } from "./wincons";
 import { assemblePrimer, buildPrimerPrompt, checkPrimerProse, getPreset, isVerified, primerGroups, type PrimerProse } from "@commander-tuner/core";
 import type Anthropic from "@anthropic-ai/sdk";
 import { getDb } from "./db";
@@ -47,7 +48,7 @@ export async function generatePrimer(deck: DeckRow, opts: { model?: string | nul
   if (opts.model) {
     const model = getTuningModel(opts.model);
     const groups = primerGroups(a.audit, deckCards, a.protect);
-    const prompt = buildPrimerPrompt({ deckName: deck.name, commanders, entries: a.entries, audit: a.audit, plan: deck.settings.plan, groups });
+    const prompt = buildPrimerPrompt({ deckName: deck.name, commanders, entries: a.entries, audit: a.audit, plan: planText(deck.settings), groups });
     const stage = `${model.label} is writing the primer (this can take a minute)`;
     onProgress({ pct: 35, stage });
     const tick = setInterval(() => onProgress({ pct: 35, stage }), 15000);
@@ -61,7 +62,7 @@ export async function generatePrimer(deck: DeckRow, opts: { model?: string | nul
     }
   }
   onProgress({ pct: 95, stage: "Assembling the primer" });
-  const { markdown, unknownLinks } = assemblePrimer({ deckName: deck.name, commanders, entries: a.entries, audit: a.audit, preset, rules: a.protect, plan: deck.settings.plan, prose });
+  const { markdown, unknownLinks } = assemblePrimer({ deckName: deck.name, commanders, entries: a.entries, audit: a.audit, preset, rules: a.protect, plan: planText(deck.settings), prose });
   meta.unknownLinks = [...new Set([...meta.unknownLinks, ...unknownLinks])];
 
   const createdAt = new Date().toISOString();

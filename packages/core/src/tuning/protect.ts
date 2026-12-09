@@ -40,11 +40,12 @@ export function detectProtectRules(commanders: Card[], deck: Card[], combos: Spe
     for (const [sub, n] of subtypeCount) {
       if (n < 3 || LAND_TYPES.has(sub)) continue;
       const word = sub.charAt(0).toUpperCase() + sub.slice(1);
-      if (!new RegExp(`\\b${word}s?\\b`).test(text)) continue;
+      if (!new RegExp(`\\b${word}(?:s|es)?\\b`).test(text)) continue;
+      const plural = /(?:s|x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`;
       rules.push({
         id: `commander-type:${sub}`,
-        label: `Protect ${word}s`,
-        why: `${cmd.name}'s text names ${word} cards, and ${n} cards in the deck are ${word}s.`,
+        label: `Protect ${plural}`,
+        why: `${cmd.name}'s text names ${word} cards, and ${n} cards in the deck are ${plural}.`,
         source: "commander-type",
         enabled: true,
         match: { subtype: word, includeChangeling: false },

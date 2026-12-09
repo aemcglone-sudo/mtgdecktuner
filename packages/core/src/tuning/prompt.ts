@@ -48,7 +48,18 @@ export interface SimEvidence {
   threats: string[];
   /** Swaps worth proposing for these problems, on top of role gaps. */
   minSwaps: number;
+  /** How the AI used the chosen win conditions' key cards, one line per card. */
+  planUsage?: string[];
 }
+
+/** Forge's AI often plays an engine or alternate win badly; say so, so losses aren't blamed on the plan. */
+const planUsageSection = (sim: SimEvidence) =>
+  sim.planUsage?.length
+    ? `THE PLAYER'S WIN CONDITIONS IN THESE GAMES (Forge's AI chose when to play these; it often plays engines and alternate wins poorly)
+${sim.planUsage.map((l) => `- ${l}`).join("\n")}
+If these were rarely cast or mostly discarded, the AI did not carry out the plan: do not read the results as a verdict on it, and do not shift the deck toward a different plan.
+`
+    : "";
 
 const cardLine = (c: Card) => `${c.name} | ${c.manaCost || "no cost"} | MV ${c.cmc} | ${c.typeLine}\n  ${c.oracleText.replace(/\n/g, " / ")}`;
 
@@ -144,7 +155,7 @@ NEVER CAST (weak evidence: tiebreaker only; reactive cards and combo pieces are 
 ${input.simulation.unusedCards.join(", ") || "- (none)"}
 THREATS (opponent cards that dealt it the most damage)
 ${input.simulation.threats.join(", ") || "- (none)"}
-
+${planUsageSection(input.simulation)}
 `
       : `SIMULATED GAMES: TOO FEW TO TRUST (${input.simulation.games} games; the app needs 16 or more before acting on them)
 ${input.simulation.summary}
@@ -152,7 +163,7 @@ Do not make any swap because of these games. For context only:
 ${input.simulation.problems.map((p) => `- ${p}`).join("\n") || "- None stood out"}
 DID THE WORK (still never cut these)
 ${input.simulation.keyCards.join(", ") || "- (none identified)"}
-
+${planUsageSection(input.simulation)}
 `
     : ""
 }${manaSection(input.audit)}GAPS (computed by the app)

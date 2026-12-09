@@ -115,6 +115,19 @@ remembered in this browser and applied before the page draws.
    before/after table. A list is shown as final only when it passes size, legality, color identity and the
    Game Changer cap.
 
+### How this deck wins (deck page → Overview)
+
+- The app reads every card's rules text and suggests the ways the deck can win, each with the cards it relies on:
+  "any number of" engines (e.g. 19 Sphinx's Approach and the Sphinxes it fetches), emptying your own library into
+  Thassa's Oracle / Jace / Laboratory Maniac, Commander Spellbook combos, other "you win the game" cards, poison,
+  draining the table, milling opponents, commander damage, going wide with tokens, and combat.
+- **Ask Claude for more ideas** has Claude read the whole list too; card names it gives are checked against the deck.
+- Choose one or more, or **write your own**: cards from the deck named in your text are found and protected.
+- Your choice steers tuning, the deck summary and the primer. Key cards are never cut (a cut is rejected with
+  "protected (win condition: …)"). In simulation evidence they're never counted as "stuck in hand" or "never cast",
+  and tuning is told how often Forge's AI actually played them, since the AI often plays engines and alternate
+  wins poorly.
+
 ## Export, primer and versions (Milestone 5)
 
 - **Export:** the current list in Moxfield-importable text (commander first, then A–Z, Scryfall names)

@@ -16,6 +16,7 @@ import { DeckGlance, DeckHealth, DeckHero, ImprovementLoop, artCrop } from "@/co
 import { BracketBadge, useBracketFits } from "@/components/BracketBadge";
 import type { DeckLoop } from "@/lib/deckLoop";
 import { TuningSettings } from "@/components/TuningSettings";
+import { WinConsPanel } from "@/components/WinConsPanel";
 import { ExportPanel } from "@/components/ExportPanel";
 import { VersionsPanel } from "@/components/VersionsPanel";
 import { VersionTestPanel } from "@/components/VersionTestPanel";
@@ -339,6 +340,7 @@ export default function DeckReportPage() {
   };
   const keepSet = new Set([...DEFAULT_NEVER_CUT, ...(settings.keep ?? [])]);
   const protectedMap = new Map(a.protectedCards);
+  for (const w of settings.winCons ?? []) for (const n of w.keyCards) if (!protectedMap.has(n)) protectedMap.set(n, `win condition: ${w.title}`);
 
   const saveOverride = (name: string, roles: Role[] | null) => {
     const next = { ...overrides };
@@ -410,6 +412,13 @@ export default function DeckReportPage() {
       {tab === "overview" && (
         <>
         <DeckSummary deckId={Number(id)} model={model} refreshKey={`${deck.updatedAt}|${loop?.run?.id ?? "-"}`} />
+        <WinConsPanel
+          deckId={Number(id)}
+          chosen={settings.winCons ?? []}
+          deckNames={a.entries.filter((e) => e.card).map((e) => e.card!.name)}
+          model={model}
+          onSave={(winCons) => void load({ settings: { winCons } })}
+        />
         <ImprovementLoop loop={loop} onRun={() => chooseTab("simulate")} onImprove={startImprove} onReview={() => chooseTab("tuning")} onTest={() => chooseTab("progress")} testing={false} />
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <DeckHealth loop={loop} checks={r.checks} onFix={(useSim) => (useSim ? startImprove() : (chooseTab("tuning"), setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50)))} />
@@ -735,6 +744,7 @@ export default function DeckReportPage() {
           simId={simId}
           onSimChange={setSimId}
           settingsSummary={[
+            settings.winCons?.length ? `${settings.winCons.length} win condition${settings.winCons.length === 1 ? "" : "s"} chosen` : "no win condition chosen",
             settings.plan?.trim() ? "plan written" : "no plan yet",
             `${a.protect.filter((x) => x.enabled).length} protection rule${a.protect.filter((x) => x.enabled).length === 1 ? "" : "s"}`,
             `${DEFAULT_NEVER_CUT.length + (settings.keep?.length ?? 0)} cards never cut`,
