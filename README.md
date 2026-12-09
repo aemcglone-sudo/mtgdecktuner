@@ -127,6 +127,12 @@ remembered in this browser and applied before the page draws.
   "any number of" engines (e.g. 19 Sphinx's Approach and the Sphinxes it fetches), emptying your own library into
   Thassa's Oracle / Jace / Laboratory Maniac, Commander Spellbook combos, other "you win the game" cards, poison,
   draining the table, milling opponents, commander damage, going wide with tokens, and combat.
+- Combos come from **Commander Spellbook** (the same call as the bracket estimate): only the ones it marks as
+  relevant, each with a link to its Spellbook page (steps, prerequisites, mana needed).
+- **One card away** lists Spellbook combos the deck is one card short of, ranked by how much of the deck (and the
+  primary plan) they use, with whether the missing card fits the deck's colors, bracket and Arena setting. When
+  you tune, the missing cards that fit are added to the candidates and Claude is told which combo each completes,
+  to add only if it fits the primary plan. New two-card combos are offered only when the bracket allows them.
 - **Ask Claude for more ideas** has Claude read the whole list too; card names it gives are checked against the deck.
 - Choose one **primary** plan, plus any number of **backups**, or **write your own**: cards from the deck named in
   your text are found and protected. **Make primary** swaps a backup to the front. Once a primary is chosen, the ways to close the game stay listed

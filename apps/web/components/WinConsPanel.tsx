@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { type WinCon, cardsNamedIn, protectedByWinCon } from "@commander-tuner/core";
 import { TUNING_MODELS } from "@/lib/models";
 import { fetchJson } from "./fetchJson";
+import type { NearComboView } from "@/lib/nearCombos";
 import { CardName } from "./CardPreview";
 import { Badge, panel } from "./ui";
 
@@ -51,7 +52,17 @@ function WinConCard({ w, chosen, rank, isFirst, onToggle, onPrimary }: { w: WinC
             <Badge tone={TONE[w.strength]}>{LABEL[w.strength]}</Badge>
             <span className="text-[11px] text-[var(--muted)]">{SOURCE[w.source]}</span>
           </div>
-          <p className="mt-0.5 text-sm">{w.how}</p>
+          <p className="mt-0.5 text-sm">
+            {w.how}
+            {w.url && (
+              <>
+                {" "}
+                <a href={w.url} target="_blank" rel="noreferrer" className="whitespace-nowrap text-[var(--accent)] hover:underline">
+                  How it works on Commander Spellbook ↗
+                </a>
+              </>
+            )}
+          </p>
           <KeyCards names={kept} />
           {trimmable.length > 0 && <KeyCards names={trimmable} label="Supporting cards (a backup's may be trimmed to make room for the primary)" />}
         </div>
@@ -68,6 +79,62 @@ function WinConCard({ w, chosen, rank, isFirst, onToggle, onPrimary }: { w: WinC
         </button>
       </div>
     </li>
+  );
+}
+
+/** Combos the deck is one card away from (Commander Spellbook), loaded when opened. */
+function NearCombos({ deckId }: { deckId: number }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<NearComboView[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || list) return;
+    fetchJson<{ nearCombos: NearComboView[] }>(`/api/decks/${deckId}/near-combos`)
+      .then((r) => setList(r.nearCombos))
+      .catch((e: Error) => setError(e.message));
+  }, [open, list, deckId]);
+  return (
+    <details className="mt-4 rounded-md border border-[var(--line)] p-3" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-sm font-semibold">
+        One card away <span className="font-normal text-[var(--muted)]">· combos from Commander Spellbook that one more card would complete</span>
+      </summary>
+      <p className="mt-2 text-xs text-[var(--muted)]">
+        Ranked by how much of your deck (and your primary plan) each one uses. When you tune, the cards that fit your bracket and colors are offered to Claude, which adds one only if it fits the plan.
+      </p>
+      {error && <p className="mt-2 text-sm text-[var(--bad)]">{error}</p>}
+      {open && !list && !error && <p className="mt-2 text-sm text-[var(--muted)]">Asking Commander Spellbook…</p>}
+      {list && list.length === 0 && <p className="mt-2 text-sm text-[var(--muted)]">No combos one card away.</p>}
+      {list && list.length > 0 && (
+        <ul className="mt-2 space-y-2">
+          {list.map(({ combo, add, problem }) => (
+            <li key={combo.id} className="rounded-md border border-[var(--line)] p-2.5 text-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">
+                  {combo.cards.map((n, i) => (
+                    <span key={n}>
+                      {i > 0 && " + "}
+                      {n === add ? <b className="text-[var(--accent)]">{n}</b> : <CardName name={n} />}
+                    </span>
+                  ))}
+                </span>
+                <a href={combo.url} target="_blank" rel="noreferrer" className="text-xs text-[var(--accent)] hover:underline">
+                  Commander Spellbook ↗
+                </a>
+              </div>
+              <div className="text-xs text-[var(--muted)]">
+                {combo.produces.slice(0, 3).join(", ")}
+                {combo.requires.length ? ` · also needs ${combo.requires.join(", ")}` : ""}
+                {combo.popularity ? ` · in ${combo.popularity.toLocaleString()} decks on EDHREC` : ""}
+              </div>
+              <div className="mt-1 text-xs">
+                Missing: <CardName name={add} />
+                {problem ? <span className="ml-2 text-[var(--bad)]">can&apos;t add here: {problem}</span> : <span className="ml-2 text-[var(--ok)]">fits this deck&apos;s rules</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 
@@ -141,7 +208,7 @@ export function WinConsPanel({
           {chosen.map((w, i) => (
             <WinConCard
               key={w.id}
-              w={w}
+              w={w.url ? w : { ...w, url: suggestions?.find((x) => x.id === w.id)?.url }}
               chosen
               rank={i === 0 ? "primary" : "backup"}
               onToggle={() => toggle(w)}
@@ -219,6 +286,7 @@ export function WinConsPanel({
           </form>
         </div>
       )}
+      <NearCombos deckId={deckId} />
     </section>
   );
 }

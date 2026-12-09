@@ -1,4 +1,5 @@
 import { planText, winConCards } from "./wincons";
+import { nearComboCandidates } from "./nearCombos";
 import {
   DEFAULT_NEVER_CUT,
   newFailuresAfterSwap,
@@ -133,6 +134,19 @@ export async function generateSuggestion(
     results.push({ query: q, cards: await scryfall.search(q.query, { maxResults: 60 }) });
   }
   const candidates = buildCandidates(results, ctx);
+  // Cards that complete a combo the deck is one card away from (already checked against the deck's rules).
+  let near: { cards: string[]; lines: string[] } = { cards: [], lines: [] };
+  try {
+    onProgress({ pct: 46, stage: "Checking Commander Spellbook for combos one card away" });
+    near = await nearComboCandidates(deck);
+    const missing = near.cards.filter((n) => !candidates.some((c) => c.card.name === n) && !a.entries.some((e) => e.card?.name === n));
+    if (missing.length) {
+      const { found } = await scryfall.resolveNames(missing);
+      for (const card of found.values()) if (!candidates.some((c) => c.card.oracleId === card.oracleId)) candidates.push({ card, roles: ["wincon"] });
+    }
+  } catch {
+    // Spellbook unreachable: tune without near-miss combos.
+  }
   if (!candidates.length) throw new Error("Scryfall returned no candidate cards for this deck's needs.");
 
   const commanders = a.entries.filter((e) => e.isCommander).filter(isVerified).map((e) => e.card);
@@ -150,6 +164,7 @@ export async function generateSuggestion(
     plan: planText(deck.settings),
     protectedLines: [...protectedBy].map(([n, rule]) => `${n} (${rule})`),
     combos: a.audit.combos.map((c) => `${c.cards.join(" + ")}: ${c.produces.slice(0, 3).join(", ")}`),
+    nearCombos: near.lines,
     simulation: sim?.evidence,
     history: historyLines(deck.id),
   });

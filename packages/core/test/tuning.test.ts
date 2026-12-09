@@ -271,6 +271,14 @@ describe("swap count, Keep list and no downgrades", () => {
     expect(user).toContain("NEVER CUT\nSol Ring");
     expect(user).toContain("ALREADY REJECTED BY THE USER (do not suggest again)\nSerra Angel -> Changeling Outcast");
   });
+  it("prompt lists combos one card away, only when there are some", async () => {
+    const { entries, audit } = await setup();
+    const withNear = buildTuningPrompt({ commanders: [seluma], entries, audit, preset, candidates: [], nearCombos: ["Faerie Mastermind + Smothering Tithe + [Mirrormade]: Infinite draw triggers"] });
+    expect(withNear.user).toContain("COMBOS ONE CARD AWAY");
+    expect(withNear.user).toContain("[Mirrormade]");
+    expect(withNear.user).toMatch(/only if the combo fits the player's PRIMARY plan/);
+    expect(buildTuningPrompt({ commanders: [seluma], entries, audit, preset, candidates: [] }).user).not.toContain("ONE CARD AWAY");
+  });
   it("prompt treats small simulation samples as context only and asks what each swap fixes", async () => {
     const { entries, audit } = await setup();
     const ev = { summary: "8 games", games: 8, reliable: false, problems: ["(weak signal, do not act on it alone) Slow start"], keyCards: ["Sol Ring"], stuckCards: [], unusedCards: [], threats: [], minSwaps: 0 };

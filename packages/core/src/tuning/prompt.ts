@@ -25,6 +25,8 @@ export interface TuningPromptInput {
   plan?: string;
   /** Combos in the deck (Commander Spellbook), as "A + B + C: result". */
   combos?: string[];
+  /** Combos one card away; the completing card is in [brackets] and is among the candidates. */
+  nearCombos?: string[];
   /** Evidence from simulated games (computed by the app from Forge logs). */
   simulation?: SimEvidence;
 }
@@ -136,7 +138,7 @@ ${input.plan?.trim() || "- (not given; infer it from the commander and the deck)
 
 COMBOS IN THE DECK (Commander Spellbook)
 ${input.combos?.length ? input.combos.join("\n") : "- None found"}
-
+${input.nearCombos?.length ? `\nCOMBOS ONE CARD AWAY (Commander Spellbook; the card in [brackets] completes it and is among the candidates)\n${input.nearCombos.join("\n")}\nAdd one only if the combo fits the player's PRIMARY plan (or clearly strengthens how the deck closes games); never just because it is a combo.\n` : ""}
 NEVER CUT
 ${[...(input.keep ?? []), ...(input.protectedLines ?? [])].join("\n") || "- (none)"}
 ${input.avoid?.length ? `\nALREADY REJECTED BY THE USER (do not suggest again)\n${input.avoid.join("\n")}\n` : ""}${input.history?.length ? `\nSWAP HISTORY (oldest first)\n${input.history.join("\n")}\n` : ""}

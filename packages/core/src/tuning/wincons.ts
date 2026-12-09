@@ -26,6 +26,8 @@ export interface WinCon {
   /** How much of the deck points this way: "strong" (built around it), "some", or "a little". */
   strength: "strong" | "some" | "a little";
   source: "app" | "claude" | "you";
+  /** Where to read more (a combo's Commander Spellbook page: steps, prerequisites, mana needed). */
+  url?: string;
 }
 
 interface Item {
@@ -109,6 +111,7 @@ export function suggestWinCons(entries: ResolvedEntry[], combos: SpellbookCombo[
       how: `${c.produces.slice(0, 3).join(", ") || "Wins"}${c.requires.length ? ` (also needs ${c.requires.join(", ")})` : ""}.`,
       keyCards: inDeck,
       finishers: inDeck,
+      url: c.url,
       strength: "strong",
       source: "app",
     });
