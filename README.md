@@ -129,7 +129,8 @@ remembered in this browser and applied before the page draws.
   draining the table, milling opponents, commander damage, going wide with tokens, and combat.
 - **Ask Claude for more ideas** has Claude read the whole list too; card names it gives are checked against the deck.
 - Choose one **primary** plan, plus any number of **backups**, or **write your own**: cards from the deck named in
-  your text are found and protected. **Make primary** swaps a backup to the front.
+  your text are found and protected. **Make primary** swaps a backup to the front. Once a primary is chosen, the ways to close the game stay listed
+  underneath so you can add any as a backup.
 - Tuning builds toward the primary, and its key cards are never cut. Backups stay possible: only their finishers
   (the cards that actually win) are protected, their other cards may be trimmed to make room for the primary, and
   tuning adds no new cards for them. A rejected cut says why, e.g. "protected (primary win condition: …)".

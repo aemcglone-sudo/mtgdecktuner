@@ -98,11 +98,11 @@ export function WinConsPanel({
   const [how, setHow] = useState("");
 
   useEffect(() => {
-    if (!open || suggestions) return;
+    if (suggestions) return;
     fetchJson<{ suggestions: WinCon[] }>(`/api/decks/${deckId}/wincons`)
       .then((r) => setSuggestions(r.suggestions))
       .catch((e: Error) => setError(e.message));
-  }, [open, suggestions, deckId]);
+  }, [suggestions, deckId]);
 
   const isChosen = (w: WinCon) => chosen.some((c) => c.id === w.id);
   const toggle = (w: WinCon) => onSave(isChosen(w) ? chosen.filter((c) => c.id !== w.id) : [...chosen, w]);
@@ -129,7 +129,7 @@ export function WinConsPanel({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">How this deck wins</h2>
         <button onClick={() => setOpen(!open)} className="text-sm text-[var(--accent)] hover:underline">
-          {open ? "Hide suggestions" : chosen.length ? "Add a backup or change" : "Choose"}
+          {open ? "Hide suggestions" : chosen.length ? "Change the strategy or write your own" : "Choose"}
         </button>
       </div>
       <p className="text-sm text-[var(--muted)]">
@@ -151,6 +151,17 @@ export function WinConsPanel({
         </ul>
       ) : (
         <p className="mt-3 rounded bg-[var(--bg)] p-2 text-sm">No win condition chosen yet. Until you choose, tuning guesses the plan from the cards (and simulations tend to read every deck as a combat deck).</p>
+      )}
+
+      {chosen.length > 0 && !open && suggestions && others.some((w) => w.kind !== "strategy") && (
+        <div className="mt-4">
+          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+            Ways to close the game <span className="font-normal normal-case tracking-normal">· combos, alternate wins and combat: add any as a backup</span>
+          </h4>
+          <ul className="space-y-2">
+            {others.filter((w) => w.kind !== "strategy").map((w) => <WinConCard key={w.id} w={w} chosen={false} onToggle={() => toggle(w)} />)}
+          </ul>
+        </div>
       )}
 
       {open && (
