@@ -1,6 +1,6 @@
 "use client";
 
-import type { GameExplanation, WinMethod } from "@commander-tuner/core";
+import { type GameExplanation, type WinMethod, winPatterns } from "@commander-tuner/core";
 import { CardName } from "./CardPreview";
 
 /**
@@ -11,6 +11,7 @@ import { CardName } from "./CardPreview";
 const METHOD: Record<WinMethod, { short: string; long: string }> = {
   "combat damage": { short: "attacking with creatures", long: "" },
   "non-combat damage": { short: "damage from spells and abilities, not attacks", long: "" },
+  "life drain": { short: "draining life", long: "Its cards made opponents lose life (not damage), like “each opponent loses 1 life”." },
   "mixed damage": { short: "a mix of attacks and spells", long: "" },
   "commander damage": { short: "commander damage", long: "Its commander dealt 21 combat damage to a player." },
   poison: { short: "poison counters", long: "It gave a player 10 poison counters." },
@@ -79,6 +80,9 @@ export function WhyItWon<G extends GameExplanation>({
   const winCards = new Map<string, number>();
   for (const g of won) for (const t of g.dealt.top) winCards.set(t.card, (winCards.get(t.card) ?? 0) + t.amount);
   const topWin = [...winCards].map(([card, amount]) => ({ card, amount })).sort((a, b) => b.amount - a.amount).slice(0, 3);
+  const labels = new Map<string, number>();
+  for (const g of won) if (g.label) labels.set(g.label, (labels.get(g.label) ?? 0) + 1);
+  const patterns = winPatterns(why);
 
   // Losses: reasons, who did it, how.
   const reasons = new Map<string, number>();
@@ -95,6 +99,7 @@ export function WhyItWon<G extends GameExplanation>({
   const worst = [...fromSeat].sort((a, b) => b[1].total - a[1].total)[0];
   const takenTotal = sum(lost, (g) => g.taken.total);
   const takenCombat = sum(lost, (g) => g.taken.combat);
+  const takenDrain = sum(lost, (g) => g.taken.drain ?? 0);
   const avgRound = lost.length ? Math.round((sum(lost, (g) => g.round) / lost.length) * 10) / 10 : undefined;
 
   const box = "rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2";
@@ -111,9 +116,19 @@ export function WhyItWon<G extends GameExplanation>({
                   : `${list(ranked.map(([m, n]) => `${n} by ${METHOD[m].short}`))}.`}{" "}
                 {METHOD[ranked[0]![0]].long && <span className="text-[var(--muted)]">{METHOD[ranked[0]![0]].long}</span>}
               </p>
+              {labels.size > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                  {[...labels].sort((a, b) => b[1] - a[1]).map(([l, c]) => (
+                    <li key={l} className="rounded-full border border-[var(--line)] px-2 py-0.5 text-xs">
+                      {l}
+                      {c > 1 && <span className="ml-1 text-[var(--muted)]">×{c}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {topWin.length > 0 && (
                 <p className="text-sm">
-                  <span className="text-[var(--muted)]">Cards that won it (damage in its wins): </span>
+                  <span className="text-[var(--muted)]">Cards that won it (life taken in its wins): </span>
                   <Cards items={topWin} />
                 </p>
               )}
@@ -132,11 +147,12 @@ export function WhyItWon<G extends GameExplanation>({
               </p>
               {takenTotal > 0 && (
                 <p className="text-sm">
-                  <span className="font-medium">{pct(takenCombat / takenTotal)}</span> of the damage it took came from{" "}
-                  {takenCombat / takenTotal >= 0.5 ? "creatures attacking it" : "spells and abilities, not attacks"}.
+                  <span className="font-medium">{pct(takenCombat / takenTotal >= 0.5 ? takenCombat / takenTotal : 1 - takenCombat / takenTotal)}</span> of the life it lost came from{" "}
+                  {takenCombat / takenTotal >= 0.5 ? "creatures attacking it" : "spells and abilities, not attacks"}
+                  {takenDrain / takenTotal >= 0.15 && <> ({pct(takenDrain / takenTotal)} was drained, not damage)</>}.
                   {worst && (
                     <>
-                      {" "}Most came from <span className="font-medium">{worst[0]}</span> ({worst[1].total} damage), mainly{" "}
+                      {" "}Most came from <span className="font-medium">{worst[0]}</span> ({worst[1].total} life), mainly{" "}
                       <Cards items={[...worst[1].cards].map(([card, amount]) => ({ card, amount })).sort((a, b) => b.amount - a.amount).slice(0, 2)} />.
                     </>
                   )}
@@ -148,6 +164,26 @@ export function WhyItWon<G extends GameExplanation>({
           )}
         </div>
       </div>
+
+      {patterns.length > 0 && (
+        <div className={box}>
+          <h3 className="font-semibold">Patterns across {why.length} games</h3>
+          <ul className="space-y-1.5 text-sm">
+            {patterns.map((p) => (
+              <li key={p.id} className="flex gap-2">
+                <span
+                  aria-hidden
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: p.tone === "good" ? "var(--ok)" : p.tone === "bad" ? "var(--bad)" : "var(--accent)" }}
+                />
+                <span>
+                  <span className="font-medium">{p.title}.</span> <span className="text-[var(--muted)]">{p.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <details className="rounded-lg border border-[var(--line)] px-3 py-2" open={why.length <= 8}>
         <summary className="cursor-pointer text-sm font-medium">Game by game</summary>
@@ -164,11 +200,13 @@ export function WhyItWon<G extends GameExplanation>({
                 <span className="font-medium">Game {g.game}</span>
                 {g.result === "won" && (
                   <>
+                    {g.label && <span className="ml-2 rounded-full border border-[var(--line)] px-2 py-0.5 text-xs">{g.label}</span>}
                     {" "}· won in round {g.round} by {METHOD[g.method!].short}
                     {g.methodDetail && ` (${g.methodDetail})`}.
                     {g.dealt.top.length > 0 && (
                       <>
-                        {" "}It dealt {g.dealt.total} damage{g.dealt.total ? `, ${pct(g.dealt.combat / g.dealt.total)} in combat` : ""}: <Cards items={g.dealt.top} />.
+                        {" "}It took {g.dealt.total} life from opponents
+                        {g.dealt.total ? ` (${[g.dealt.combat && `${pct(g.dealt.combat / g.dealt.total)} in combat`, g.dealt.drain && `${pct(g.dealt.drain / g.dealt.total)} drained`].filter(Boolean).join(", ") || "all from spells and abilities"})` : ""}: <Cards items={g.dealt.top} />.
                       </>
                     )}
                     {g.knockedOut.length > 0 ? (
@@ -189,7 +227,7 @@ export function WhyItWon<G extends GameExplanation>({
                         {" "}
                         {/poison/i.test(g.reason ?? "")
                           ? "Cards that hit it (poison and damage): "
-                          : `It took ${g.taken.total} damage (${pct(g.taken.combat / g.taken.total)} from attacks): `}
+                          : `It lost ${g.taken.total} life to opponents (${pct(g.taken.combat / g.taken.total)} from attacks${g.taken.drain ? `, ${pct(g.taken.drain / g.taken.total)} drained` : ""}): `}
                         {g.taken.bySeat.slice(0, 2).map((s, i) => (
                           <span key={s.seat}>
                             {i > 0 && "; "}

@@ -156,7 +156,8 @@ remembered in this browser and applied before the page draws.
   at a time. *How it wins* (Claude names 1–3 routes and their key cards, checked against the list),
   *Game Changers* (from the official list, with your bracket's limit), *Infinite combos* (from Commander
   Spellbook, with whether every piece is in the deck) and *In simulations* (from the latest run: how each
-  win happened, such as combat damage, a combo or outlasting the table, and who knocked you out).
+  win happened, such as combat damage, a combo or outlasting the table, each win's label, the patterns
+  across games, and who knocked you out).
   The **combo tracker** reads the game logs: for each combo, how many games it was assembled in, the
   average round, and how many of those games were won. Numbers are counted by code; Claude writes only the
   prose, once per deck version and latest run (it is saved, so page loads cost nothing). The stamp shows
@@ -284,10 +285,25 @@ Every run now records each game's full log. The **Simulations** page lists all r
 
 Runs made before this update keep their totals but have no game logs.
 
-**Why it won / why it lost** (top of each deck's report): how its wins happened (attacking, spells and
-abilities, poison, a combo, outlasting the table…) and the cards that did it; why it lost, when, how much of
-the damage came from attacks, and which opponent and cards did most of it. Under it, one line per game
-with a Watch link. Findings below are grouped into *Worth fixing* and *Too early to tell*, each with how
+**Why it won / why it lost** (top of each deck's report): how its wins happened and the cards that did it;
+why it lost, when, how much of the life it lost came from attacks, and which opponent and cards did most of it.
+
+- *Every win gets a label*: how it was won, plus the card that did most of it, e.g. "Life drain · Northern
+  Air Temple", "Burn · Purphoros, God of the Forge", "Poison · Vishgraz, the Doomhive" or "Alternate win ·
+  Laboratory Maniac". The methods are combat, burn (damage that isn't combat), **life drain**, combat and
+  spells, commander damage, poison, decking, combo, alternate win, and outlasted the table (the others
+  knocked each other out). Life drain is life lost without damage ("each opponent loses 1 life"); Forge
+  logs it as a bare life change, so the app credits it to the card that was on top of the stack when it
+  happened. Life paid to your own cards doesn't count. This applies to old runs too.
+- *Patterns across games* (4+ games, 2+ wins): the usual way it wins; whether it often wins only because
+  the others knocked each other out; the card that most often deals the final blow; cards it wins much
+  more often with when cast, and cards cast mostly in games it loses; whether an early commander (by
+  round 4) matters; and whether it wins the long game or wins early or not at all.
+- One line per game, with its label and a Watch link.
+
+*About Forge:* its AI is best at attacking. It casts a Lab Man or Oracle when it has one, but it doesn't
+plan ahead (deliberately milling itself, chaining spells, holding combo pieces), so decks with those plans
+win less in simulation than they would in a real game. Findings below are grouped into *Worth fixing* and *Too early to tell*, each with how
 sure the app is; runs under 16 games are flagged as a small sample.
 
 **How tuning uses the games (safeguards).**

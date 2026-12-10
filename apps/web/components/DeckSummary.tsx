@@ -231,9 +231,31 @@ export function DeckSummary({ deckId, model, refreshKey }: { deckId: number; mod
                   ))}
                 </ul>
               )}
+              {(s.labels?.length ?? 0) > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                  {s.labels!.map((l) => (
+                    <li key={l.label} className="rounded-full border border-[var(--line)] px-2 py-0.5 text-xs">
+                      {l.label}
+                      {l.count > 1 && <span className="ml-1 text-[var(--muted)]">×{l.count}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(s.patterns?.length ?? 0) > 0 && (
+                <ul className="space-y-1">
+                  {s.patterns!.map((p) => (
+                    <li key={p.id} className="flex gap-2">
+                      <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: p.tone === "good" ? "var(--ok)" : p.tone === "bad" ? "var(--bad)" : "var(--accent)" }} />
+                      <span>
+                        <span className="font-medium">{p.title}.</span> <span className="text-[var(--muted)]">{p.detail}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {s.story.winCards.length > 0 && (
                 <p className="text-xs text-[var(--muted)]">
-                  Most damage in wins: {s.story.winCards.slice(0, 4).map((w) => `${w.card} (${w.damage})`).join(", ")}
+                  Most life taken in wins: {s.story.winCards.slice(0, 4).map((w) => `${w.card} (${w.damage})`).join(", ")}
                 </p>
               )}
               {s.knockedOutByNames.length > 0 && (

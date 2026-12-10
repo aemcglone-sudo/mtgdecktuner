@@ -1,5 +1,5 @@
 import { planText } from "./wincons";
-import { type ComboTrack, type DeckStory, deckStory, forgeCardName, getPreset, isVerified, trackCombos } from "@commander-tuner/core";
+import { type ComboTrack, type DeckStory, type WinPattern, deckStory, explainGames, forgeCardName, winPatterns, getPreset, isVerified, trackCombos } from "@commander-tuner/core";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { getDb } from "./db";
@@ -37,6 +37,9 @@ export interface SummaryFacts {
     opponents: string[];
     story: Omit<DeckStory, "methods"> & { methods: Array<DeckStory["methods"][number] & { share: number }> };
     knockedOutByNames: Array<{ name: string; count: number }>;
+    /** Older cached summaries lack these. */
+    patterns?: WinPattern[];
+    labels?: Array<{ label: string; count: number }>;
   };
   roles: Record<string, string[]>;
 }
@@ -87,7 +90,10 @@ function latestRunFacts(deck: DeckRow, a: Analysis) {
   const specs = a.audit.combos.map((c) => ({ id: c.id, cards: c.cards.map(toForge) }));
   const story = deckStory(games, run.seat, specs, isPermanent);
   const tracks = trackCombos(games, run.seat, specs, isPermanent);
-  return { run, games, story, tracks };
+  const why = explainGames(games, run.seat, specs, isPermanent);
+  const labels = new Map<string, number>();
+  for (const g of why) if (g.label) labels.set(g.label, (labels.get(g.label) ?? 0) + 1);
+  return { run, games, story, tracks, patterns: winPatterns(why), labels: [...labels].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count) };
 }
 
 export async function summaryFacts(deck: DeckRow): Promise<SummaryFacts> {
@@ -118,6 +124,8 @@ export async function summaryFacts(deck: DeckRow): Promise<SummaryFacts> {
           wins: sim.story.wins,
           opponents: sim.run.seats.filter((_, i) => i !== sim.run.seat - 1).map((s) => s.name),
           story: { ...sim.story, methods: sim.story.methods.map((x) => ({ ...x, share: sim.story.wins ? x.count / sim.story.wins : 0 })) },
+          patterns: sim.patterns,
+          labels: sim.labels,
           knockedOutByNames: sim.story.knockedOutBy.map((k) => ({ name: sim.run.seats[k.seat - 1]?.name ?? `seat ${k.seat}`, count: k.count })),
         }
       : undefined,
@@ -174,7 +182,9 @@ ${
     ? `SIMULATED GAMES (Forge AI vs AI, counted by the app)
 ${s.games} games vs ${s.opponents.join(", ")}: won ${s.wins} (${pct(s.games ? s.wins / s.games : 0)}; a fair share is 25%).
 How the wins happened: ${s.story.methods.map((x) => `${x.method} ${x.count} (${pct(x.share)})${x.detail ? ` [${x.detail}]` : ""}`).join(", ") || "no wins"}.
-Most damage in wins: ${s.story.winCards.map((w) => `${w.card} ${w.damage}`).join(", ") || "none"}.
+Each win, labeled (method · the card that did most of it): ${(s.labels ?? []).map((l) => `${l.label} ×${l.count}`).join(", ") || "none"}.
+Most life taken in wins (damage and drain): ${s.story.winCards.map((w) => `${w.card} ${w.damage}`).join(", ") || "none"}.
+Patterns across games: ${(s.patterns ?? []).map((p) => `${p.title}: ${p.detail}`).join(" | ") || "none found"}.
 Losses: ${s.story.losses.map((l) => `${l.reason} (${l.count})`).join(", ") || "none"}.
 Combos assembled: ${facts.combos.filter((c) => c.track?.assembled).map((c) => `${c.cards.join(" + ")} in ${c.track!.assembled} games, won ${c.track!.winsWhenAssembled}`).join("; ") || "none"}.`
     : "SIMULATED GAMES\n(none yet: leave simVsPlan empty)"
