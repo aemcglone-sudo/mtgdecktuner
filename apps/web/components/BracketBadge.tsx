@@ -6,11 +6,53 @@ import { fetchJson } from "./fetchJson";
 
 /** Shared cache so several components asking about the same deck make one request. */
 const cache = new Map<number, Promise<BracketFit>>();
-export function loadBracketFit(deckId: number): Promise<BracketFit> {
+
+/**
+ * At most 2 measures in flight. A first measure can take ~20 s, and the browser keeps only ~6
+ * connections per site: 40 at once would queue every other request (clicking to another page
+ * included) behind them. Waiting ones are dropped when the page that asked goes away.
+ */
+const MAX_IN_FLIGHT = 2;
+let inFlight = 0;
+const waiting: Array<{ id: number; start: () => void; owners: Set<symbol> }> = [];
+function pump() {
+  while (inFlight < MAX_IN_FLIGHT && waiting.length) {
+    const next = waiting.shift()!;
+    inFlight++;
+    next.start();
+  }
+}
+function release(owner: symbol) {
+  for (let i = waiting.length - 1; i >= 0; i--) {
+    const w = waiting[i]!;
+    w.owners.delete(owner);
+    if (!w.owners.size) {
+      waiting.splice(i, 1);
+      cache.delete(w.id);
+    }
+  }
+}
+
+export function loadBracketFit(deckId: number, owner: symbol = Symbol("once")): Promise<BracketFit> {
+  const queued = waiting.find((w) => w.id === deckId);
+  if (queued) queued.owners.add(owner);
   if (!cache.has(deckId)) {
-    const p = fetchJson<BracketFit>(`/api/decks/${deckId}/bracket`);
+    const p = new Promise<BracketFit>((resolve, reject) => {
+      waiting.push({
+        id: deckId,
+        owners: new Set([owner]),
+        start: () =>
+          fetchJson<BracketFit>(`/api/decks/${deckId}/bracket`)
+            .then(resolve, reject)
+            .finally(() => {
+              inFlight--;
+              pump();
+            }),
+      });
+    });
     p.catch(() => cache.delete(deckId));
     cache.set(deckId, p);
+    pump();
   }
   return cache.get(deckId)!;
 }
@@ -20,14 +62,16 @@ export function useBracketFits(deckIds: number[]): Record<number, BracketFit | "
   const key = deckIds.join(",");
   useEffect(() => {
     let alive = true;
+    const owner = Symbol("useBracketFits");
     for (const id of deckIds) {
       setFits((f) => (f[id] && f[id] !== "error" ? f : { ...f, [id]: "loading" }));
-      loadBracketFit(id)
+      loadBracketFit(id, owner)
         .then((fit) => alive && setFits((f) => ({ ...f, [id]: fit })))
         .catch(() => alive && setFits((f) => ({ ...f, [id]: "error" })));
     }
     return () => {
       alive = false;
+      release(owner);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
