@@ -150,6 +150,23 @@ remembered in this browser and applied before the page draws.
   counted as "stuck in hand" or "never cast", and tuning is told how often Forge's AI actually played them, since
   the AI often plays engines and alternate wins poorly.
 
+### Sandbox (deck page → "Sandbox")
+
+A tabletop for the deck where you move the cards yourself; no rules are enforced (use the Play tester for that).
+
+- Your 99 shuffled with seven in hand and the commander in the command zone. **Mulligan** (London: the first one is
+  free, then a **Bottom** button on each card in hand until you've put enough back), then **Keep, on the play** or
+  **on the draw** (the play skips the first draw).
+- Click a card in hand (or the command zone) to put it onto the battlefield; click a permanent to tap or untap it. Drag
+  any card to another zone or pile. **⋯** (or right-click) on a card: tap, move to any zone (top or bottom of the
+  library too), +/− counters (+1/+1, −1/−1, loyalty, charge, shield, or any name), a token copy, turn it over.
+- **Next turn** (N) untaps everything and draws a card. **Draw**, **Look at top**, **Scry**, **Surveil** and **Mill**
+  take 1–10 cards; **Search library** lists it by name with buttons to move a card anywhere; **Shuffle**, **Token**
+  (name, P/T or a note, how many, tapped), life +/−.
+- **Undo** (Ctrl+Z) steps back through everything; a log lists each action by turn. The game is saved in this browser
+  and comes back after a reload (until you change the deck or press **New game**). Tokens disappear when they leave the
+  battlefield; anything leaving it loses its counters and untaps.
+
 ### Opening hands (deck page → Overview)
 
 Computed in the browser from the deck as it stands: 10,000 shuffles of the 99 (seeded, so the numbers don't jump
