@@ -145,6 +145,8 @@ interface PlayInfo {
   act: (a: TableAction) => void;
   /** card id -> "chosen" | "pick" (Forge wants you to pick it) | "play" (you can play it now) */
   marks: Map<number, "chosen" | "pick" | "play">;
+  /** Your deck has delirium cards: show the graveyard's card types against the four needed. */
+  delirium?: boolean;
 }
 const PlayCtx = createContext<PlayInfo | null>(null);
 /** Which side of the table a card is on (your attackers slide up, opponents' slide down). */
@@ -288,9 +290,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (state.activePlayer !== info.you || !/main/i.test(state.phase ?? "") || state.stack.length) return undefined;
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
-    const byId = new Map([...me.hand, ...me.command].map((c) => [c.id, c.name]));
+    const top = me.libraryTop && prompt.actionable.includes(me.libraryTop.id) ? me.libraryTop : undefined;
+    const byId = new Map([...me.hand, ...me.command, ...(top ? [top] : [])].map((c) => [c.id, c.name]));
     const playable = prompt.actionable.map((i) => byId.get(i)).filter((n): n is string => !!n);
-    const landPlayed = !me.hand.some((c) => c.land && prompt.actionable.includes(c.id));
+    const landPlayed = ![...me.hand, ...(top ? [top] : [])].some((c) => c.land && prompt.actionable.includes(c.id));
     return recommendPlays(
       {
         turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
@@ -298,13 +301,22 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         battlefield: me.battlefield.filter((c) => c.controller == null || c.controller === me.id).map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })),
         command: me.commanders.filter((c) => me.command.some((x) => x.name === c.name)).map((c) => ({ name: c.name, casts: c.casts })),
         landPlayed,
+        landsPlayed: me.landsPlayed,
+        maxLandPlays: me.maxLandPlays,
         pool: me.manaPool,
         playable,
+        top: top?.name,
       },
       adviceMap,
       deckData.identity,
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  // A top card you may look at but not play (yet): worth knowing before you plan the turn.
+  const nextDraw = useMemo(() => {
+    const me = state?.players.find((p) => p.id === info?.you);
+    const t = me?.libraryTop;
+    return t && !prompt?.actionable.includes(t.id) ? t.name : undefined;
+  }, [state, prompt, info?.you]);
   // Keep or mulligan, when Forge asks. Each new seven seen at that question is one more mulligan.
   const hands = useRef<string[]>([]);
   const keepAdvice = useMemo(() => {
@@ -343,9 +355,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       for (const c of [...prompt.selectable, ...prompt.targets]) marks.set(c, "pick");
       for (const c of prompt.chosen) marks.set(c, "chosen");
     }
-    return { prompt: prompt ?? undefined, act, marks };
+    const delirium = !!deckData?.entries.some((e) => /\bdelirium\b/i.test(e.card?.oracleText ?? "") || e.card?.faces.some((f) => /\bdelirium\b/i.test(f.oracleText ?? "")));
+    return { prompt: prompt ?? undefined, act, marks, delirium };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt]);
+  }, [playing, prompt, deckData]);
   // Space or Enter presses OK (unless you're typing or a question is open).
   useEffect(() => {
     if (!playing) return;
@@ -487,6 +500,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <div className="flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
                 <span className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Hint</span>
                 <div className="min-w-0 flex-1 text-sm">
+                  {hints && nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                   {!hints ? <span className="text-[var(--muted)]">Off</span> : keepAdvice ? <KeepBox advice={keepAdvice} /> : advice ? <AdviceBox advice={advice} compact /> : <span className="text-[var(--muted)]">Suggestions show in your main phase.</span>}
                 </div>
                 <label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hints</label>
@@ -767,7 +781,16 @@ function Seat({
         ) : you ? null : (
           <button className="hover:underline" onClick={() => setShowHand(!showHand)}>Hand {p.hand.length} {showHand ? "▾" : "▸"}</button>
         )}
-        <button className="hover:underline" onClick={() => setPile(pile === "graveyard" ? null : "graveyard")}>Graveyard {p.graveyard.length}</button>
+        <button className="hover:underline" onClick={() => setPile(pile === "graveyard" ? null : "graveyard")} title={p.graveyardTypes?.length ? `Card types: ${p.graveyardTypes.join(", ")}` : undefined}>Graveyard {p.graveyard.length}</button>
+        {you && play?.delirium && (
+          <span
+            className="font-semibold"
+            style={{ color: (p.graveyardTypes?.length ?? 0) >= 4 ? "var(--ok)" : undefined }}
+            title={`Delirium: four or more card types among cards in your graveyard. Now: ${p.graveyardTypes?.length ? p.graveyardTypes.join(", ") : "none"}.`}
+          >
+            Delirium {(p.graveyardTypes?.length ?? 0) >= 4 ? "on" : `${p.graveyardTypes?.length ?? 0}/4 types`}
+          </span>
+        )}
         <button className="hover:underline" onClick={() => setPile(pile === "exile" ? null : "exile")}>Exile {p.exile.length}</button>
         {p.commanders.map((c) => c.casts > 0 && <span key={c.name} title="Commander tax: {2} per previous cast">{c.name.split(",")[0]} cast {c.casts}×</span>)}
         {p.commanderDamage.map((d) => (
@@ -814,6 +837,9 @@ function Seat({
         <div className="flex flex-wrap gap-x-4">
           {p.command.length > 0 && (
             <Zone label="Command"><CardRow cards={p.command} attached={attached} /></Zone>
+          )}
+          {you && p.libraryTop && (
+            <Zone label={play?.marks.get(p.libraryTop.id) === "play" ? "Top of library: playable" : "Top of library"}><CardRow cards={[p.libraryTop]} /></Zone>
           )}
           <div className="min-w-0 max-w-full">
             <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" /></Zone>
@@ -1061,7 +1087,7 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
 function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
-  for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.command, ...(p.id === you?.id ? p.hand : [])]) onTable.add(c.id);
+  for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.command, ...(p.id === you?.id ? [...p.hand, ...(p.libraryTop ? [p.libraryTop] : [])] : [])]) onTable.add(c.id);
   const tray = (prompt?.cards ?? []).filter((c, i, xs) => !onTable.has(c.id) && xs.findIndex((x) => x.id === c.id) === i);
   const waiting = !prompt || /^Waiting for/i.test(prompt.message);
   const yourMove = live && !waiting && !finished;

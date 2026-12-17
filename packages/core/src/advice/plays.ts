@@ -34,11 +34,19 @@ export interface AdviceInput {
   pool?: Record<string, number>;
   /** Restrict to these cards (e.g. what the rules engine says you can play now). */
   playable?: string[];
+  /** Lands played this turn and the most you may play (from the rules engine); otherwise landPlayed and your extra-land permanents decide. */
+  landsPlayed?: number;
+  maxLandPlays?: number;
+  /** The top card of your library when an effect lets you play it (Muad'Dib with delirium, Future Sight). */
+  top?: string;
 }
 
 export interface Advice {
-  land?: { name: string; why: string };
-  casts: Array<{ name: string; why: string; fromCommand?: boolean }>;
+  /** The first land to play (same as lands[0]). */
+  land?: { name: string; why: string; fromTop?: boolean; afterCasts?: boolean };
+  /** Every land to play this turn, in order; afterCasts: once the spells that grant extra land plays are out. */
+  lands: Array<{ name: string; why: string; fromTop?: boolean; afterCasts?: boolean }>;
+  casts: Array<{ name: string; why: string; fromCommand?: boolean; fromTop?: boolean }>;
   hold: Array<{ name: string; why: string }>;
   /** Cards you can't cast yet, and what they need. */
   waiting: Array<{ name: string; why: string }>;
@@ -129,6 +137,15 @@ const colorsOf = (c: AdviceCard, identity: Color[]): Color[] => {
 };
 /** A permanent that makes mana right away when it resolves (rocks; not creatures, which are summoning sick). */
 const fastRock = (c: AdviceCard) => !isLand(c) && /\bArtifact\b/.test(c.typeLine) && !/\bCreature\b/.test(c.typeLine) && c.producedMana.length > 0 && !entersTapped(c);
+const WORDS: Record<string, number> = { an: 1, one: 1, two: 2, three: 3 };
+/** Extra land plays a card gives you (Azusa: 2, Exploration: 1). */
+export function extraLandPlays(c: AdviceCard | undefined): number {
+  const m = c && text(c).match(/play (an|one|two|three) additional lands?/);
+  return m ? WORDS[m[1]!]! : 0;
+}
+/** A landfall trigger: "Landfall" or "whenever a land you control enters". */
+const isLandfall = (c: AdviceCard | undefined) => !!c && /landfall|whenever a land (?:you control )?enters/.test(text(c));
+const ordinal = (n: number) => (n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 const isInstantSpeed = (c: AdviceCard) => /\bInstant\b/.test(c.typeLine) || /\bflash\b/.test(text(c));
 
 type Kind = "ramp" | "commander" | "draw" | "wincon" | "threat" | "tutor" | "other" | "removal" | "wipe" | "counter" | "protection";
@@ -219,7 +236,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       named.push({ colors: k === "C" ? [] : [k as Color], amount: v });
     }
 
-  const hand = input.hand.map(card).filter((c): c is AdviceCard => !!c);
+  const fromTop = (n: string) => !!input.top && n === input.top && !input.hand.includes(n);
+  const hand = [...input.hand, ...(input.top ? [input.top] : [])].map(card).filter((c): c is AdviceCard => !!c);
   const lands = hand.filter((c) => isLand(c) && ok(c.name));
   const spells: Array<{ c: AdviceCard; cost: Cost; kind: Kind; fromCommand?: boolean }> = [];
   for (const c of hand) if (!isLand(c)) spells.push({ c, cost: parseCost(c.manaCost), kind: kindOf(c, false) });
@@ -261,44 +279,83 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
 
   const sourceOf = (l: AdviceCard): Source | undefined =>
     entersTapped(l) ? undefined : isFetch(l) ? { colors: identity, amount: 1 } : l.producedMana.length ? { colors: colorsOf(l, identity), amount: 1 } : undefined;
-  let landPick: AdviceCard | undefined;
+  // Land drops left this turn: the input's count, or 1 plus extra-land effects you control (Azusa, Exploration).
+  const maxLands = input.maxLandPlays ?? 1 + input.battlefield.reduce((n, p) => n + extraLandPlays(card(p.name)), 0);
+  const played = input.landsPlayed ?? (input.landPlayed ? 1 : 0);
+  let drops = Math.max(0, maxLands - played);
+  const extraFrom = input.battlefield.map((p) => card(p.name)).filter((c): c is AdviceCard => !!c && extraLandPlays(c) > 0).map((c) => c.name);
+  // Landfall: what each land you play will trigger.
+  const landfallOn = (names: string[]) => names.filter((n) => isLandfall(card(n)));
+  const fieldLandfall = landfallOn(input.battlefield.map((p) => p.name));
+
+  // Lands before casting: each chosen for the plays it enables, then tapped lands on turns you don't need the mana, then colors.
+  const landPicks: Array<{ c: AdviceCard; why: string }> = [];
   let best = plan(base);
-  let landWhy = "";
-  if (!input.landPlayed && lands.length) {
-    // Colors the rest of the hand still needs, for breaking ties between lands.
-    const wanted = new Set<Color>();
-    for (const s of spells) for (const c of [...Object.keys(s.cost.pips), ...s.cost.hybrid.flat()] as Color[]) if (!base.some((b) => b.colors.includes(c))) wanted.add(c);
+  let avail = [...base];
+  const left = [...lands];
+  const wanted = new Set<Color>();
+  for (const s of spells) for (const c of [...Object.keys(s.cost.pips), ...s.cost.hybrid.flat()] as Color[]) if (!base.some((b) => b.colors.includes(c))) wanted.add(c);
+  while (drops > 0 && left.length) {
+    let pick: AdviceCard | undefined;
+    let pickPlan = best;
     let bestKey = -Infinity;
-    for (const l of lands) {
+    for (const l of left) {
       const src = sourceOf(l);
-      const p = src ? plan([...base, src]) : best;
+      const p = src ? plan([...avail, src]) : best;
       const fixes = colorsOf(l, identity).filter((c) => wanted.has(c)).length;
-      // Use mana now first; then play tapped lands on turns you don't need the mana; then fix colors.
       const key = p.value * 100 + (entersTapped(l) && p.used === best.used ? 30 : 0) + fixes * 10 + (isFetch(l) ? 1 : 0);
       if (key > bestKey) {
         bestKey = key;
-        landPick = l;
-        best = p;
+        pick = l;
+        pickPlan = p;
       }
     }
-    if (landPick) {
-      const fixes = colorsOf(landPick, identity).filter((c) => wanted.has(c));
-      landWhy = entersTapped(landPick)
-        ? `${landPick.name} enters tapped, so play it on a turn you don't need all your mana.`
-        : best.used > plan(base).used
-          ? `${landPick.name} gives the mana for this turn's plays.`
+    if (!pick) break;
+    const fixes = colorsOf(pick, identity).filter((c) => wanted.has(c));
+    const extra = played + landPicks.length > 0 ? `Your ${ordinal(played + landPicks.length + 1)} land this turn (${extraFrom.join(", ") || "extra land plays"}). ` : "";
+    const why =
+      extra +
+      (entersTapped(pick)
+        ? `${pick.name} enters tapped, so play it on a turn you don't need all your mana.`
+        : pickPlan.used > best.used
+          ? `${pick.name} gives the mana for this turn's plays.`
           : fixes.length
-            ? `${landPick.name} adds ${fixes.join("")}, which your hand needs.`
-            : `Make your land drop: ${landPick.name}.`;
-    }
+            ? `${pick.name} adds ${fixes.join("")}, which your hand needs.`
+            : `Make your land drop: ${pick.name}.`) +
+      (fieldLandfall.length ? ` Landfall: triggers ${fieldLandfall.join(", ")}.` : "");
+    landPicks.push({ c: pick, why });
+    for (const x of colorsOf(pick, identity)) wanted.delete(x);
+    const src = sourceOf(pick);
+    if (src) avail = [...avail, src];
+    best = pickPlan;
+    left.splice(left.indexOf(pick), 1);
+    drops--;
+  }
+  const landPick = landPicks[0]?.c;
+
+  // Spells cast this turn that give more land plays (Azusa, Explore): play the extra lands after them.
+  const castExtra = best.picks.filter((p) => extraLandPlays(p.c) > 0);
+  drops += castExtra.reduce((n, p) => n + extraLandPlays(p.c), 0);
+  const afterLands: Array<{ c: AdviceCard; why: string }> = [];
+  // Lands the rules engine won't let you play yet count here: casting the spell is what allows them.
+  if (castExtra.length) for (const l of hand.filter(isLand)) if (!left.includes(l) && !landPicks.some((p) => p.c === l)) left.push(l);
+  const castLandfall = landfallOn(best.picks.map((p) => p.c.name));
+  while (castExtra.length && drops > 0 && left.length) {
+    const l = left.sort((x, y) => Number(entersTapped(x)) - Number(entersTapped(y)))[0]!;
+    const trig = [...fieldLandfall, ...castLandfall];
+    afterLands.push({ c: l, why: `${castExtra.map((p) => p.c.name).join(", ")} lets you play more lands this turn: play ${l.name} too.${trig.length ? ` Landfall: triggers ${trig.join(", ")}.` : ""}` });
+    left.shift();
+    drops--;
   }
 
   // What to tap: start from every source and drop the most flexible ones while the plays stay payable.
   const tap: string[] = [];
   if (best.picks.length) {
     let pool: Array<Source & { name?: string }> = [...named];
-    const landSrc = landPick && sourceOf(landPick);
-    if (landPick && landSrc) pool.push({ ...landSrc, name: landPick.name });
+    for (const { c } of landPicks) {
+      const src = sourceOf(c);
+      if (src) pool.push({ ...src, name: c.name });
+    }
     for (const p of best.picks) if (fastRock(p.c)) pool.push({ colors: colorsOf(p.c, identity), amount: manaAmount(p.c), name: p.c.name });
     const total = best.picks.reduce<Cost>((a, p) => addCost(a, p.cost), { generic: 0, pips: {}, hybrid: [] });
     // Floating mana is spent first, so it is never dropped.
@@ -312,8 +369,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     for (const x of pool) if (x.name) tap.push(x.name);
   }
 
-  const manaAvailable = base.reduce((a, s) => a + s.amount, 0) + (landPick && sourceOf(landPick) ? 1 : 0);
-  const casts = best.picks.map((p) => ({ name: p.c.name, why: WHY[p.kind](p.c.name, input.turn), ...(p.fromCommand ? { fromCommand: true } : {}) }));
+  const manaAvailable = avail.reduce((a, s) => a + s.amount, 0);
+  const casts = best.picks.map((p) => ({ name: p.c.name, why: WHY[p.kind](p.c.name, input.turn), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) }));
   const chosen = new Set(best.picks.map((p) => p.c.name));
   const hold = spells
     .filter((s) => !chosen.has(s.c.name) && (REACTIVE.includes(s.kind) || (isInstantSpeed(s.c) && s.kind !== "ramp" && s.kind !== "draw")))
@@ -324,7 +381,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     const c = card(p.name);
     if (c && (isLand(c) || c.producedMana.length)) for (const x of isFetch(c) ? identity : colorsOf(c, identity)) haveColors.add(x);
   }
-  if (landPick) for (const x of isFetch(landPick) ? identity : colorsOf(landPick, identity)) haveColors.add(x);
+  for (const { c } of [...landPicks, ...afterLands]) for (const x of isFetch(c) ? identity : colorsOf(c, identity)) haveColors.add(x);
   const waiting = spells
     .filter((s) => !chosen.has(s.c.name) && !hold.some((h) => h.name === s.c.name))
     .map((s) => {
@@ -338,16 +395,21 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     });
 
   const parts: string[] = [];
-  if (landPick) parts.push(`play ${landPick.name}`);
-  if (casts.length) parts.push(`cast ${casts.map((c) => c.name).join(", then ")}`);
+  const TOP = " from the top of your library";
+  const landNames = (ls: Array<{ c: AdviceCard }>) => ls.map(({ c }) => `${c.name}${fromTop(c.name) ? TOP : ""}`).join(" and ");
+  if (landPicks.length) parts.push(`play ${landNames(landPicks)}`);
+  if (casts.length) parts.push(`cast ${casts.map((c) => `${c.name}${c.fromTop ? TOP : ""}`).join(", then ")}`);
+  if (afterLands.length) parts.push(`play ${landNames(afterLands)} (extra land${afterLands.length > 1 ? "s" : ""} from ${castExtra.map((p) => p.c.name).join(", ")})`);
   const summary = parts.length
     ? `${parts.join(", then ")[0]!.toUpperCase()}${parts.join(", then ").slice(1)}${manaAvailable - best.used > 0 && casts.length ? ` (${manaAvailable - best.used} mana left over)` : ""}.`
-    : input.landPlayed && !hand.some((c) => !isLand(c))
+    : drops === 0 && !hand.some((c) => !isLand(c))
       ? "Nothing to cast: pass the turn."
       : hand.length
         ? "No good play this turn: pass and keep your cards."
         : "Your hand is empty: pass the turn.";
-  return { land: landPick ? { name: landPick.name, why: landWhy } : undefined, casts, hold, waiting, manaAvailable, manaUsed: best.used, tap, summary };
+  const asLand = ({ c, why }: { c: AdviceCard; why: string }, after?: boolean) => ({ name: c.name, why, ...(fromTop(c.name) ? { fromTop: true } : {}), ...(after ? { afterCasts: true } : {}) });
+  const allLands = [...landPicks.map((l) => asLand(l)), ...afterLands.map((l) => asLand(l, true))];
+  return { land: allLands[0], lands: allLands, casts, hold, waiting, manaAvailable, manaUsed: best.used, tap, summary };
 }
 
 /** A plan for the first turns of an opening hand, assuming no useful draws: what you'd play each turn. */
@@ -360,7 +422,7 @@ export function planOpening(hand: string[], command: string[], cards: Map<string
     field = field.map((p) => ({ name: p.name }));
     const a = recommendPlays({ turn: t, hand: inHand, battlefield: field, command: cmd, landPlayed: false }, cards, identity);
     out.push({ turn: t, summary: a.summary, casts: a.casts.map((c) => c.name) });
-    const played = [a.land?.name, ...a.casts.map((c) => c.name)].filter((x): x is string => !!x);
+    const played = [...a.lands.map((l) => l.name), ...a.casts.map((c) => c.name)];
     for (const n of played) {
       const i = inHand.indexOf(n);
       if (i >= 0) inHand.splice(i, 1);

@@ -41,6 +41,13 @@ export interface TableState {
     handCount?: number;
     /** Your floating mana, in play mode. */
     manaPool?: Record<string, number>;
+    /** Your library's top card, when an effect lets you look at it (play mode, your seat only). */
+    libraryTop?: TableCard;
+    /** Lands you've played this turn and how many you may (play mode, your seat only). */
+    landsPlayed?: number;
+    maxLandPlays?: number;
+    /** Card types among the cards in this graveyard (Land, Instant, …), for delirium. */
+    graveyardTypes?: string[];
     graveyard: TableCard[];
     exile: TableCard[];
     command: TableCard[];

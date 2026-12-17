@@ -188,6 +188,11 @@ the **Hints** checkbox (remembered in this browser).
   colored pip from a source that makes that color, casts rocks first so their mana counts, and adds the commander
   tax. Among the plays that fit, it prefers ramp early, the commander on curve, then card draw, threats and finishers;
   a land that enters tapped is played on a turn you don't need the mana.
+- **Extra land drops and landfall**: it uses every land play you have this turn. In the Play tester the count comes
+  from Forge; in the Sandbox from permanents like Azusa, Exploration or Oracle of Mul Daya. If you cast one this turn
+  it says to play the extra lands after it ("…cast Azusa, Lost but Seeking, then play Forest and Island (extra lands
+  from Azusa)"), including lands Forge won't let you play until Azusa resolves. Each land's reason names the landfall
+  triggers it sets off (e.g. Muad'Dib's mill).
 - **Hold**: removal, wipes, counterspells, protection and other instants or flash cards are kept for the right moment
   instead of being cast into an empty board. Permanents that remove or protect (Flickerwisp, a Honden) count as
   plays.
@@ -198,6 +203,20 @@ the **Hints** checkbox (remembered in this browser).
   your main phase and only names cards Forge says you can play.
 - These are rules of thumb, not a game engine: it can't see opponents' boards and doesn't read what each card does
   beyond its type, cost, mana and role.
+
+### Top of library and delirium (Play tester and play mode)
+
+Forge plays each card's rules; the table shows what they let you see and do:
+
+- **Top of library**: when an effect lets you look at your library's top card any time (Muad'Dib, Prophet Foretold;
+  Future Sight; Courser of Kruphix…), it appears face up on your side under **Top of library**. When you may also
+  play it (Muad'Dib with delirium), it gets the green ring and the zone reads **Top of library: playable**: click it
+  like a card in hand.
+- **Delirium**: if your deck has delirium cards, your seat shows **Delirium 2/4 types** (hover for the types in your
+  graveyard), turning to **Delirium on** at four card types. Hover **Graveyard** for its types in any game.
+- **Hints** count a playable top card as one more card in hand ("Play Forest from the top of your library") and,
+  when you can see it but not play it, show it above the suggestion.
+- Optional triggers such as Muad'Dib's landfall "you may mill a card" come up as a yes/no question.
 
 ### Mulligans
 

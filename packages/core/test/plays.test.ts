@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AdviceCard, adviseKeep, atLeast, canPay, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
+import { type AdviceCard, adviseKeep, atLeast, canPay, extraLandPlays, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
 
 const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
   name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
@@ -17,6 +17,9 @@ const cards = new Map(
     C("Counterspell", "{U}{U}", "Instant", { oracleText: "Counter target spell." }),
     C("Swords to Plowshares", "{W}", "Instant", { roles: ["removal"] }),
     C("Rhystic Study", "{2}{U}", "Enchantment", { roles: ["draw"] }),
+    C("Azusa, Lost but Seeking", "{2}{G}", "Legendary Creature — Human Monk", { oracleText: "You may play two additional lands on each of your turns." }),
+    C("Exploration", "{G}", "Enchantment", { oracleText: "You may play an additional land on each of your turns." }),
+    C("Muad'Dib, Prophet Foretold", "{G}{U}{R}", "Legendary Creature — Human Noble Warrior", { oracleText: "Landfall — Whenever a land you control enters, you may mill a card." }),
     C("Craterhoof Behemoth", "{5}{G}{G}{G}", "Creature — Beast", { roles: ["wincon"] }),
   ].map((c) => [c.name, c]),
 );
@@ -101,6 +104,44 @@ describe("play advice", () => {
     const library = Array(90).fill("Island");
     const a = adviseKeep({ hand: ["Island", "Island", "Island", "Llanowar Elves", "Rhystic Study", "Counterspell", "Kinnan, Bonder Prodigy"], library, command: [], mulligans: 0 }, cards, ["G", "U"]);
     expect(a.reasons.map((r) => r.text).join(" ")).toMatch(/No source of \{G\}/);
+  });
+
+  it("plays the top of the library when an effect allows it", () => {
+    const a = recommendPlays({ turn: 3, hand: ["Craterhoof Behemoth"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [], landPlayed: false, top: "Forest" }, cards, ["G", "U"]);
+    expect(a.land).toEqual(expect.objectContaining({ name: "Forest", fromTop: true }));
+    expect(a.summary).toMatch(/Play Forest from the top of your library/);
+    const b = recommendPlays({ turn: 3, hand: ["Forest"], battlefield: [{ name: "Forest" }, { name: "Island" }, { name: "Island" }], command: [], landPlayed: true, top: "Rhystic Study" }, cards, ["G", "U"]);
+    expect(b.casts[0]).toEqual(expect.objectContaining({ name: "Rhystic Study", fromTop: true }));
+  });
+
+  it("extra land drops: from the battlefield, from the rules engine, and after casting Azusa", () => {
+    expect(extraLandPlays(cards.get("Azusa, Lost but Seeking"))).toBe(2);
+    expect(extraLandPlays(cards.get("Exploration"))).toBe(1);
+    // Exploration out: two lands this turn.
+    const a = recommendPlays({ turn: 3, hand: ["Forest", "Island", "Rhystic Study"], battlefield: [{ name: "Exploration" }, { name: "Forest" }], command: [], landPlayed: false }, cards, ["G", "U"]);
+    expect(a.lands.map((l) => l.name).sort()).toEqual(["Forest", "Island"]);
+    expect(a.casts.map((c) => c.name)).toEqual(["Rhystic Study"]);
+    // Forge says 3 plays allowed, 1 used: two more.
+    const b = recommendPlays({ turn: 5, hand: ["Forest", "Island", "Forest"], battlefield: [{ name: "Forest" }], command: [], landPlayed: true, landsPlayed: 1, maxLandPlays: 3 }, cards, ["G", "U"]);
+    expect(b.lands).toHaveLength(2);
+    expect(b.lands[0]!.why).toMatch(/2nd land this turn/);
+    // Cast Azusa, then play two more lands.
+    const c = recommendPlays({ turn: 3, hand: ["Forest", "Island", "Forest", "Island"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [{ name: "Azusa, Lost but Seeking" }], landPlayed: false }, cards, ["G", "U"]);
+    expect(c.casts.map((x) => x.name)).toEqual(["Azusa, Lost but Seeking"]);
+    expect(c.lands).toHaveLength(3);
+    expect(c.lands.filter((l) => l.afterCasts)).toHaveLength(2);
+    expect(c.summary).toMatch(/then play .* and .* \(extra lands from Azusa, Lost but Seeking\)/);
+  });
+
+  it("after Azusa, lands the engine doesn't allow yet are still suggested", () => {
+    const a = recommendPlays({ turn: 4, hand: ["Forest", "Island"], battlefield: [{ name: "Forest" }, { name: "Island" }, { name: "Forest" }], command: [{ name: "Azusa, Lost but Seeking" }], landPlayed: true, landsPlayed: 1, maxLandPlays: 1, playable: ["Azusa, Lost but Seeking"] }, cards, ["G", "U"]);
+    expect(a.casts.map((x) => x.name)).toEqual(["Azusa, Lost but Seeking"]);
+    expect(a.lands.map((l) => l.afterCasts)).toEqual([true, true]);
+  });
+
+  it("names landfall triggers", () => {
+    const a = recommendPlays({ turn: 4, hand: ["Forest"], battlefield: [{ name: "Muad'Dib, Prophet Foretold" }], command: [], landPlayed: false }, cards, ["G", "U", "R"]);
+    expect(a.land!.why).toMatch(/Landfall: triggers Muad'Dib/);
   });
 
   it("hypergeometric odds", () => {

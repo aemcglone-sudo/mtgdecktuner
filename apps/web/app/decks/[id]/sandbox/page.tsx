@@ -127,6 +127,7 @@ export default function SandboxPage() {
         battlefield: z.battlefield.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.enteredTurn === state.turn })),
         command: z.command.filter((c) => c.commander).map((c) => ({ name: c.name, casts: c.casts ?? 0 })),
         landPlayed: state.landsThisTurn > 0,
+        landsPlayed: state.landsThisTurn,
       },
       cards,
       identity,
@@ -152,14 +153,13 @@ export default function SandboxPage() {
     };
     const used = new Set<number>();
     const steps: SbAction[] = [];
-    if (advice.land) {
-      const uid = take(advice.land.name, ["hand"]);
+    const play = (name: string, from: SbZone[]) => {
+      const uid = take(name, from);
       if (uid) steps.push({ t: "move", uid, to: "battlefield" });
-    }
-    for (const c of advice.casts) {
-      const uid = take(c.name, c.fromCommand ? ["command"] : ["hand"]);
-      if (uid) steps.push({ t: "move", uid, to: "battlefield" });
-    }
+    };
+    for (const l of advice.lands) if (!l.afterCasts) play(l.name, ["hand"]);
+    for (const c of advice.casts) play(c.name, c.fromCommand ? ["command"] : ["hand"]);
+    for (const l of advice.lands) if (l.afterCasts) play(l.name, ["hand"]);
     let next = steps.reduce((s, a) => sandboxReducer(s, a), state);
     // Tap the mana the plays use.
     const tapped = new Set<number>();
@@ -172,7 +172,7 @@ export default function SandboxPage() {
     }
     setHistory((h) => [...h.slice(-80), next]);
   };
-  const suggested = new Set(advice ? [advice.land?.name, ...advice.casts.map((c) => c.name)].filter((x): x is string => !!x) : []);
+  const suggested = new Set(advice ? [...advice.lands.map((l) => l.name), ...advice.casts.map((c) => c.name)] : []);
 
   if (error) return <p className="text-[var(--bad)]">{error}</p>;
   if (!state || !entries) return <p className="text-[var(--muted)]">Loading your deck…</p>;

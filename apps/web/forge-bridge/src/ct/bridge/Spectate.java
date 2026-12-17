@@ -253,7 +253,20 @@ public final class Spectate {
                     if (n > 0) pool.put(keys[k], n);
                 }
                 m.put("manaPool", pool);
+                // Land plays this turn (Azusa, Exploration and friends raise the maximum).
+                m.put("landsPlayed", p.getLandsPlayedThisTurn());
+                m.put("maxLandPlays", p.getMaxLandPlaysInfinite() ? 99 : p.getMaxLandPlays());
+                // The top of your library when an effect lets you look at it (Muad'Dib, Future Sight, Courser of Kruphix).
+                var lib = p.getCardsIn(ZoneType.Library);
+                if (!lib.isEmpty() && lib.get(0).mayPlayerLook(p)) {
+                    List<Object> top = cards(List.of(lib.get(0)));
+                    if (!top.isEmpty()) m.put("libraryTop", top.get(0));
+                }
             }
+            // Card types among the graveyard's cards, for delirium.
+            java.util.TreeSet<String> gyTypes = new java.util.TreeSet<>();
+            for (Card c : p.getCardsIn(ZoneType.Graveyard)) for (var t : c.getType().getCoreTypes()) gyTypes.add(t.name());
+            m.put("graveyardTypes", new ArrayList<>(gyTypes));
             m.put("graveyard", cards(p.getCardsIn(ZoneType.Graveyard)));
             m.put("exile", cards(p.getCardsIn(ZoneType.Exile)));
             m.put("command", cards(p.getCardsIn(ZoneType.Command)));

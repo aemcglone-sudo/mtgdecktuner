@@ -51,7 +51,7 @@ export function useHints(): [boolean, (on: boolean) => void] {
 /** "Suggested play": the advisor's plan for this turn, with the reason for each card. */
 export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: () => void; compact?: boolean }) {
   const [more, setMore] = useState(false);
-  const has = !!advice.land || advice.casts.length > 0;
+  const has = advice.lands.length > 0 || advice.casts.length > 0;
   return (
     <div className="space-y-1.5 text-sm" aria-label="Suggested play">
       <div className="flex items-start gap-2">
@@ -64,8 +64,9 @@ export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: ()
       </div>
       {!compact && (
         <ul className="space-y-1 text-xs text-[var(--muted)]">
-          {advice.land && <li><span className="font-semibold text-[var(--ink)]">Land:</span> {advice.land.why}</li>}
-          {advice.casts.map((c, i) => <li key={c.name + i}><span className="font-semibold text-[var(--ink)]">{i + 1}. {c.name}{c.fromCommand ? " (command zone)" : ""}:</span> {c.why}</li>)}
+          {advice.lands.filter((l) => !l.afterCasts).map((l, i) => <li key={"l" + i}><span className="font-semibold text-[var(--ink)]">Land{l.fromTop ? " (top of library)" : ""}:</span> {l.why}</li>)}
+          {advice.casts.map((c, i) => <li key={c.name + i}><span className="font-semibold text-[var(--ink)]">{i + 1}. {c.name}{c.fromCommand ? " (command zone)" : c.fromTop ? " (top of library)" : ""}:</span> {c.why}</li>)}
+          {advice.lands.filter((l) => l.afterCasts).map((l, i) => <li key={"a" + i}><span className="font-semibold text-[var(--ink)]">Then land:</span> {l.why}</li>)}
           {advice.hold.map((h) => <li key={h.name}><span className="font-semibold text-[var(--ink)]">Hold:</span> {h.why}</li>)}
         </ul>
       )}
