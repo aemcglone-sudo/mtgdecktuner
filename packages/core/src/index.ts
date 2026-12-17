@@ -10,6 +10,7 @@ export * from "./decklist/resolve";
 export * from "./decklist/export";
 export * from "./decklist/compose";
 export * from "./decklist/diff";
+export * from "./decklist/moxfield";
 export * from "./rules/predicate";
 export * from "./rules/custom";
 export * from "./validate/commander";

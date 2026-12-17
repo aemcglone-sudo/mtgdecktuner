@@ -41,6 +41,12 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
   deck or tick several and delete them together. Deleting a deck also deletes its versions, suggestions and the simulation
   runs it started.
 - Every deck needs a **distinct name**: Import and Build ask for one, and a name you already use is refused (ignoring case).
+- **Import from a Moxfield link:** paste a public deck's link (`moxfield.com/decks/…`) into *From a Moxfield link* (or
+  into the decklist box) and the app fills in the commander(s), the other cards and the deck name. Companion,
+  sideboard and maybeboard cards aren't imported (it says how many). Moxfield has no public API and refuses cloud
+  servers and VPNs; from a home connection it works. If it refuses, the message says to use Moxfield's
+  *Export → Copy as plain text* and paste that instead. Cards listed under another printed name (e.g. *Wild Rose
+  Rebellion* for Counterspell) resolve to the real card.
 - A deck's page has tabs: **Overview** (checks, failing first; combos; land target; curve and colors), **Cards** (by role,
   decklist editing), **Tune**, **Simulate**, **Versions & export**. Links can open a tab directly, e.g. `/decks/3#tuning`.
 

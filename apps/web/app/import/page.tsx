@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CustomRule, ResolvedEntry, ValidationResult } from "@commander-tuner/core";
-import { composeDecklist, describePredicate } from "@commander-tuner/core";
+import { type MoxfieldDeck, composeDecklist, describePredicate, moxfieldDeckId } from "@commander-tuner/core";
 import { Badge } from "@/components/ui";
 import { CardNameInput } from "@/components/CardNameInput";
 import { DeckNameInput, deckNameProblem, useDeckNames } from "@/components/DeckNameInput";
@@ -43,6 +43,35 @@ export default function ImportPage() {
   const [triedSave, setTriedSave] = useState(false);
   const taken = useDeckNames();
   const router = useRouter();
+  const [moxUrl, setMoxUrl] = useState("");
+  const [moxState, setMoxState] = useState<{ busy?: boolean; error?: string; note?: string }>({});
+
+  /** Fill the form from a public Moxfield deck: commander(s), the other cards, and its name. */
+  async function loadMoxfield(link: string) {
+    setMoxState({ busy: true });
+    try {
+      const res = await fetch(`/api/import/moxfield?url=${encodeURIComponent(link.trim())}`);
+      const j = (await res.json()) as { deck?: MoxfieldDeck & { url: string }; error?: string };
+      if (!j.deck) throw new Error(j.error ?? `HTTP ${res.status}`);
+      const d = j.deck;
+      setCommander(d.commanders[0] ?? "");
+      setPartner(d.commanders[1] ?? "");
+      setShowPartner(d.commanders.length > 1);
+      setList(d.main.join("\n"));
+      if (!deckName.trim()) setDeckName(d.name.slice(0, 80));
+      setMoxUrl("");
+      const skipped = [
+        d.skipped.companions.length ? `companion ${d.skipped.companions.join(", ")}` : "",
+        d.skipped.sideboard ? `${d.skipped.sideboard} sideboard cards` : "",
+        d.skipped.maybeboard ? `${d.skipped.maybeboard} maybeboard cards` : "",
+      ].filter(Boolean);
+      setMoxState({
+        note: `Loaded “${d.name}” from Moxfield${d.commanders.length ? "" : " (it lists no commander: type it in above)"}.${skipped.length ? ` Not imported: ${skipped.join(", ")}.` : ""}${d.format && d.format !== "commander" ? ` Its Moxfield format is ${d.format}, not Commander.` : ""}`,
+      });
+    } catch (e) {
+      setMoxState({ error: (e as Error).message });
+    }
+  }
 
   async function saveAndAudit() {
     setTriedSave(true);
@@ -136,6 +165,32 @@ export default function ImportPage() {
         />
 
         <div className="space-y-1">
+          <label className="text-sm font-medium" htmlFor="mox-url">From a Moxfield link</label>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (moxfieldDeckId(moxUrl)) void loadMoxfield(moxUrl);
+            }}
+          >
+            <input
+              id="mox-url"
+              value={moxUrl}
+              onChange={(e) => setMoxUrl(e.target.value)}
+              placeholder="https://moxfield.com/decks/…"
+              spellCheck={false}
+              className="w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+            <button type="submit" disabled={!moxfieldDeckId(moxUrl) || moxState.busy} className="shrink-0 rounded-md border border-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--accent)] disabled:opacity-50">
+              {moxState.busy ? "Loading…" : "Load deck"}
+            </button>
+          </form>
+          {moxUrl.trim() && !moxfieldDeckId(moxUrl) && <p className="text-xs text-[var(--muted)]">Paste a link like moxfield.com/decks/K1JOBXUJCEK8OYPkMBiIrw (the deck must be public).</p>}
+          {moxState.error && <p className="text-xs text-[var(--bad)]">{moxState.error}</p>}
+          {moxState.note && <p className="text-xs text-[var(--muted)]">{moxState.note}</p>}
+        </div>
+
+        <div className="space-y-1">
           <label className="text-sm font-medium">Commander</label>
           <CardNameInput value={commander} onChange={setCommander} placeholder="Start typing, e.g. Seluma, Light of Aysen" />
           {showPartner ? (
@@ -166,7 +221,13 @@ export default function ImportPage() {
           </div>
           <textarea
             value={list}
-            onChange={(e) => setList(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (moxfieldDeckId(v) && v.trim().split(/\s+/).length === 1) {
+                setList("");
+                void loadMoxfield(v);
+              } else setList(v);
+            }}
             spellCheck={false}
             placeholder={"28 Plains\n1 Sol Ring\n1x Swords to Plowshares\n..."}
             className="h-[24rem] w-full rounded-md border border-[var(--line)] bg-[var(--panel)] p-3 font-mono text-sm outline-none focus:border-[var(--accent)]"
