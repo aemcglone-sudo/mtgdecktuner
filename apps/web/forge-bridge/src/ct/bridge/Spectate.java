@@ -199,10 +199,29 @@ public final class Spectate {
         }
     }
 
+    private static volatile Game current;
+    private static volatile boolean stale = false;
+
+    /** Send the table if an update was skipped by the throttle; called before the human is asked anything. */
+    static void flush() {
+        Game g = current;
+        if (!stale || g == null) return;
+        try {
+            snapshot(g, "settled", true);
+        } catch (Throwable t) {
+            emit(Map.of("type", "warning", "message", "snapshot failed: " + t));
+        }
+    }
+
     /** The whole table: players, zones, battlefield, stack, phase. Spectators see every hand. */
     static void snapshot(Game game, String cause, boolean force) {
         long now = System.currentTimeMillis();
-        if (!force && now - lastEmit < 80) return;
+        current = game;
+        if (!force && now - lastEmit < 80) {
+            stale = true; // sent later by flush(), so a burst (a mulligan's seven draws) isn't left half-shown
+            return;
+        }
+        stale = false;
         lastEmit = now;
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("type", "state");

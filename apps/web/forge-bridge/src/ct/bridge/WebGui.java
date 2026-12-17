@@ -67,6 +67,7 @@ public final class WebGui extends AbstractGuiGame {
     // ----- the prompt -----
 
     private void emitPrompt() {
+        Spectate.flush();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", "prompt");
         m.put("seq", promptSeq.incrementAndGet());
@@ -165,6 +166,7 @@ public final class WebGui extends AbstractGuiGame {
 
     /** Send a question and wait for its answer (the game is paused meanwhile). */
     private String ask(Map<String, Object> q) {
+        Spectate.flush();
         int id = askSeq.incrementAndGet();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", "ask");
