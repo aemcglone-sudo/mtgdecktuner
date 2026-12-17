@@ -378,6 +378,7 @@ export default function DeckReportPage() {
               MTG Arena
             </span>
           )}
+          {!deck.settings.gauntlet && <Link href={`/play?test=${id}`} className="text-sm text-[var(--accent)] hover:underline" title="Goldfish this deck: play it alone with draw, scry, surveil and search tools">Play tester</Link>}
           {!deck.settings.gauntlet && <AutoTestToggle deckId={id} />}
           <label className="text-xs text-[var(--muted)]">
             Rules{" "}

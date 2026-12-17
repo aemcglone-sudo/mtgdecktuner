@@ -36,7 +36,9 @@ export default function PlayPage() {
       .then((j) => {
         const sorted = [...j.decks].sort((a, b) => Number(!!b.gauntlet) - Number(!!a.gauntlet));
         setDecks(sorted);
-        const first = j.decks.find((d) => !d.gauntlet);
+        // From a deck page's "Play tester" link: that deck is preselected.
+        const asked = Number(new URLSearchParams(window.location.search).get("test"));
+        const first = j.decks.find((d) => !d.gauntlet && (!asked || d.id === asked)) ?? j.decks.find((d) => !d.gauntlet);
         if (first) setMine(first.id);
         setOpponents(sorted.filter((d) => d.gauntlet).slice(0, 3).map((d) => d.id));
       })
@@ -89,6 +91,38 @@ export default function PlayPage() {
       {status && !status.ready && (
         <p className="rounded bg-[var(--bg)] p-3 text-sm text-[var(--warn)]">Forge is not set up yet: {status.problem} (see “Simulated games” in the README).</p>
       )}
+
+      <section className={`${panel} p-4 space-y-2`}>
+        <h2 className="font-semibold">Play tester</h2>
+        <p className="text-sm text-[var(--muted)]">
+          Goldfish your deck: you play it alone against an opponent that only plays lands. Forge runs every step (untap, upkeep, draw,
+          triggers, counters such as prowess), and you get buttons to draw, look at the top cards, scry, surveil, search your library and
+          start over with a new shuffle.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={mine ?? ""} onChange={(e) => setMine(Number(e.target.value) || null)} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-1 text-sm" aria-label="Deck to test">
+            {yours.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          <button
+            disabled={!mine || !!busy || !status?.ready}
+            onClick={async () => {
+              if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+              setBusy("test");
+              setMsg(null);
+              try {
+                const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!], goldfish: true }) });
+                router.push(`/table/${r.table.id}`);
+              } catch (e) {
+                setMsg({ tone: "bad", text: (e as Error).message });
+                setBusy(null);
+              }
+            }}
+            className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
+          >
+            {busy === "test" ? "Starting…" : "Test this deck"}
+          </button>
+        </div>
+      </section>
 
       <section className={`${panel} p-4 space-y-3`}>
         <div className="flex items-center gap-2">

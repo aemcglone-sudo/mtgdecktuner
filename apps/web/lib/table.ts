@@ -97,7 +97,9 @@ export interface TablePrompt {
 /** A question that pauses the game until you answer (play mode). */
 export interface TableAsk {
   id: number;
-  kind: "choose" | "confirm" | "number" | "text" | "order";
+  kind: "choose" | "confirm" | "number" | "text" | "order" | "arrange";
+  /** "arrange" (scry, surveil): where the cards you don't keep on top go. */
+  away?: "bottom" | "graveyard";
   title: string;
   min?: number;
   max?: number;
@@ -112,6 +114,8 @@ export interface TableInfo {
   id: number;
   /** "play": you play seat 1; "watch": all seats are AI. */
   mode: "play" | "watch";
+  /** Play tester: your deck against a goldfish that only plays lands, with library tools. */
+  goldfish?: boolean;
   /** Your player id in the game (play mode). */
   you?: number;
   seats: TableSeat[];
@@ -173,8 +177,13 @@ function broadcast(s: Session, event: string, data: unknown) {
   }
 }
 
-export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean }): Promise<TableInfo> {
-  if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
+/** The play tester's opponent: 99 basic lands and no commander, so it plays a land a turn and nothing else. */
+const GOLDFISH_DCK = ["[metadata]", "Name=Goldfish", "[Commander]", "[Main]", "99 Wastes", ""].join("\n");
+
+export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean; goldfish?: boolean }): Promise<TableInfo> {
+  if (opts.goldfish) {
+    if (opts.deckIds.length !== 1) throw new Error("Choose one deck to test.");
+  } else if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
   // Each game is a Java process with up to FORGE_MEMORY of RAM: keep it to two at a time.
   const running = [...tables.values()].filter((t) => t.status === "running" || t.status === "starting");
   if (running.length >= 2) throw new Error(`Two games are already running (tables ${running.map((t) => `#${t.id}`).join(", ")}). Stop one first.`);
@@ -200,14 +209,22 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     names.push(...a.entries.map((e) => e.card!.faces?.[0]?.name ?? e.card!.name), ...a.entries.map((e) => e.card!.name));
   }
 
+  if (opts.goldfish) {
+    const file = join(dir, "goldfish.dck");
+    writeFileSync(file, GOLDFISH_DCK);
+    files.push(file);
+    seats.push({ seat: 2, deckId: 0, name: "Goldfish" });
+  }
+
   const id = (g.__ctTableSeq = (g.__ctTableSeq ?? 0) + 1);
   const session: Session = {
     id,
-    mode: opts.play ? "play" : "watch",
+    mode: opts.play || opts.goldfish ? "play" : "watch",
+    goldfish: opts.goldfish || undefined,
     seats,
     status: "starting",
     message: "Starting Forge",
-    delayMs: opts.delayMs ?? (opts.play ? 350 : 700),
+    delayMs: opts.delayMs ?? (opts.goldfish ? 150 : opts.play ? 350 : 700),
     paused: false,
     startedAt: new Date().toISOString(),
     images: imagesFor(names),
@@ -220,7 +237,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const mem = process.env.FORGE_MEMORY || "3g";
   const child = spawn(
     java,
-    [`-Xmx${mem}`, "-Djava.awt.headless=true", "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, opts.play ? "ct.bridge.Play" : "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
+    [`-Xmx${mem}`, "-Djava.awt.headless=true", ...(opts.goldfish ? ["-Dct.goldfish=true"] : []), "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, session.mode === "play" ? "ct.bridge.Play" : "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
     { cwd: st.dir, stdio: ["pipe", "pipe", "pipe"] },
   );
   session.child = child;
@@ -257,6 +274,10 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       } else if (msg.type === "asked") {
         if (session.ask?.id === msg.id) session.ask = undefined;
         broadcast(session, "asked", { id: msg.id });
+      } else if (msg.type === "library" || msg.type === "peek") {
+        broadcast(session, msg.type, msg);
+      } else if (msg.type === "warning" && session.goldfish) {
+        broadcast(session, "notice", { type: "notice", message: msg.message });
       } else if (msg.type === "notice" || msg.type === "reveal") {
         broadcast(session, "notice", msg);
       } else if (msg.type === "seat") {
@@ -307,13 +328,25 @@ export type TableAction =
   | { kind: "cancel" }
   | { kind: "concede" }
   | { kind: "mana"; color: "W" | "U" | "B" | "R" | "G" | "C" }
-  | { kind: "answer"; id: number; value: string };
+  | { kind: "answer"; id: number; value: string }
+  /** Play tester only: library tools. */
+  | { kind: "draw" | "peek" | "scry" | "surveil"; n: number }
+  | { kind: "tutor"; id: number }
+  | { kind: "shuffle" | "library" };
+
+export const TESTER_ACTIONS = ["draw", "peek", "scry", "surveil", "tutor", "shuffle", "library"] as const;
 
 /** Your move in play mode: a click, a button, or an answer to a question. */
 export function actOnTable(id: number, a: TableAction): boolean {
   const s = tables.get(id);
   if (!s || s.mode !== "play" || !s.child?.stdin?.writable || s.status !== "running") return false;
-  const int = (n: unknown) => String(Math.trunc(Number(n)));
+  const int = (n: unknown) => String(Math.trunc(Number(n)) || 0);
+  if ((TESTER_ACTIONS as readonly string[]).includes(a.kind)) {
+    if (!s.goldfish) return false;
+    const arg = "n" in a ? ` ${int(a.n)}` : "id" in a ? ` ${int(a.id)}` : "";
+    s.child.stdin.write(`${a.kind}${arg}\n`);
+    return true;
+  }
   const line =
     a.kind === "card" || a.kind === "player"
       ? `${a.kind} ${int(a.id)}`

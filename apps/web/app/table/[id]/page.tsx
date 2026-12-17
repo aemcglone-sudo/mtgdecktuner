@@ -173,6 +173,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [prompt, setPrompt] = useState<TablePrompt | null>(null);
   const [ask, setAsk] = useState<TableAsk | null>(null);
   const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
+  /** Play tester: the cards you looked at (top of library) or the library to search. */
+  const [pile, setPile] = useState<{ kind: "peek" | "library"; cards: TableCard[] } | null>(null);
   const noticeSeq = useRef(0);
   const youRef = useRef<number | undefined>(undefined);
   const namesRef = useRef<string[]>([]);
@@ -242,6 +244,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       text = tidyLine(text, namesRef.current);
       setNotices((xs) => [...xs.filter((x) => Date.now() - x.at < 8000), { at: Date.now(), key: ++noticeSeq.current, text }].slice(-4));
     });
+    es.addEventListener("peek", (e) => setPile({ kind: "peek", cards: (JSON.parse((e as MessageEvent).data) as { cards: TableCard[] }).cards }));
+    es.addEventListener("library", (e) => setPile({ kind: "library", cards: (JSON.parse((e as MessageEvent).data) as { cards: TableCard[] }).cards }));
     es.onerror = () => setLost(true);
     es.onopen = () => setLost(false);
     return () => es.close();
@@ -352,7 +356,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       <NamesCtx.Provider value={{ card: cardNames, player: nameOf }}>
       <LayoutGroup>
       <FreshCtx.Provider value={fresh}>
-        <div className={`fixed inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
+        <div className={`fixed inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] ${info?.goldfish ? "grid-rows-[auto_auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_auto_minmax(0,1fr)]"} gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
           {/* Top bar: turn, phase, whose turn, controls */}
           <header className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
             <Link href="/play" className="text-sm text-[var(--muted)] hover:underline">← Play</Link>
@@ -426,6 +430,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             </div>
           </div>
           )}
+
+          {/* Play tester: library tools */}
+          {info?.goldfish && <TesterBar live={live} act={act} deckId={info.seats[0]?.deckId} tableId={info.id} />}
 
           {/* Board + log */}
           <div className="grid min-h-0 gap-2 lg:grid-cols-[minmax(0,1fr)_260px]">
@@ -528,6 +535,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           </div>
         </div>
         {ask && <AskDialog ask={ask} act={act} />}
+        {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
         {notices.length > 0 && (
           <div className="fixed right-4 top-24 z-[60] w-[min(360px,calc(100vw-2rem))] space-y-1.5">
             {notices.filter((x) => now - x.at < 7000).map((x) => (
@@ -1087,6 +1095,7 @@ function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void 
             <button className="ml-auto rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)]">OK</button>
           </form>
         )}
+        {ask.kind === "arrange" && <ArrangeList ask={ask} answer={answer} hover={hover} />}
         {(ask.kind === "choose" || ask.kind === "order") && (
           <>
             {ask.kind === "order" && <p className="mb-2 text-xs text-[var(--muted)]">Click them in order; the first you click is first. Anything left goes after, in the order shown.</p>}
@@ -1127,6 +1136,158 @@ function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void 
             )}
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+const TESTER_COUNTS = [1, 2, 3, 4, 5, 6, 7, 10];
+
+/** Play tester tools: Forge does the rest (untap, upkeep, draw, triggers, counters). */
+function TesterBar({ live, act, deckId, tableId }: { live: boolean; act: (a: TableAction) => void; deckId?: number; tableId: number }) {
+  const [n, setN] = useState(1);
+  const [starting, setStarting] = useState(false);
+  const btn = "rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-sm hover:border-[var(--accent)] disabled:opacity-40";
+  const restart = async () => {
+    if (!deckId) return;
+    setStarting(true);
+    try {
+      // End this game first (only two games run at once), then shuffle up a new one.
+      await fetch(`/api/table/${tableId}/control`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop" }) }).catch(() => {});
+      const r = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [deckId], goldfish: true }) });
+      const j = (await r.json()) as { table?: { id: number }; error?: string };
+      if (!j.table) throw new Error(j.error ?? "Couldn't start a new game.");
+      window.location.assign(`/table/${j.table.id}`);
+    } catch (e) {
+      alert((e as Error).message);
+      setStarting(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5" aria-label="Play tester tools">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]" title="Your deck against a goldfish that only plays lands. Forge runs every turn step and rule.">Play tester</span>
+      <label className="flex items-center gap-1 text-xs text-[var(--muted)]">
+        Cards
+        <select value={n} onChange={(e) => setN(Number(e.target.value))} className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-sm text-[var(--ink)]" aria-label="How many cards">
+          {TESTER_COUNTS.map((k) => <option key={k} value={k}>{k}</option>)}
+        </select>
+      </label>
+      <button disabled={!live} onClick={() => act({ kind: "draw", n })} className={btn} title="Draw cards (draw triggers happen)">Draw {n}</button>
+      <button disabled={!live} onClick={() => act({ kind: "peek", n })} className={btn} title="Look at the top cards without moving them">Look at top {n}</button>
+      <button disabled={!live} onClick={() => act({ kind: "scry", n })} className={btn} title="Keep any on top in any order, the rest go to the bottom">Scry {n}</button>
+      <button disabled={!live} onClick={() => act({ kind: "surveil", n })} className={btn} title="Keep any on top in any order, the rest go to your graveyard">Surveil {n}</button>
+      <button disabled={!live} onClick={() => act({ kind: "library" })} className={btn} title="Find any card in your library, put it in your hand, then shuffle">Search library</button>
+      <button disabled={!live} onClick={() => act({ kind: "shuffle" })} className={btn}>Shuffle</button>
+      <button disabled={starting || !deckId} onClick={() => void restart()} className="ml-auto rounded-md bg-[var(--accent)] px-3 py-1 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50">
+        {starting ? "Shuffling…" : "↻ New game"}
+      </button>
+    </div>
+  );
+}
+
+/** The top of your library (look) or all of it (search, sorted by name so the order stays hidden). */
+function PileDialog({ pile, live, onClose, onTutor }: { pile: { kind: "peek" | "library"; cards: TableCard[] }; live: boolean; onClose: () => void; onTutor: (id: number) => void }) {
+  const [q, setQ] = useState("");
+  const search = pile.kind === "library";
+  const shown = search
+    ? [...pile.cards].sort((a, b) => a.name.localeCompare(b.name)).filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()))
+    : pile.cards;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div role="dialog" aria-modal aria-label={search ? "Search your library" : "Top of your library"} onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] w-[min(720px,100%)] flex-col rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-2xl">
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="font-semibold">{search ? `Search your library (${pile.cards.length} cards)` : `Top ${pile.cards.length} of your library`}</h2>
+          <button onClick={onClose} className="ml-auto rounded-md border border-[var(--line)] px-3 py-1 text-sm">Close</button>
+        </div>
+        {search ? (
+          <>
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Card name" className="mb-2 rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-1" aria-label="Filter by name" />
+            <p className="mb-2 text-xs text-[var(--muted)]">Pick a card to put it into your hand. Your library is shuffled afterwards.</p>
+            <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+              {shown.map((c) => (
+                <li key={c.id}>
+                  <button disabled={!live} onClick={() => onTutor(c.id)} className="flex w-full items-center gap-2 rounded-md border border-[var(--line)] px-3 py-1.5 text-left text-sm hover:border-[var(--accent)] disabled:opacity-50">
+                    <span className="truncate">{c.name}</span>
+                    {c.land && <span className="ml-auto text-xs text-[var(--muted)]">land</span>}
+                  </button>
+                </li>
+              ))}
+              {!shown.length && <li className="text-sm text-[var(--muted)]">No card by that name in your library.</li>}
+            </ul>
+          </>
+        ) : (
+          <>
+            <p className="mb-2 text-xs text-[var(--muted)]">Left is the top card. Nothing moved.</p>
+            <div className="flex flex-wrap gap-2 overflow-y-auto">
+              {shown.map((c, i) => (
+                <div key={c.id} className="flex flex-col items-center gap-1">
+                  <CardTile card={c} size="lg" fly={false} />
+                  <span className="text-xs tabular-nums text-[var(--muted)]">{i + 1}</span>
+                </div>
+              ))}
+              {!shown.length && <span className="text-sm text-[var(--muted)]">Your library is empty.</span>}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Scry and surveil: each card stays on top (in the order you keep them) or goes away. */
+function ArrangeList({ ask, answer, hover }: { ask: TableAsk; answer: (value: string) => void; hover: (name: string) => object }) {
+  const opts = ask.options ?? [];
+  const [top, setTop] = useState<number[]>(() => opts.map((o) => o.i));
+  const away = opts.map((o) => o.i).filter((i) => !top.includes(i));
+  const awayLabel = ask.away === "graveyard" ? "Graveyard" : "Bottom";
+  const label = (i: number) => opts.find((o) => o.i === i)?.label ?? "";
+  const move = (i: number, d: number) =>
+    setTop((xs) => {
+      const k = xs.indexOf(i);
+      const j = k + d;
+      if (k < 0 || j < 0 || j >= xs.length) return xs;
+      const out = [...xs];
+      [out[k], out[j]] = [out[j]!, out[k]!];
+      return out;
+    });
+  const row = "flex items-center gap-2 rounded-md border border-[var(--line)] px-3 py-1.5 text-sm";
+  const small = "rounded border border-[var(--line)] px-2 py-0.5 text-xs hover:border-[var(--accent)] disabled:opacity-30";
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">On top (1 is drawn first)</div>
+        <ul className="space-y-1">
+          {top.map((i, k) => (
+            <li key={i} className={row}>
+              <span className="w-5 font-semibold tabular-nums text-[var(--accent)]">{k + 1}</span>
+              <span className="min-w-0 flex-1 truncate" {...hover(label(i))}>{label(i)}</span>
+              <button onClick={() => move(i, -1)} disabled={k === 0} className={small} aria-label={`Move ${label(i)} up`}>↑</button>
+              <button onClick={() => move(i, 1)} disabled={k === top.length - 1} className={small} aria-label={`Move ${label(i)} down`}>↓</button>
+              <button onClick={() => setTop((xs) => xs.filter((x) => x !== i))} className={small}>{awayLabel} →</button>
+            </li>
+          ))}
+          {!top.length && <li className="text-sm text-[var(--muted)]">Nothing stays on top.</li>}
+        </ul>
+      </div>
+      <div>
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{ask.away === "graveyard" ? "To your graveyard" : "To the bottom"}</div>
+        <ul className="space-y-1">
+          {away.map((i) => (
+            <li key={i} className={row}>
+              <span className="min-w-0 flex-1 truncate" {...hover(label(i))}>{label(i)}</span>
+              <button onClick={() => setTop((xs) => [...xs, i])} className={small}>← Top</button>
+            </li>
+          ))}
+          {!away.length && <li className="text-sm text-[var(--muted)]">None.</li>}
+        </ul>
+      </div>
+      <div className="flex justify-end">
+        <button onClick={() => answer(`${top.join(",")}|${away.join(",")}`)} className="rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)]">Done</button>
       </div>
     </div>
   );

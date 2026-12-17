@@ -406,6 +406,17 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   - The game opens full screen (press F or the button in the header to switch). Opponents' speed can be changed in
     the header; Concede and Leave are there too. Combat damage among several blockers
     is assigned automatically (lethal to each in order, the rest to the last, or to the player with trample).
+- **Play tester (Play page → "Test this deck", or "Play tester" on a deck page).** Goldfish your deck: you play it alone
+  against a "Goldfish" opponent that has 99 Wastes and no commander, so it plays a land a turn and nothing else (its turns
+  pass without stopping). Forge still runs every step for you: untap, upkeep, draw, triggers, counters (prowess and the
+  like), the London mulligan and the cleanup discard. A **Play tester** bar adds library tools, each for 1–10 cards:
+  - **Draw N** draws through Forge, so draw triggers happen.
+  - **Look at top N** shows the top cards in order without moving them.
+  - **Scry N** and **Surveil N** open a dialog: keep any cards on top in the order you choose, send the rest to the bottom
+    (scry) or your graveyard (surveil). The same dialog is used when a card in your deck scries or surveils.
+  - **Search library** lists your library by name (filterable); pick a card to put it into your hand, then it shuffles.
+  - **Shuffle**, and **New game**, which ends this game and starts a new one with a fresh shuffle.
+  The tools only work on play tester tables, not in games against the AI.
 - **Watch (Play page → "Watch the robots play").** All seats are Forge AI. The table shows life, poison, commander damage
   and tax, command zone, creatures, other permanents, lands (grouped), hands, graveyard/exile, the stack, the phase and a
   game log, with pause, speed and stop. Hover a card for its image.

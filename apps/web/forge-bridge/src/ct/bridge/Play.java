@@ -40,6 +40,9 @@ public final class Play {
     private static volatile WebGui GUI;
     private static volatile Game game;
     private static volatile HostedMatch match;
+    private static volatile Player me;
+    /** Play tester: your deck against a "goldfish" that only plays lands, plus library tools. */
+    static final boolean GOLDFISH = Boolean.getBoolean("ct.goldfish");
 
     public static void main(String[] args) throws Exception {
         if (System.getProperty("java.awt.headless") == null) System.setProperty("java.awt.headless", "true");
@@ -56,6 +59,7 @@ public final class Play {
         GuiBase.setInterface(new forge.GuiDesktop());
         FModel.initialize(null, null);
         GUI = new WebGui();
+        if (GOLDFISH) GUI.theirStops.clear(); // the goldfish's turns pass without stopping
 
         List<RegisteredPlayer> players = new ArrayList<>();
         RegisteredPlayer you = null;
@@ -99,6 +103,7 @@ public final class Play {
             System.exit(4);
         }
         Player human = game.getPlayers().get(0);
+        me = human;
         GUI.humanId = human.getId();
         GUI.playable = () -> playable(human);
         Spectate.viewer = human.getId();
@@ -144,6 +149,52 @@ public final class Play {
             }
         }
         return out;
+    }
+
+    /** Play tester tools: they act on your library directly, then Forge carries on (draw triggers and all). */
+    private static void tester(String cmd, int n) {
+        Player me = Play.me;
+        if (game == null || me == null || game.isGameOver()) return;
+        int count = Math.max(1, Math.min(n, 99));
+        if (cmd.equals("library") || cmd.equals("peek")) {
+            List<forge.game.card.Card> lib = new ArrayList<>();
+            for (forge.game.card.Card c : me.getCardsIn(forge.game.zone.ZoneType.Library)) lib.add(c);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("type", cmd);
+            m.put("cards", Spectate.cards(cmd.equals("peek") ? lib.subList(0, Math.min(count, lib.size())) : lib));
+            Spectate.emit(m);
+            return;
+        }
+        game.getAction().invoke(() -> {
+            try {
+                switch (cmd) {
+                    case "draw" -> me.drawCards(count);
+                    case "tutor" -> {
+                        forge.game.card.Card c = game.findById(n);
+                        if (c == null || !me.getCardsIn(forge.game.zone.ZoneType.Library).contains(c)) {
+                            Spectate.emit(Map.of("type", "notice", "message", "That card isn't in your library any more."));
+                            return;
+                        }
+                        game.getAction().moveToHand(c, null);
+                        me.shuffle(null);
+                        Spectate.emit(Map.of("type", "notice", "message", "Put " + c.getName() + " into your hand and shuffled."));
+                    }
+                    case "scry" -> game.getAction().scry(List.of(me), count, null);
+                    case "surveil" -> {
+                        // Forge's surveil expects a spell or ability as its cause; use an empty one from your commander.
+                        forge.game.card.Card host = me.getCardsIn(forge.game.zone.ZoneType.Command).isEmpty()
+                                ? me.getCardsIn(forge.game.zone.ZoneType.Library).getFirst() : me.getCardsIn(forge.game.zone.ZoneType.Command).getFirst();
+                        me.surveil(count, new forge.game.spellability.SpellAbility.EmptySa(host, me), forge.game.ability.AbilityKey.newMap());
+                    }
+                    case "shuffle" -> me.shuffle(null);
+                    default -> { }
+                }
+                game.getAction().checkStateEffects(true);
+            } catch (Throwable t) {
+                Spectate.emit(Map.of("type", "warning", "message", cmd + " failed: " + t));
+            }
+            Spectate.snapshot(game, "tester", true);
+        });
     }
 
     private static IGameController controller() {
@@ -205,6 +256,9 @@ public final class Play {
                         case "answer" -> GUI.answer(p[1], p.length > 2 ? p[2] : "");
                         case "speed" -> Spectate.setDelay(Math.max(0, Integer.parseInt(p[1])));
                         case "concede" -> onGui(() -> controller().concede());
+                        case "draw", "tutor", "peek", "scry", "surveil", "shuffle", "library" -> {
+                            if (GOLDFISH) tester(p[0], p.length > 1 ? Integer.parseInt(p[1]) : 1);
+                        }
                         case "stop" -> System.exit(0);
                         default -> { }
                     }

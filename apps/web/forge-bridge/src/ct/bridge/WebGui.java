@@ -345,10 +345,32 @@ public final class WebGui extends AbstractGuiGame {
         return pick(title, min, max, new ArrayList<GameEntityView>(optionList), null, null);
     }
 
+    /**
+     * Scry and surveil: Forge hands over the whole library plus the top cards you may move, and reads
+     * the answer back as the new order (cards at the front stay on top, cards at the end go to the
+     * bottom, or to the graveyard for surveil). Answer: "1,0|2" = top cards in order | the rest.
+     */
     @Override
     public List<CardView> manipulateCardList(String title, Iterable<CardView> cards, Iterable<CardView> manipulable, ZoneType zone) {
-        List<CardView> out = new ArrayList<>();
-        for (CardView c : cards) out.add(c);
+        List<CardView> all = new ArrayList<>();
+        for (CardView c : cards) all.add(c);
+        List<CardView> movable = new ArrayList<>();
+        for (CardView c : manipulable) movable.add(c);
+        if (movable.isEmpty()) return all;
+        Map<String, Object> q = new LinkedHashMap<>();
+        q.put("kind", "arrange");
+        q.put("title", clean(title));
+        q.put("away", zone == ZoneType.Graveyard ? "graveyard" : "bottom");
+        q.put("options", options(movable, null));
+        String[] parts = ask(q).split("\\|", -1);
+        List<CardView> top = new ArrayList<>();
+        for (int i : indexes(parts[0])) if (i >= 0 && i < movable.size() && !top.contains(movable.get(i))) top.add(movable.get(i));
+        List<CardView> away = new ArrayList<>();
+        if (parts.length > 1) for (int i : indexes(parts[1])) if (i >= 0 && i < movable.size() && !top.contains(movable.get(i)) && !away.contains(movable.get(i))) away.add(movable.get(i));
+        for (CardView c : movable) if (!top.contains(c) && !away.contains(c)) top.add(c); // unmentioned cards stay on top
+        List<CardView> out = new ArrayList<>(top);
+        for (CardView c : all) if (!movable.contains(c)) out.add(c);
+        out.addAll(away);
         return out;
     }
 
