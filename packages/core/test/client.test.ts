@@ -210,3 +210,25 @@ describe("interactive lookups", () => {
     expect(await c.autocomplete("yurik")).toEqual(["Yuriko, the Tiger's Shadow"]);
   });
 });
+
+describe("other printed names", () => {
+  it("resolves a card known by another name and remembers it", async () => {
+    const calls: string[] = [];
+    const counterspell = { object: "card", id: "x", oracle_id: "o-cs", name: "Counterspell", flavor_name: "Wild Rose Rebellion", layout: "normal", mana_cost: "{U}{U}", cmc: 2, type_line: "Instant", oracle_text: "Counter target spell.", colors: ["U"], color_identity: ["U"], legalities: { commander: "legal" }, set: "fca", prices: { usd: "1.00" } };
+    const fetch = async (url: string) => {
+      calls.push(url);
+      if (url.includes("/cards/collection")) return new Response(JSON.stringify({ data: [], not_found: [{ name: "Wild Rose Rebellion" }] }), { status: 200 });
+      if (url.includes("named?exact=Wild%20Rose%20Rebellion")) return new Response(JSON.stringify(counterspell), { status: 200 });
+      return new Response(JSON.stringify({ object: "error", details: "nope" }), { status: 404 });
+    };
+    const c = new ScryfallClient({ userAgent: "t", fetch, sleep: async () => {} });
+    const r = await c.resolveNames(["Wild Rose Rebellion"]);
+    expect(r.found.get("Wild Rose Rebellion")?.name).toBe("Counterspell");
+    expect(r.notFound).toEqual([]);
+    expect(r.warnings.join(" ")).toMatch(/another name for Counterspell/);
+    const n = calls.length;
+    const again = await c.resolveNames(["Wild Rose Rebellion"]);
+    expect(again.found.get("Wild Rose Rebellion")?.name).toBe("Counterspell");
+    expect(calls.length).toBe(n);
+  });
+});

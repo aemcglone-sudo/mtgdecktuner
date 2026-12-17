@@ -39,6 +39,7 @@ export interface ResolveResult {
 }
 
 const BATCH = 75;
+const aliasKey = (name: string) => `alias:v1:${normalizeName(name)}`;
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class ScryfallClient {
@@ -170,7 +171,9 @@ export class ScryfallClient {
     const toFetch: string[] = [];
 
     for (const name of new Set(names)) {
-      const cached = await this.cache.getByName(name);
+      // A name learned earlier as another name for a card ("Wild Rose Rebellion" = Counterspell).
+      const alias = (await this.cache.getQuery?.(aliasKey(name)))?.value as string | undefined;
+      const cached = (await this.cache.getByName(name)) ?? (alias ? await this.cache.getByName(alias) : undefined);
       // Cards cached before prices were stored are refreshed once.
       if (cached && !isStale(cached.fetchedAt, this.maxAgeMs) && "priceUsd" in cached) found.set(name, cached);
       else {
@@ -208,6 +211,22 @@ export class ScryfallClient {
             warnings.push(`Using cached data older than the refresh window for "${n}".`);
           } else notFoundSet.add(n);
         }
+      }
+    }
+    // Names the bulk lookup doesn't know may be another printed name of a card: a Universes
+    // Within or Secret Lair name, a Godzilla-series name ("Wild Rose Rebellion" is Counterspell).
+    // Scryfall's single-card lookup knows those; ask it for each (a few at most) and remember.
+    for (const n of [...notFoundSet].slice(0, 25)) {
+      try {
+        const j = await this.request<ScryfallCardJson>(`/cards/named?exact=${encodeURIComponent(n)}`);
+        const c = normalizeScryfallCard(j, new Date().toISOString());
+        await this.cache.putMany([c]);
+        await this.cache.putQuery?.(aliasKey(n), c.name);
+        found.set(n, c);
+        notFoundSet.delete(n);
+        if (normalizeName(c.name) !== normalizeName(n)) warnings.push(`"${n}" is another name for ${c.name}.`);
+      } catch {
+        /* really not a card name */
       }
     }
     return { found, notFound: names.filter((n) => notFoundSet.has(n)), warnings };

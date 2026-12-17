@@ -35,6 +35,7 @@ export function offlineClient() {
     userAgent: "CommanderTuner/test",
     cache: new MemoryCardCache(fixtureCards),
     maxAgeMs: Number.POSITIVE_INFINITY,
+    sleep: async () => {},
     fetch: async (url) => {
       throw new Error(`unexpected network call: ${url}`);
     },
