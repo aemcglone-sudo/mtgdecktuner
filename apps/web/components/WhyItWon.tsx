@@ -18,7 +18,9 @@ const METHOD: Record<WinMethod, { short: string; long: string }> = {
   decking: { short: "opponents running out of cards", long: "Opponents had to draw from an empty library." },
   combo: { short: "an infinite combo", long: "It put an infinite combo together and won with it." },
   "alternate win": { short: "an alternate win card", long: "A card said it wins the game." },
-  "outlasted the table": { short: "outlasting the table", long: "It survived while the other decks knocked each other out; it dealt little of the damage itself." },
+  "finished the table": { short: "finishing off a worn-down table", long: "It dealt the final blow, but the other decks had done most of the damage." },
+  "knocked each other out": { short: "the other decks knocking each other out", long: "Another deck knocked out the last opponent; this one dealt little of the damage." },
+  "last one standing": { short: "being the last one standing", long: "It survived; the log doesn't show who knocked out the last opponent." },
 };
 
 /** Forge's loss reason in plain words. */
@@ -50,6 +52,15 @@ function Cards({ items }: { items: Array<{ card: string; amount: number }> }) {
   );
 }
 
+const HOW: Record<string, string> = {
+  poison: "poisoned out",
+  decked: "ran out of cards",
+  "commander damage": "took 21 commander damage",
+  "alternate win": "lost to an alternate win",
+  life: "lost all its life",
+  other: "out",
+};
+
 function sum<T>(xs: T[], f: (x: T) => number) {
   return xs.reduce((a, x) => a + f(x), 0);
 }
@@ -68,7 +79,8 @@ export function WhyItWon<G extends GameExplanation>({
   watchHref?: (game: G) => string;
 }) {
   // "Kaalia of the Vast (EDHREC average, Bracket 2)" reads as "the Kaalia of the Vast deck".
-  const name = (seat: number, g: G) => `the ${fullName(seat, g).replace(/ \([^)]*\)$/, "")} deck`;
+  // Front face only: "the Kefka, Court Mage deck", not both faces of a double-faced commander.
+  const name = (seat: number, g: G) => `the ${fullName(seat, g).replace(/ \([^)]*\)$/, "").split(" // ")[0]} deck`;
   const won = why.filter((g) => g.result === "won");
   const lost = why.filter((g) => g.result === "lost");
   const draws = why.filter((g) => g.result === "draw");
@@ -202,7 +214,7 @@ export function WhyItWon<G extends GameExplanation>({
                   <>
                     {g.label && <span className="ml-2 rounded-full border border-[var(--line)] px-2 py-0.5 text-xs">{g.label}</span>}
                     {" "}· won in round {g.round} by {METHOD[g.method!].short}
-                    {g.methodDetail && ` (${g.methodDetail})`}.
+                    {g.methodDetail && ` (${g.methodDetail.replace(/seat (\d+)/g, (_, k) => name(Number(k), g))})`}.
                     {g.dealt.top.length > 0 && (
                       <>
                         {" "}It took {g.dealt.total} life from opponents
@@ -211,7 +223,7 @@ export function WhyItWon<G extends GameExplanation>({
                     )}
                     {g.knockedOut.length > 0 ? (
                       <> It knocked out {list(g.knockedOut.map((k) => `${name(k.seat, g)}${k.round ? ` (round ${k.round}${k.card ? `, ${k.card}` : ""})` : ""}`))}.</>
-                    ) : (
+                    ) : g.method === "knocked each other out" || g.method === "last one standing" ? null : (
                       <> The other decks knocked each other out.</>
                     )}
                   </>
@@ -240,6 +252,22 @@ export function WhyItWon<G extends GameExplanation>({
                   </>
                 )}
                 {g.result === "draw" && <> · no winner (the game hit its time limit or ended in a draw).</>}{" "}
+                {g.eliminations && g.eliminations.length > 0 && (
+                  <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                    Knockouts:{" "}
+                    {g.eliminations.map((e, i) => (
+                      <span key={e.seat}>
+                        {i > 0 && " · "}R{e.round} {name(e.seat, g)} {HOW[e.how]}
+                        {e.bySeat !== undefined && (
+                          <>
+                            {" "}to {e.card ? <><CardName name={e.card} /> ({name(e.bySeat, g)})</> : name(e.bySeat, g)}
+                            {e.inferred && <span title="Forge doesn't log who did it; it was the only other player left."> (inferred)</span>}
+                          </>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 <a href={watchHref ? watchHref(g) : `/sims/${simId}?game=${g.game}`} className="whitespace-nowrap text-xs text-[var(--accent)] hover:underline">
                   Watch
                 </a>

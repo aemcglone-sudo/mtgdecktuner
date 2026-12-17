@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type GameLog, type SimSeatInfo, type GameExplanation, deckStory, explainGames, lifeLosses, winPatterns, parseGameLog, trackCombos } from "../src";
+import { type GameLog, type SimSeatInfo, type GameExplanation, deckStory, eliminations, explainGames, lifeLosses, winPatterns, parseGameLog, trackCombos } from "../src";
 
 const fx = (f: string) => readFileSync(join(__dirname, "fixtures", f), "utf8");
 const info = (label: string): SimSeatInfo => {
@@ -18,7 +18,8 @@ describe("deck story", () => {
     expect(s1).toMatchObject({ games: 1, wins: 1 });
     expect(s1.methods).toHaveLength(1);
     // Seat 1 dealt little of the damage that knocked the others out (seat 3 did most of it).
-    expect(s1.methods[0]!.method).toBe("outlasted the table");
+    // It dealt the final blow to the last opponent (Northern Air Temple), so it finished the table.
+    expect(s1.methods[0]!.method).toBe("finished the table");
     const s3 = deckStory([log], 3);
     expect(s3.wins).toBe(0);
     expect(s3.losses[0]!.reason).toMatch(/empty library/);
@@ -39,7 +40,7 @@ describe("deck story", () => {
       ...log,
       winnerSeat: 3,
       stats: log.stats.map((s) =>
-        s.seat === 3 ? { ...s, result: "won" as const } : s.seat === 1 ? { ...s, result: "lost" as const, reason: "obtaining 10 poison counters", eliminatedBy: undefined } : { ...s, result: "lost" as const, reason: "life total reached 0", eliminatedBy: { seat: 3 } },
+        s.seat === 3 ? { ...s, result: "won" as const } : s.seat === 1 ? { ...s, result: "lost" as const, reason: "obtaining 10 poison counters", eliminatedBy: undefined, eliminatedRound: 1 } : { ...s, result: "lost" as const, reason: "life total reached 0", eliminatedBy: { seat: 3 } },
       ),
     };
     expect(deckStory([g], 3).methods[0]!.method).not.toBe("poison");
@@ -76,6 +77,27 @@ function drainGame(): GameLog {
     ],
   } as unknown as GameLog;
 }
+
+describe("who knocked whom out", () => {
+  it("credits poison to the only other player still in, never decking", () => {
+    const base = drainGame();
+    const g: GameLog = {
+      ...base,
+      stats: [
+        { ...base.stats[0]!, seat: 1, result: "won" },
+        { ...base.stats[1]!, seat: 2, result: "lost", reason: "obtaining 10 poison counters", eliminatedRound: 1 },
+        { ...base.stats[2]!, seat: 3, result: "lost", reason: "obtaining 10 poison counters", eliminatedRound: 3 },
+      ],
+    };
+    const e = eliminations(g);
+    expect(e[0]).toMatchObject({ seat: 2, how: "poison" });
+    expect(e[0]!.bySeat).toBeUndefined();
+    expect(e[1]).toMatchObject({ seat: 3, how: "poison", bySeat: 1, inferred: true });
+    expect(explainGames([g], 1)[0]!.method).toBe("poison");
+    const decked: GameLog = { ...g, stats: g.stats.map((s) => (s.seat === 3 ? { ...s, reason: "trying to draw cards from empty library" } : s)) };
+    expect(eliminations(decked)[1]!.bySeat).toBeUndefined();
+  });
+});
 
 describe("life drain", () => {
   it("tells drain from damage and from paying life", () => {
@@ -123,7 +145,8 @@ describe("combo tracker", () => {
 describe("game explanations", () => {
   it("explains a win and a loss from each seat's point of view", () => {
     const [w] = explainGames([log], 1);
-    expect(w).toMatchObject({ game: log.game, result: "won", method: "outlasted the table", round: log.rounds });
+    expect(w).toMatchObject({ game: log.game, result: "won", method: "finished the table", label: "Finished off the table · Northern Air Temple", round: log.rounds });
+    expect(w!.eliminations!.map((e) => [e.seat, e.how, e.bySeat])).toEqual([[2, "life", 3], [3, "decked", undefined], [4, "life", 1]]);
     const [l] = explainGames([log], 2);
     expect(l!.result).toBe("lost");
     expect(l!.reason).toMatch(/life/);

@@ -72,7 +72,9 @@ export type WinMethod =
   | "decking"
   | "combo"
   | "alternate win"
-  | "outlasted the table";
+  | "finished the table"
+  | "knocked each other out"
+  | "last one standing";
 
 export interface DeckStory {
   games: number;
@@ -141,6 +143,38 @@ export function finalBlow(g: GameLog, losses: LifeLoss[], seat: number): { seat?
   return last ? { seat: last.sourceSeat, card: last.source } : st.eliminatedBy;
 }
 
+/** One player knocked out, in game order, with who did it as far as the log shows. */
+export interface Elimination {
+  seat: number;
+  round: number;
+  how: "life" | "poison" | "decked" | "commander damage" | "alternate win" | "other";
+  /** The player credited: from the log, or (poison and unlogged blows) the only other player still alive. */
+  bySeat?: number;
+  card?: string;
+  /** True when the credit is inferred (the only player left who could have done it). */
+  inferred?: boolean;
+}
+
+/**
+ * Who went out, when, how and to whom. Forge doesn't log whose poison counters they were (nor
+ * some blows), so when only one other player was still in the game, it's credited to them. A player
+ * who decks out is never credited to anyone: the log can't tell self-milling from being milled.
+ */
+export function eliminations(g: GameLog, losses: LifeLoss[] = lifeLosses(g)): Elimination[] {
+  const losers = g.stats.filter((s) => s.result === "lost").sort((a, b) => (a.eliminatedRound ?? 0) - (b.eliminatedRound ?? 0));
+  return losers.map((s) => {
+    const r = s.reason ?? "";
+    const how: Elimination["how"] = /poison/i.test(r) ? "poison" : /empty library/i.test(r) ? "decked" : /commander|generals/i.test(r) ? "commander damage" : /won by spell/i.test(r) ? "alternate win" : /life total/i.test(r) ? "life" : "other";
+    const round = s.eliminatedRound ?? g.rounds;
+    const fb = how === "decked" ? undefined : finalBlow(g, losses, s.seat);
+    if (fb?.seat && fb.seat !== s.seat) return { seat: s.seat, round, how, bySeat: fb.seat, ...(fb.card ? { card: fb.card } : {}) };
+    const spell = /won by spell '([^']+)'/i.exec(r)?.[1];
+    const stillIn = g.stats.filter((o) => o.seat !== s.seat && (o.result !== "lost" || (o.eliminatedRound ?? 0) > round));
+    if (how !== "decked" && stillIn.length === 1) return { seat: s.seat, round, how, bySeat: stillIn[0]!.seat, ...(spell ? { card: spell } : fb?.card ? { card: fb.card } : {}), inferred: true };
+    return { seat: s.seat, round, how, ...(spell ? { card: spell } : {}) };
+  });
+}
+
 export interface WinLabel {
   method: WinMethod;
   detail?: string;
@@ -157,7 +191,8 @@ export interface WinLabel {
 /** How one game was won by `seat` (call only for games it won). */
 export function classifyWin(g: GameLog, seat: number, combos: ComboSpec[] = [], isPermanent: (name: string) => boolean = () => true, losses: LifeLoss[] = lifeLosses(g)): WinLabel {
   const losers = g.stats.filter((s) => s.result === "lost");
-  const blows = new Map(losers.map((s) => [s.seat, finalBlow(g, losses, s.seat)]));
+  const elim = eliminations(g, losses);
+  const blows = new Map(elim.map((e) => [e.seat, { seat: e.bySeat, card: e.card }]));
   // Judge the win by the players this seat knocked out; another opponent's poison isn't its win route.
   const knocked = losers.filter((s) => blows.get(s.seat)?.seat === seat);
   const credited = knocked.length || losers.some((s) => blows.get(s.seat)?.seat) ? knocked : losers;
@@ -183,7 +218,16 @@ export function classifyWin(g: GameLog, seat: number, combos: ComboSpec[] = [], 
   if (reasons.some((r) => /commander|generals/i.test(r))) return { ...base, method: "commander damage" };
   if (combo) return { ...base, method: "combo", detail: combos.find((c) => c.id === combo.id)?.cards.join(" + ") };
   if (reasons.length && reasons.every((r) => /empty library/i.test(r))) return { ...base, method: "decking" };
-  if (!credited.length || (taken > 0 && total / taken < 0.3)) return { ...base, method: "outlasted the table" };
+  if (!knocked.length || (taken > 0 && total / taken < 0.3)) {
+    // It didn't do most of the work. Say who did the last of it.
+    const lastRound = Math.max(...elim.map((e) => e.round));
+    const last = elim.filter((e) => e.round === lastRound);
+    if (last.some((e) => e.bySeat === seat)) return { ...base, method: "finished the table", detail: `the others had done ${Math.round((1 - total / Math.max(1, taken)) * 100)}% of the damage` };
+    if (last.every((e) => e.how === "decked")) return { ...base, method: "decking", detail: "the last opponent ran out of cards" };
+    const by = last.find((e) => e.bySeat && e.bySeat !== seat);
+    if (by) return { ...base, method: "knocked each other out", detail: `seat ${by.bySeat}${by.card ? `'s ${by.card}` : ""} knocked out the last opponent${last.length > 1 ? "s" : ""}` };
+    return { ...base, method: "last one standing" };
+  }
   const lead = (k?: LifeLoss["kind"]) => {
     const m = new Map<string, number>();
     for (const l of mine) if (l.source && (!k || l.kind === k)) m.set(l.source, (m.get(l.source) ?? 0) + l.amount);
@@ -208,8 +252,8 @@ export function deckStory(games: GameLog[], seat: number, combos: ComboSpec[] = 
     if (g.winnerSeat !== seat) {
       if (me.result === "lost") {
         losses.set(me.reason ?? "unknown", (losses.get(me.reason ?? "unknown") ?? 0) + 1);
-        const fb = finalBlow(g, lifeLosses(g), seat);
-        if (fb?.seat) by.set(fb.seat, (by.get(fb.seat) ?? 0) + 1);
+        const fb = eliminations(g).find((e) => e.seat === seat);
+        if (fb?.bySeat) by.set(fb.bySeat, (by.get(fb.bySeat) ?? 0) + 1);
       }
       continue;
     }
@@ -252,6 +296,8 @@ export interface GameExplanation {
   finalBlow?: { seat?: number; card?: string };
   /** Life it lost to opponents this game (damage and drain), by opponent, with that opponent's top cards. */
   taken: { total: number; combat: number; drain: number; bySeat: Array<{ seat: number; total: number; top: Array<{ card: string; amount: number }> }> };
+  /** Everyone knocked out this game, in order, with how and by whom. */
+  eliminations?: Elimination[];
   /** Its own cards it cast this game (each once), and the round its commander first came down. */
   cast?: string[];
   commanderRound?: number;
@@ -268,12 +314,15 @@ export const WIN_METHOD_NAME: Record<WinMethod, string> = {
   decking: "Decking",
   combo: "Combo",
   "alternate win": "Alternate win",
-  "outlasted the table": "Outlasted the table",
+  "finished the table": "Finished off the table",
+  "knocked each other out": "Opponents knocked each other out",
+  "last one standing": "Last one standing",
 };
 
 export function winLabel(w: Pick<WinLabel, "method" | "detail" | "finisher" | "top" | "lead">): string {
   const key = w.method === "combo" || w.method === "alternate win" ? (w.detail ?? w.finisher) : (w.lead ?? w.finisher ?? w.top[0]?.card);
-  return key && w.method !== "outlasted the table" ? `${WIN_METHOD_NAME[w.method]} · ${key}` : WIN_METHOD_NAME[w.method];
+  const withCard = w.method !== "knocked each other out" && w.method !== "last one standing" && !(w.method === "decking" && !w.finisher);
+  return key && withCard ? `${WIN_METHOD_NAME[w.method]} · ${key}` : WIN_METHOD_NAME[w.method];
 }
 
 export function explainGames(games: GameLog[], seat: number, combos: ComboSpec[] = [], isPermanent: (name: string) => boolean = () => true): GameExplanation[] {
@@ -292,7 +341,8 @@ export function explainGames(games: GameLog[], seat: number, combos: ComboSpec[]
     for (const e of inn) bySeat.set(e.sourceSeat!, [...(bySeat.get(e.sourceSeat!) ?? []), e]);
     const result: GameExplanation["result"] = g.winnerSeat === seat ? "won" : me?.result === "lost" ? "lost" : "draw";
     const win = result === "won" ? classifyWin(g, seat, combos, isPermanent, losses) : undefined;
-    const blows = new Map(g.stats.filter((s) => s.result === "lost").map((s) => [s.seat, finalBlow(g, losses, s.seat)]));
+    const elim = eliminations(g, losses);
+    const blows = new Map(elim.map((e) => [e.seat, { seat: e.bySeat, card: e.card }]));
     return {
       game: g.game,
       result,
@@ -309,6 +359,7 @@ export function explainGames(games: GameLog[], seat: number, combos: ComboSpec[]
         drain: sum(inn, "drain"),
         bySeat: [...bySeat].map(([s, xs]) => ({ seat: s, total: sum(xs), top: top(xs) })).sort((a, b) => b.total - a.total),
       },
+      eliminations: elim,
       ...(me ? { cast: [...new Set(me.casts.map((c) => c.card))], ...(me.commanderCasts.length ? { commanderRound: me.commanderCasts[0] } : {}) } : {}),
     };
   });
@@ -346,9 +397,12 @@ export function winPatterns(why: GameExplanation[]): WinPattern[] {
   else out.push({ id: "route", tone: "info", title: "Wins more than one way", detail: ranked.map(([m, c]) => `${WIN_METHOD_NAME[m].toLowerCase()} ${c}`).join(", ") + "." });
 
   // 2. Leaning on the table.
-  const outlasted = methods.get("outlasted the table") ?? 0;
-  if (outlasted >= 2 && outlasted / won.length >= 0.4)
-    out.push({ id: "outlasted", tone: "bad", title: "Often wins without closing", detail: `${of(outlasted, won.length)} wins came after the other decks knocked each other out; it dealt little of the damage itself. Against a table that leaves it alone, it may not finish games.` });
+  const notClosed = (methods.get("knocked each other out") ?? 0) + (methods.get("last one standing") ?? 0);
+  const finished = methods.get("finished the table") ?? 0;
+  if (notClosed >= 2 && notClosed / won.length >= 0.4)
+    out.push({ id: "outlasted", tone: "bad", title: "Often wins without closing", detail: `In ${of(notClosed, won.length)} wins another deck knocked out the last opponent; it dealt little of the damage itself. Against a table that leaves it alone, it may not finish games.` });
+  else if (finished + notClosed >= 2 && (finished + notClosed) / won.length >= 0.4)
+    out.push({ id: "outlasted", tone: "info", title: "Wins by finishing what others started", detail: `In ${of(finished + notClosed, won.length)} wins the other decks did most of the damage${finished ? `; it dealt the final blow in ${finished} of them` : ""}. It survives well but doesn't build much pressure of its own.` });
 
   // 3. The closer.
   const fin = new Map<string, number>();

@@ -162,7 +162,7 @@ remembered in this browser and applied before the page draws.
   at a time. *How it wins* (Claude names 1–3 routes and their key cards, checked against the list),
   *Game Changers* (from the official list, with your bracket's limit), *Infinite combos* (from Commander
   Spellbook, with whether every piece is in the deck) and *In simulations* (from the latest run: how each
-  win happened, such as combat damage, a combo or outlasting the table, each win's label, the patterns
+  win happened, such as combat damage, a combo or finishing off a worn-down table, each win's label, the patterns
   across games, and who knocked you out).
   The **combo tracker** reads the game logs: for each combo, how many games it was assembled in, the
   average round, and how many of those games were won. Numbers are counted by code; Claude writes only the
@@ -297,10 +297,16 @@ why it lost, when, how much of the life it lost came from attacks, and which opp
 - *Every win gets a label*: how it was won, plus the card that did most of it, e.g. "Life drain · Northern
   Air Temple", "Burn · Purphoros, God of the Forge", "Poison · Vishgraz, the Doomhive" or "Alternate win ·
   Laboratory Maniac". The methods are combat, burn (damage that isn't combat), **life drain**, combat and
-  spells, commander damage, poison, decking, combo, alternate win, and outlasted the table (the others
-  knocked each other out). Life drain is life lost without damage ("each opponent loses 1 life"); Forge
+  spells, commander damage, poison, decking, combo, alternate win, and three for wins where it did less than
+  30% of the damage: *finished off the table* (it dealt the final blow after the others wore the table down),
+  *opponents knocked each other out* (another deck took out the last opponent) and *last one standing* (the
+  log doesn't say who). Life drain is life lost without damage ("each opponent loses 1 life"); Forge
   logs it as a bare life change, so the app credits it to the card that was on top of the stack when it
   happened. Life paid to your own cards doesn't count. This applies to old runs too.
+- *Knockouts, in order*, under each game: who went out in which round, how (life, poison, ran out of cards,
+  commander damage) and to which card and deck. Forge doesn't log whose poison counters they were: when only one
+  other player was still in, they get the credit, marked *(inferred)*. Running out of cards is never credited,
+  since the log can't tell milling yourself from being milled.
 - *Patterns across games* (4+ games, 2+ wins): the usual way it wins; whether it often wins only because
   the others knocked each other out; the card that most often deals the final blow; cards it wins much
   more often with when cast, and cards cast mostly in games it loses; whether an early commander (by
