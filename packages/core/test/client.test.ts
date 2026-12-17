@@ -178,3 +178,35 @@ describe("name index", () => {
     }
   });
 });
+
+describe("interactive lookups", () => {
+  it("a name lookup doesn't wait behind an analysis that is backing off, and reports Scryfall being down", async () => {
+    const calls: string[] = [];
+    let resolveSleep: Array<() => void> = [];
+    const fetch = async (url: string) => {
+      calls.push(url);
+      if (url.includes("/cards/search")) return new Response("down", { status: 503 });
+      if (url.includes("q=hei")) return new Response("maintenance", { status: 503 });
+      return new Response(JSON.stringify({ data: ["Krenko, Mob Boss"] }), { status: 200 });
+    };
+    // Backoff sleeps (1 s and up) never end in this test; spacing sleeps (≤ 500 ms) end at once.
+    const sleep = (ms: number) => (ms >= 1000 ? new Promise<void>((r) => resolveSleep.push(r)) : Promise.resolve());
+    const c = new ScryfallClient({ userAgent: "t", fetch, sleep });
+    void c.request("/cards/search?q=x").catch(() => {});
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await c.autocomplete("krenk")).toEqual(["Krenko, Mob Boss"]);
+    await expect(c.autocomplete("hei b")).rejects.toThrow(/maintenance/i);
+    // The search is still waiting to retry; it never blocked the lookups.
+    expect(calls.filter((u) => u.includes("/cards/search"))).toHaveLength(1);
+    resolveSleep = [];
+  });
+
+  it("a name lookup doesn't wait behind an analysis request that hangs", async () => {
+    const fetch = (url: string) =>
+      url.includes("/cards/search") ? new Promise<Response>(() => {}) : Promise.resolve(new Response(JSON.stringify({ data: ["Yuriko, the Tiger's Shadow"] }), { status: 200 }));
+    const c = new ScryfallClient({ userAgent: "t", fetch, sleep: async () => {} });
+    void c.request("/cards/search?q=x");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await c.autocomplete("yurik")).toEqual(["Yuriko, the Tiger's Shadow"]);
+  });
+});

@@ -50,8 +50,15 @@ export class ScryfallClient {
   private readonly maxRetries: number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly userAgent: string;
-  /** Serializes requests so the spacing rule holds even under concurrent callers. */
-  private queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Requests run one at a time per lane, spaced by a shared rule. Interactive ones (typing a card
+   * name) have their own lane, so they don't wait behind a deck analysis.
+   */
+  private tasks: Array<{ run: () => Promise<void>; priority: boolean }> = [];
+  private fast: Array<{ run: () => Promise<void>; priority: boolean }> = [];
+  private draining = false;
+  private drainingFast = false;
+  private autocompleteCache = new Map<string, string[]>();
   private lastRequestAt = 0;
   private lastSlowRequestAt = 0;
   private readonly slowIntervalMs: number;
@@ -70,53 +77,85 @@ export class ScryfallClient {
   }
 
   /** Low-level request with spacing, headers and retry on 429/5xx. */
-  async request<T>(pathOrUrl: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  async request<T>(pathOrUrl: string, init: { method?: string; body?: unknown; priority?: boolean; signal?: AbortSignal } = {}): Promise<T> {
     const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${this.baseUrl}${pathOrUrl}`;
     const slow = /\/cards\/(search|named|collection|random)\b/.test(url);
-    const run = async (): Promise<T> => {
-      for (let attempt = 0; ; attempt++) {
-        const due = Math.max(this.lastRequestAt + this.minIntervalMs, slow ? this.lastSlowRequestAt + this.slowIntervalMs : 0);
-        const wait = due - Date.now();
-        if (wait > 0) await this.sleep(wait);
-        this.lastRequestAt = Date.now();
-        if (slow) this.lastSlowRequestAt = this.lastRequestAt;
-        let res: Response;
-        try {
-          res = await this.fetchImpl(url, {
-            method: init.method ?? "GET",
-            headers: {
-              "User-Agent": this.userAgent,
-              Accept: "application/json",
-              ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
-            },
-            body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-            // A stalled connection would otherwise hold the whole analysis for minutes.
-            signal: AbortSignal.timeout(30_000),
-          });
-        } catch (err) {
-          if (attempt < this.maxRetries) {
-            await this.sleep(500 * 2 ** attempt);
-            continue;
-          }
-          throw new ScryfallError(`Network error calling Scryfall: ${(err as Error).message}`);
-        }
-        if (res.status === 429 || res.status >= 500) {
-          if (attempt < this.maxRetries) {
-            const retryAfter = Number(res.headers.get("retry-after"));
-            await this.sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt);
-            continue;
-          }
-        }
-        const json = (await res.json().catch(() => undefined)) as any;
-        if (!res.ok) {
-          throw new ScryfallError(json?.details ?? `Scryfall HTTP ${res.status}`, res.status, json);
-        }
-        return json as T;
+    type Attempt = { value: T } | { retryIn: number };
+    // One attempt per turn in the line. A retry waits OUTSIDE the line, so a failing analysis
+    // (Scryfall down) doesn't hold up someone typing a card name while it backs off.
+    const attemptOnce = async (attempt: number): Promise<Attempt> => {
+      // Reserve a start time before waiting: the two lanes share the spacing rule.
+      const start = Math.max(Date.now(), this.lastRequestAt + this.minIntervalMs, slow ? this.lastSlowRequestAt + this.slowIntervalMs : 0);
+      this.lastRequestAt = start;
+      if (slow) this.lastSlowRequestAt = start;
+      if (start > Date.now()) await this.sleep(start - Date.now());
+      // Record the real start (with an injected clock-free sleep, time may not have moved).
+      this.lastRequestAt = Math.max(Date.now(), this.lastRequestAt === start ? 0 : this.lastRequestAt);
+      if (slow) this.lastSlowRequestAt = this.lastRequestAt;
+      const retries = init.priority ? Math.min(1, this.maxRetries) : this.maxRetries;
+      let res: Response;
+      try {
+        res = await this.fetchImpl(url, {
+          method: init.method ?? "GET",
+          headers: {
+            "User-Agent": this.userAgent,
+            Accept: "application/json",
+            ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+          },
+          body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+          // A stalled connection would otherwise hold the whole analysis for minutes.
+          signal: AbortSignal.timeout(init.priority ? 8_000 : 30_000),
+        });
+      } catch (err) {
+        if (attempt < retries) return { retryIn: init.priority ? 400 : 500 * 2 ** attempt };
+        throw new ScryfallError(`Network error calling Scryfall: ${(err as Error).message}`);
       }
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        // Someone is typing: one quick retry, then say so, rather than ~10 s of backoff.
+        const retryAfter = Number(res.headers.get("retry-after"));
+        return { retryIn: init.priority ? 400 : Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt };
+      }
+      const json = (await res.json().catch(() => undefined)) as any;
+      if (!res.ok) {
+        throw new ScryfallError(json?.details ?? (res.status === 503 ? "Scryfall is offline for maintenance" : `Scryfall HTTP ${res.status}`), res.status, json);
+      }
+      return { value: json as T };
     };
-    const p = this.queue.then(run, run);
-    this.queue = p.catch(() => undefined);
-    return p;
+    return new Promise<T>((resolve, reject) => {
+      const enqueue = (attempt: number) => {
+        const task = {
+          priority: !!init.priority,
+          run: async () => {
+            // Asked for and abandoned while waiting (the person kept typing): skip it.
+            if (init.signal?.aborted) return reject(new ScryfallError("Request cancelled"));
+            try {
+              const r = await attemptOnce(attempt);
+              if ("value" in r) resolve(r.value);
+              else void this.sleep(r.retryIn).then(() => enqueue(attempt + 1));
+            } catch (err) {
+              reject(err);
+            }
+          },
+        };
+        (task.priority ? this.fast : this.tasks).push(task);
+        void this.drain(task.priority);
+      };
+      enqueue(0);
+    });
+  }
+
+  /** Two lanes, each one request at a time: interactive lookups never wait behind an analysis request that hangs. */
+  private async drain(fast: boolean) {
+    const lane = fast ? this.fast : this.tasks;
+    if (fast ? this.drainingFast : this.draining) return;
+    if (fast) this.drainingFast = true;
+    else this.draining = true;
+    try {
+      while (lane.length) await lane.shift()!.run();
+    } finally {
+      if (fast) this.drainingFast = false;
+      else this.draining = false;
+    }
   }
 
   /**
@@ -203,11 +242,30 @@ export class ScryfallClient {
     return out.slice(0, limit);
   }
 
-  /** Card-name autocomplete (prefix match), with art-series duplicates removed. */
-  async autocomplete(q: string): Promise<string[]> {
-    if (q.trim().length < 2) return [];
-    const res = await this.request<{ data: string[] }>(`/cards/autocomplete?q=${encodeURIComponent(q.trim())}`);
-    return res.data.filter((n) => !isArtSeriesName(n));
+  /**
+   * Card-name autocomplete, with art-series duplicates removed. Jumps the request line (someone is
+   * typing), remembers recent answers, and falls back to fuzzy matching when the prefix finds
+   * nothing (a typo, or words out of order).
+   */
+  async autocomplete(q: string, signal?: AbortSignal): Promise<string[]> {
+    const key = q.trim().toLowerCase();
+    if (key.length < 2) return [];
+    const hit = this.autocompleteCache.get(key);
+    if (hit) return hit;
+    const res = await this.request<{ data: string[] }>(`/cards/autocomplete?q=${encodeURIComponent(q.trim())}`, { priority: true, signal });
+    let names = res.data.filter((n) => !isArtSeriesName(n));
+    if (!names.length && key.length >= 4) {
+      try {
+        const c = await this.request<ScryfallCardJson>(`/cards/named?fuzzy=${encodeURIComponent(q.trim())}`, { priority: true, signal });
+        names = [c.name];
+      } catch (err) {
+        // 404 = nothing close; anything else (Scryfall down) is the caller's to report.
+        if ((err as ScryfallError).status !== 404) throw err;
+      }
+    }
+    this.autocompleteCache.set(key, names);
+    while (this.autocompleteCache.size > 500) this.autocompleteCache.delete(this.autocompleteCache.keys().next().value!);
+    return names;
   }
 
   /** Run a Scryfall search query, following pagination up to `maxResults`. Results are cached. */
