@@ -150,6 +150,22 @@ remembered in this browser and applied before the page draws.
   counted as "stuck in hand" or "never cast", and tuning is told how often Forge's AI actually played them, since
   the AI often plays engines and alternate wins poorly.
 
+### Opening hands (deck page → Overview)
+
+Computed in the browser from the deck as it stands: 10,000 shuffles of the 99 (seeded, so the numbers don't jump
+around between visits), each dealt seven and judged by a keep rule (3–5 lands; 2 lands with cheap ramp or two spells
+costing 2 or less; 6 lands with ramp or draw), with London mulligans (the first one free, as in multiplayer Commander;
+cards to the bottom are the excess lands or the most expensive spells). Then the first turns' draws, on the play unless
+noted. It shows:
+
+- the share of first sevens you keep, mulligans per game, and the odds of casting your commander on curve with lands plus
+  cheap ramp (on the play and the draw);
+- lands in the opening seven (0–7), and the odds of hitting every land drop through turns 1–6, on the play and the draw;
+- the odds of holding at least one ramp, card draw, removal, tutor, protection or board wipe card in your opening hand and
+  by turns 2, 4 and 6 (using the deck's role tags), and of having a source of each of your colors by turns 1–4;
+- the odds of drawing any one card by turns 1–10 (natural draws only), and sample hands with the keep verdict and why
+  (**Deal new hands** for more).
+
 ## Export, primer and versions (Milestone 5)
 
 - **Export:** the current list in Moxfield-importable text (commander first, then A–Z, Scryfall names)

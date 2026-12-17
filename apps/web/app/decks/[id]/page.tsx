@@ -28,6 +28,7 @@ import { ProxyPanel } from "@/components/ProxyPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { BuildNotesPanel } from "@/components/BuildNotesPanel";
 import { GoldfishPanel } from "@/components/GoldfishPanel";
+import { OpeningHands } from "@/components/OpeningHands";
 import { SimulationPanel } from "@/components/SimulationPanel";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
@@ -426,6 +427,7 @@ export default function DeckReportPage() {
           <DeckHealth loop={loop} checks={r.checks} onFix={(useSim) => (useSim ? startImprove() : (chooseTab("tuning"), setTimeout(() => document.getElementById("tuning")?.scrollIntoView({ behavior: "smooth" }), 50)))} />
           <DeckGlance checks={r.checks} colors={r.colors} loop={loop} />
         </div>
+        <OpeningHands entries={a.entries} audit={r} identity={a.validation.commanderIdentity} />
         <details className="group rounded-xl border border-[var(--line)] bg-[var(--panel)] [&>*:not(summary)]:mt-4">
           <summary className="cursor-pointer select-none px-4 py-3 font-semibold">
             All checks and details <span className="font-normal text-[var(--muted)]">({r.checks.length} checks, combos, land target, curve, colors)</span>

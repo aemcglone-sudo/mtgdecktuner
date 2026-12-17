@@ -37,4 +37,5 @@ export * from "./brackets/measure";
 export * from "./forge/compare";
 export * from "./forge/story";
 export * from "./forge/goldfish";
+export * from "./hands/opening";
 export * from "./forge/progress";
