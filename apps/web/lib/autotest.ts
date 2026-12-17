@@ -154,7 +154,7 @@ async function onPower(): Promise<boolean | null> {
 
 /** Something else is playing (a run or store night not started by automatic testing). */
 function othersBusy(): boolean {
-  const runs = listSims(undefined, 50).filter((s) => s.status === "running");
+  const runs = listSims(undefined, 50, { goldfish: "include" }).filter((s) => s.status === "running");
   return runs.some((r) => !(st.job && ((st.job.kind === "store" && r.request.series?.id === st.job.id) || (st.job.kind === "benchmark" && r.id === st.job.id))));
 }
 
@@ -190,7 +190,7 @@ async function tickInner() {
     const done =
       st.job.kind === "store"
         ? getSeries(st.job.id)?.status !== "running"
-        : listSims(undefined, 50).find((s) => s.id === st.job!.id)?.status !== "running";
+        : listSims(undefined, 50, { goldfish: "include" }).find((s) => s.id === st.job!.id)?.status !== "running";
     if (!done) {
       // Past the hours: a plain store night winds down; an auto-tune suite finishes (half a suite can't be judged).
       if (!allowed && st.job.kind === "store" && !st.job.tuning) drainSeries(st.job.id);

@@ -417,6 +417,19 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   - **Search library** lists your library by name (filterable); pick a card to put it into your hand, then it shuffles.
   - **Shuffle**, and **New game**, which ends this game and starts a new one with a fresh shuffle.
   The tools only work on play tester tables, not in games against the AI.
+- **Goldfish turn log (deck page → Simulate → Goldfish turn log).** Forge's AI plays the deck alone against the same
+  land-only goldfish, 10–40 games at a time (in the background, like other runs). Turn numbers are *your* turns, however
+  the coin flip went. The report shows:
+  - the median kill turn, the share of games with the goldfish dead by your turn 4–10, the median turn your commander came
+    down, missed land drops in turns 1–5 and mulligans, and the cards that dealt the most damage;
+  - an average game, turn by turn: lands played, mana value of the spells cast, spells, damage so far, and the most common
+    plays on turns 1–4 (late rows average only the games still going, and say how many);
+  - every game's own turn log (lands, spells with their mana value, abilities, attackers, damage, the goldfish's life).
+  Results are kept per deck version. After you change the deck, goldfish the new version and the panel compares it with the
+  last version tested: the cards that changed, and kill turn, kill by turn 8 and 10, commander turn, mana spent on turns 3
+  and 5 and missed land drops, each marked better, worse or about the same (with “?” while either side has under 20 games).
+  Goldfish runs are kept out of win rates, findings, progress and the Simulations list. Mana abilities aren't in Forge's
+  log, and a land fetched by a fetch land doesn't count as played, so "lands played" can trail the lands you actually have.
 - **Watch (Play page → "Watch the robots play").** All seats are Forge AI. The table shows life, poison, commander damage
   and tax, command zone, creatures, other permanents, lands (grouped), hands, graveyard/exile, the stack, the phase and a
   game log, with pause, speed and stop. Hover a card for its image.

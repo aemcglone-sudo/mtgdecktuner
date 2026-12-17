@@ -18,6 +18,8 @@ export interface SimSeatInfo {
   label: string;
   /** Commander names as Forge prints them (front face). */
   commanders: string[];
+  /** The commanders' mana values, in the same order (runs saved before this existed lack it). */
+  commanderMv?: number[];
   /** The deck's cards as Forge prints them, with mana value and whether each is a land. */
   cards: Array<{ name: string; mv: number; land: boolean }>;
 }

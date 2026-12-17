@@ -170,6 +170,11 @@ export interface SimRequest {
   play?: { versionId: number; label: string; text: string };
   /** Table k of a store night (series): a new random table every few games. */
   series?: { id: number; table: number };
+  /**
+   * Goldfish run: deckIds is just your deck, played by Forge's AI against an opponent that only plays lands.
+   * These runs measure speed (kill turn, commander turn, mana) and are kept out of win-rate statistics.
+   */
+  goldfish?: boolean;
   /** A benchmark run: the deck's fixed table, batch k of its current version (seed = benchmark seed + 1000·k). */
   benchmark?: { batch: number; versionId?: number };
 }
@@ -223,7 +228,15 @@ const load = (id: number): SimRecord | undefined => {
   return row ? ({ ...(JSON.parse(row.json) as SimRecord), id: row.id }) : undefined;
 };
 
-export function listSims(deckId?: number, limit = 20): SimRecord[] {
+/** Goldfish runs (your deck alone vs. a land-only opponent) are left out unless asked for: they say nothing about win rates. */
+export function listSims(deckId?: number, limit = 20, opts: { goldfish?: "exclude" | "only" | "include" } = {}): SimRecord[] {
+  const which = opts.goldfish ?? "exclude";
+  return allSims(deckId, which === "exclude" ? limit * 2 : limit * 4)
+    .filter((s) => which === "include" || (which === "only") === !!s.request.goldfish)
+    .slice(0, limit);
+}
+
+function allSims(deckId: number | undefined, limit: number): SimRecord[] {
   const rows = (
     deckId === undefined
       ? getDb().prepare("SELECT * FROM sims ORDER BY id DESC LIMIT ?").all(limit)
@@ -244,7 +257,7 @@ export function listSims(deckId?: number, limit = 20): SimRecord[] {
 
 export function getSim(id: number): SimRecord | undefined {
   const s = load(id);
-  if (s && s.status === "running" && !running.has(s.id)) return listSims(s.deckId, 100).find((x) => x.id === id);
+  if (s && s.status === "running" && !running.has(s.id)) return listSims(s.deckId, 100, { goldfish: "include" }).find((x) => x.id === id);
   return s;
 }
 
@@ -272,7 +285,7 @@ export function simGame(simId: number, game: number): GameLog | undefined {
 export async function startSim(req: SimRequest): Promise<SimRecord> {
   const st = forgeStatus();
   if (!st.ready) throw new Error(st.problem);
-  if (req.deckIds.length < 2 || req.deckIds.length > 4) throw new Error("Choose one to three opponents.");
+  if (req.goldfish ? req.deckIds.length !== 1 : req.deckIds.length < 2 || req.deckIds.length > 4) throw new Error(req.goldfish ? "Choose one deck." : "Choose one to three opponents.");
   const db = getDb();
   const decks = req.deckIds.map((id) => getDeck(db, id));
   if (decks.some((d) => !d)) throw new Error("A chosen deck no longer exists.");
@@ -295,6 +308,7 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
     seatInfo.push({
       label,
       commanders: a.entries.filter((e) => e.isCommander).map(fn),
+      commanderMv: a.entries.filter((e) => e.isCommander).map((e) => e.card!.cmc),
       cards: a.entries
         .filter((e) => !e.isCommander)
         .map((e) => ({ name: fn(e), mv: e.card!.cmc, land: /\bLand\b/.test(e.card!.typeLine.split(" // ")[0]!) })),
@@ -305,6 +319,15 @@ export async function startSim(req: SimRequest): Promise<SimRecord> {
       // A played version never matches the deck's current version, so its games don't pool with it.
       deckUpdatedAt: i === 0 && req.play ? `version-${req.play.versionId}` : d!.updatedAt,
     });
+  }
+
+  if (req.goldfish) {
+    // The goldfish: 99 Wastes and no commander, so it plays a land a turn and nothing else.
+    const label = "2-Goldfish";
+    writeFileSync(join(dir, "seat2.dck"), ["[metadata]", `Name=${label}`, "[Commander]", "[Main]", "99 Wastes", ""].join("\n"));
+    files.push("seat2.dck");
+    seatInfo.push({ label, commanders: [], cards: [{ name: "Wastes", mv: 0, land: true }] });
+    seats.push({ deckId: 0, name: "Goldfish", deckUpdatedAt: "" });
   }
 
   req = { ...req, seed: req.seed ?? Math.floor(Math.random() * 2_000_000_000), workers: Math.max(1, Math.min(req.workers ?? defaultWorkers(), req.games)) };

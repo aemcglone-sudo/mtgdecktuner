@@ -27,6 +27,7 @@ import { ProgressPanel } from "@/components/ProgressPanel";
 import { ProxyPanel } from "@/components/ProxyPanel";
 import { PrimerPanel } from "@/components/PrimerPanel";
 import { BuildNotesPanel } from "@/components/BuildNotesPanel";
+import { GoldfishPanel } from "@/components/GoldfishPanel";
 import { SimulationPanel } from "@/components/SimulationPanel";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
@@ -771,6 +772,7 @@ export default function DeckReportPage() {
         <>
         {!deck.settings.gauntlet && <AutoTestToggle deckId={id} detailed />}
         <SimulationPanel deckId={id} />
+        {!deck.settings.gauntlet && <GoldfishPanel deckId={id} />}
         </>
       )}
 
