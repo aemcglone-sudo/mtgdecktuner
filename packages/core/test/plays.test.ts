@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { type AdviceCard, canPay, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
+
+const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
+  name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
+  oracleText: "", producedMana: [], roles: [], ...extra,
+});
+const cards = new Map(
+  [
+    C("Forest", "", "Basic Land — Forest", { producedMana: ["G"], roles: ["land"] }),
+    C("Island", "", "Basic Land — Island", { producedMana: ["U"], roles: ["land"] }),
+    C("Thornwood Falls", "", "Land — Forest Island", { producedMana: ["G", "U"], oracleText: "Thornwood Falls enters the battlefield tapped.\nWhen Thornwood Falls enters, you gain 1 life.", roles: ["land"] }),
+    C("Arcane Signet", "{2}", "Artifact", { producedMana: ["W", "U", "B", "R", "G"], oracleText: "{T}: Add one mana of any color in your commander's color identity.", roles: ["ramp"] }),
+    C("Sol Ring", "{1}", "Artifact", { producedMana: ["C"], oracleText: "{T}: Add {C}{C}.", roles: ["ramp"] }),
+    C("Llanowar Elves", "{G}", "Creature — Elf Druid", { producedMana: ["G"], oracleText: "{T}: Add {G}.", roles: ["ramp"] }),
+    C("Kinnan, Bonder Prodigy", "{G}{U}", "Legendary Creature — Human Druid"),
+    C("Counterspell", "{U}{U}", "Instant", { oracleText: "Counter target spell." }),
+    C("Swords to Plowshares", "{W}", "Instant", { roles: ["removal"] }),
+    C("Rhystic Study", "{2}{U}", "Enchantment", { roles: ["draw"] }),
+    C("Craterhoof Behemoth", "{5}{G}{G}{G}", "Creature — Beast", { roles: ["wincon"] }),
+  ].map((c) => [c.name, c]),
+);
+
+describe("play advice", () => {
+  it("parses costs and pays them with the right colors", () => {
+    expect(parseCost("{2}{U}{U}")).toEqual({ generic: 2, pips: { U: 2 }, hybrid: [] });
+    expect(canPay(parseCost("{U}{U}"), [{ colors: ["U"], amount: 1 }, { colors: ["G"], amount: 1 }])).toBe(false);
+    expect(canPay(parseCost("{1}{U}"), [{ colors: ["G", "U"], amount: 1 }, { colors: ["G"], amount: 1 }])).toBe(true);
+    expect(canPay(parseCost("{G}{U}"), [{ colors: ["G", "U"], amount: 1 }, { colors: ["U"], amount: 1 }])).toBe(true);
+    expect(entersTapped(cards.get("Thornwood Falls")!)).toBe(true);
+  });
+
+  it("turn 1: plays the untapped land that lets the elf come down", () => {
+    const a = recommendPlays({ turn: 1, hand: ["Thornwood Falls", "Forest", "Llanowar Elves", "Counterspell"], battlefield: [], command: [{ name: "Kinnan, Bonder Prodigy" }], landPlayed: false }, cards, ["G", "U"]);
+    expect(a.land?.name).toBe("Forest");
+    expect(a.casts.map((c) => c.name)).toEqual(["Llanowar Elves"]);
+    expect(a.hold.map((h) => h.name)).toEqual(["Counterspell"]);
+  });
+
+  it("plays the tapped land when the mana isn't needed this turn", () => {
+    const a = recommendPlays({ turn: 1, hand: ["Thornwood Falls", "Forest", "Craterhoof Behemoth"], battlefield: [], command: [], landPlayed: false }, cards, ["G", "U"]);
+    expect(a.land?.name).toBe("Thornwood Falls");
+    expect(a.casts).toEqual([]);
+    expect(a.waiting[0]!.why).toMatch(/costs 8/);
+  });
+
+  const b0 = () => recommendPlays({ turn: 1, hand: [], battlefield: [{ name: "Forest" }], command: [], landPlayed: true }, cards, ["G"]);
+  it("Sol Ring first, then more with its mana; commander when it can", () => {
+    const a = recommendPlays({ turn: 2, hand: ["Island", "Sol Ring", "Arcane Signet"], battlefield: [{ name: "Forest" }], command: [{ name: "Kinnan, Bonder Prodigy" }], landPlayed: false }, cards, ["G", "U"]);
+    expect(a.land?.name).toBe("Island");
+    expect(a.casts[0]!.name).toBe("Sol Ring");
+    expect(a.casts.map((c) => c.name)).toContain("Arcane Signet");
+    // Sol Ring, Signet and Kinnan cost 5: every source gets tapped.
+    expect(a.casts.map((c) => c.name)).toEqual(["Sol Ring", "Arcane Signet", "Kinnan, Bonder Prodigy"]);
+    expect([...a.tap].sort()).toEqual(["Arcane Signet", "Forest", "Island", "Sol Ring"]);
+    // Sol Ring alone off two lands: only one land is tapped.
+    const one = recommendPlays({ turn: 2, hand: ["Sol Ring"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [], landPlayed: true }, cards, ["G", "U"]);
+    expect(one.tap).toHaveLength(1);
+    expect(b0().tap).toEqual([]);
+    const b = recommendPlays({ turn: 3, hand: ["Rhystic Study"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [{ name: "Kinnan, Bonder Prodigy" }], landPlayed: true }, cards, ["G", "U"]);
+    expect(b.casts.map((c) => c.name)).toEqual(["Kinnan, Bonder Prodigy"]);
+    expect(b.casts[0]!.fromCommand).toBe(true);
+  });
+
+  it("respects what the engine says is playable, and tapped or sick sources", () => {
+    const a = recommendPlays({ turn: 2, hand: ["Llanowar Elves"], battlefield: [{ name: "Forest", tapped: true }], command: [], landPlayed: true }, cards, ["G"]);
+    expect(a.casts).toEqual([]);
+    expect(a.summary).toMatch(/pass/i);
+    const b = recommendPlays({ turn: 2, hand: ["Llanowar Elves", "Forest"], battlefield: [], command: [], landPlayed: false, playable: ["Forest"] }, cards, ["G"]);
+    expect(b.casts).toEqual([]);
+  });
+
+  it("plans the opening turns", () => {
+    const p = planOpening(["Forest", "Island", "Thornwood Falls", "Llanowar Elves", "Arcane Signet", "Rhystic Study", "Counterspell"], ["Kinnan, Bonder Prodigy"], cards, ["G", "U"]);
+    expect(p).toHaveLength(3);
+    expect(p[0]!.summary).toMatch(/Llanowar Elves/);
+    expect(p.map((x) => x.summary).join(" ")).toMatch(/Kinnan/);
+  });
+});

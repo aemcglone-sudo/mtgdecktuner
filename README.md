@@ -167,6 +167,34 @@ A tabletop for the deck where you move the cards yourself; no rules are enforced
   and comes back after a reload (until you change the deck or press **New game**). Tokens disappear when they leave the
   battlefield; anything leaving it loses its counters and untaps.
 
+### Play suggestions (Sandbox and Play tester)
+
+A **Suggested play** box says what to do with the hand you're holding, and why, one card at a time. Turn it off with
+the **Hints** checkbox (remembered in this browser).
+
+- **Before you keep** (Sandbox): Keep or Mulligan, with the reason, and what you'd play on turns 1–3 if you kept and
+  drew nothing useful.
+- **Each turn**: which land to play, then which spells to cast in order, from the mana you actually have: untapped
+  lands, rocks and mana creatures that aren't summoning sick (plus floating mana in the Play tester). It pays each
+  colored pip from a source that makes that color, casts rocks first so their mana counts, and adds the commander
+  tax. Among the plays that fit, it prefers ramp early, the commander on curve, then card draw, threats and finishers;
+  a land that enters tapped is played on a turn you don't need the mana.
+- **Hold**: removal, wipes, counterspells, protection and other instants or flash cards are kept for the right moment
+  instead of being cast into an empty board. Permanents that remove or protect (Flickerwisp, a Honden) count as
+  plays.
+- **Why not the other cards** gives each one's reason: the color you have no source of yet, the cost against the mana
+  you have, or a better use of this turn.
+- In the Sandbox, the suggested cards are outlined and **Play this** plays the land, casts the spells and taps the
+  mana they use (the least flexible sources first). In the Play tester the hint appears under Forge's prompt during
+  your main phase and only names cards Forge says you can play.
+- These are rules of thumb, not a game engine: it can't see opponents' boards and doesn't read what each card does
+  beyond its type, cost, mana and role.
+
+### Sound
+
+The Forge bridge (Play tester, watch and play tables) runs with Forge's music and sound effects off, whatever your
+Forge settings say. Forge's own window, opened from the Play page, still follows your Forge preferences.
+
 ### Opening hands (deck page → Overview)
 
 Computed in the browser from the deck as it stands: 10,000 shuffles of the 99 (seeded, so the numbers don't jump

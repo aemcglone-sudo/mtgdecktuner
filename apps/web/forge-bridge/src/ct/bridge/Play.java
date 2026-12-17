@@ -58,6 +58,7 @@ public final class Play {
         Spectate.emit(Map.of("type", "status", "message", "Loading Forge's card database"));
         GuiBase.setInterface(new forge.GuiDesktop());
         FModel.initialize(null, null);
+        Spectate.silence();
         GUI = new WebGui();
         if (GOLDFISH) GUI.theirStops.clear(); // the goldfish's turns pass without stopping
 
@@ -94,6 +95,7 @@ public final class Play {
         });
         Spectate.emit(Map.of("type", "status", "message", "Game starting"));
         match.startMatch(rules, EnumSet.of(GameType.Commander), players, Map.of(you, GUI), null);
+        Spectate.silence(); // starting a match picks match music; stop it again
 
         // The game runs on Forge's own thread; find it, then watch it.
         for (int i = 0; i < 600 && match.getGame() == null; i++) Thread.sleep(100);

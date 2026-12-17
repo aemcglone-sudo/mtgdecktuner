@@ -27,6 +27,10 @@ export interface SbCard {
   /** Showing its back face (double-faced cards). */
   flipped?: boolean;
   counters?: Record<string, number>;
+  /** The turn it entered the battlefield (creatures can't tap for mana or attack that turn). */
+  enteredTurn?: number;
+  /** Commanders: times cast from the command zone (each adds {2} of tax). */
+  casts?: number;
 }
 
 export interface SbState {
@@ -91,7 +95,7 @@ function shuffled<T>(xs: T[], seed: number): [T[], number] {
   return [out, s];
 }
 
-const clean = (c: SbCard): SbCard => ({ uid: c.uid, name: c.name, land: c.land, ...(c.commander ? { commander: true } : {}), ...(c.token ? { token: true, note: c.note } : {}) });
+const clean = (c: SbCard): SbCard => ({ uid: c.uid, name: c.name, land: c.land, ...(c.commander ? { commander: true, casts: c.casts } : {}), ...(c.token ? { token: true, note: c.note } : {}) });
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** A new game: the 99 shuffled, commanders in the command zone, seven cards in hand. */
@@ -162,14 +166,16 @@ export function sandboxReducer(s: SbState, a: SbAction): SbState {
       const zones = { ...s.zones, [f.zone]: s.zones[f.zone].filter((c) => c.uid !== a.uid) } as SbState["zones"];
       // Tokens cease to exist when they leave the battlefield; anything leaving it loses tapped and counters.
       if (f.card.token && a.to !== "battlefield") return withLog({ ...s, zones }, `${f.card.name} token left the battlefield and is gone.`);
-      const card = f.zone === "battlefield" ? clean(f.card) : f.card;
+      let card = f.zone === "battlefield" ? clean(f.card) : f.card;
+      if (a.to === "battlefield") card = { ...card, enteredTurn: s.turn };
+      if (f.zone === "command" && card.commander) card = { ...card, casts: (card.casts ?? 0) + 1 };
       zones[a.to] = a.to === "library" && !a.bottom ? [card, ...zones[a.to]] : [...zones[a.to], card];
       let landsThisTurn = s.landsThisTurn;
       if (f.zone === "hand" && a.to === "battlefield" && card.land) landsThisTurn++;
       let toBottom = s.toBottom;
       if (toBottom > 0 && f.zone === "hand" && a.to === "library" && a.bottom) toBottom--;
       const where = a.to === "library" ? (a.bottom ? "the bottom of your library" : "the top of your library") : a.to === "battlefield" ? "the battlefield" : `your ${SB_ZONE_NAMES[a.to].toLowerCase()}`;
-      const verb = f.zone === "hand" && a.to === "battlefield" ? (card.land ? "Played" : "Cast") : "Moved";
+      const verb = (f.zone === "hand" || f.zone === "command") && a.to === "battlefield" ? (card.land ? "Played" : "Cast") : "Moved";
       const extra = verb === "Played" && landsThisTurn > 1 ? ` (land ${landsThisTurn} this turn)` : "";
       return withLog({ ...s, zones, landsThisTurn, toBottom }, verb === "Moved" ? `Moved ${card.name} from ${SB_ZONE_NAMES[f.zone].toLowerCase()} to ${where}.` : `${verb} ${card.name}${extra}.`);
     }
@@ -206,13 +212,13 @@ export function sandboxReducer(s: SbState, a: SbAction): SbState {
     case "token": {
       const n = Math.max(1, Math.min(50, a.count));
       const name = a.name.trim() || "Token";
-      const made: SbCard[] = Array.from({ length: n }, (_, i) => ({ uid: s.nextUid + i, name, land: false, token: true, ...(a.note ? { note: a.note } : {}), ...(a.tapped ? { tapped: true } : {}) }));
+      const made: SbCard[] = Array.from({ length: n }, (_, i) => ({ uid: s.nextUid + i, name, land: false, token: true, enteredTurn: s.turn, ...(a.note ? { note: a.note } : {}), ...(a.tapped ? { tapped: true } : {}) }));
       return withLog({ ...s, nextUid: s.nextUid + n, zones: { ...s.zones, battlefield: [...s.zones.battlefield, ...made] } }, `Created ${n} ${name}${a.note ? ` ${a.note}` : ""} token${n === 1 ? "" : "s"}.`);
     }
     case "copy": {
       const f = findCard(s, a.uid);
       if (!f) return s;
-      const copy: SbCard = { uid: s.nextUid, name: f.card.name, land: f.card.land, token: true, ...(f.card.note ? { note: f.card.note } : {}) };
+      const copy: SbCard = { uid: s.nextUid, name: f.card.name, land: f.card.land, token: true, enteredTurn: s.turn, ...(f.card.note ? { note: f.card.note } : {}) };
       return withLog({ ...s, nextUid: s.nextUid + 1, zones: { ...s.zones, battlefield: [...s.zones.battlefield, copy] } }, `Created a token copy of ${f.card.name}.`);
     }
     case "shuffle": {

@@ -79,6 +79,7 @@ public final class Spectate {
         emit(Map.of("type", "status", "message", "Loading Forge's card database"));
         GuiBase.setInterface(new forge.GuiDesktop());
         FModel.initialize(null, null);
+        silence();
 
         List<RegisteredPlayer> players = new ArrayList<>();
         for (int i = 2; i < args.length; i++) {
@@ -134,6 +135,21 @@ public final class Spectate {
             // stdin closed: the app went away, so stop too
         }
         System.exit(0);
+    }
+
+    /**
+     * No music or sound effects: games run in the browser, so Forge's desktop sounds would only play out
+     * of nowhere. The preferences change in memory only (never saved), so Forge's own window keeps yours.
+     */
+    static void silence() {
+        try {
+            var prefs = FModel.getPreferences();
+            prefs.setPref(forge.localinstance.properties.ForgePreferences.FPref.UI_ENABLE_SOUNDS, false);
+            prefs.setPref(forge.localinstance.properties.ForgePreferences.FPref.UI_ENABLE_MUSIC, false);
+            forge.sound.SoundSystem.instance.stopBackgroundMusic();
+        } catch (Throwable ignored) {
+            // an older Forge without these settings: nothing to silence
+        }
     }
 
     static void emit(Map<String, Object> msg) {

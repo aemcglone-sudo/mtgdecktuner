@@ -4,6 +4,8 @@ import { createContext, use, useContext, useEffect, useMemo, useRef, useState } 
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
+import { AdviceBox, adviceCards, useHints } from "@/components/PlayAdvice";
+import { type AuditReport, type Color, type ResolvedEntry, recommendPlays } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -267,6 +269,42 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .then((r) => r.json())
       .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4)));
   const playing = info?.mode === "play";
+  // Play advice for your main phase, from your deck's card data.
+  const [hints, setHints] = useHints();
+  const deckId = playing ? info?.seats[0]?.deckId : undefined;
+  const [deckData, setDeckData] = useState<{ entries: ResolvedEntry[]; audit: AuditReport; identity: Color[] } | null>(null);
+  useEffect(() => {
+    if (!deckId) return;
+    fetch(`/api/decks/${deckId}`)
+      .then((r) => r.json())
+      .then((j: { analysis?: { entries: ResolvedEntry[]; audit: AuditReport; validation: { commanderIdentity: Color[] } } }) => {
+        if (j.analysis) setDeckData({ entries: j.analysis.entries, audit: j.analysis.audit, identity: j.analysis.validation.commanderIdentity });
+      })
+      .catch(() => undefined);
+  }, [deckId]);
+  const adviceMap = useMemo(() => (deckData ? adviceCards(deckData.entries, deckData.audit) : null), [deckData]);
+  const advice = useMemo(() => {
+    if (!adviceMap || !deckData || !state || !prompt || info?.you == null) return undefined;
+    if (state.activePlayer !== info.you || !/main/i.test(state.phase ?? "") || state.stack.length) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const byId = new Map([...me.hand, ...me.command].map((c) => [c.id, c.name]));
+    const playable = prompt.actionable.map((i) => byId.get(i)).filter((n): n is string => !!n);
+    const landPlayed = !me.hand.some((c) => c.land && prompt.actionable.includes(c.id));
+    return recommendPlays(
+      {
+        turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
+        hand: me.hand.map((c) => c.name),
+        battlefield: me.battlefield.filter((c) => c.controller == null || c.controller === me.id).map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })),
+        command: me.commanders.filter((c) => me.command.some((x) => x.name === c.name)).map((c) => ({ name: c.name, casts: c.casts })),
+        landPlayed,
+        pool: me.manaPool,
+        playable,
+      },
+      adviceMap,
+      deckData.identity,
+    );
+  }, [adviceMap, deckData, state, prompt, info?.you]);
   const play = useMemo<PlayInfo | null>(() => {
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
@@ -413,7 +451,18 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
+            <div className="space-y-1">
             <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            {adviceMap && info?.status !== "finished" && (
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
+                <span className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Hint</span>
+                <div className="min-w-0 flex-1 text-sm">
+                  {!hints ? <span className="text-[var(--muted)]">Off</span> : advice ? <AdviceBox advice={advice} compact /> : <span className="text-[var(--muted)]">Suggestions show in your main phase.</span>}
+                </div>
+                <label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hints</label>
+              </div>
+            )}
+            </div>
           ) : (
           /* What just happened, right above the board */
           <div className="flex min-h-[2.75rem] items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">

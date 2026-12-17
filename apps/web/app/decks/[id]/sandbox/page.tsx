@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { type ResolvedEntry, type SbAction, type SbCard, type SbState, type SbZone, SB_ZONE_NAMES, newSandbox, sandboxReducer } from "@commander-tuner/core";
+import { type AuditReport, type Color, type ResolvedEntry, type SbAction, judgeHand, planOpening, recommendPlays, type SbCard, type SbState, type SbZone, SB_ZONE_NAMES, newSandbox, sandboxReducer } from "@commander-tuner/core";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
+import { AdviceBox, adviceCards, useHints } from "@/components/PlayAdvice";
 
 const COUNTS = [1, 2, 3, 4, 5, 7, 10];
 const COUNTER_KINDS = ["+1/+1", "-1/-1", "loyalty", "charge", "shield"];
@@ -29,6 +30,9 @@ type Dialog =
 export default function SandboxPage() {
   const { id } = useParams<{ id: string }>();
   const [entries, setEntries] = useState<ResolvedEntry[] | null>(null);
+  const [audit, setAudit] = useState<AuditReport | undefined>();
+  const [identity, setIdentity] = useState<Color[]>([]);
+  const [hints, setHints] = useHints();
   const [deckName, setDeckName] = useState("");
   const [version, setVersion] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,10 +59,12 @@ export default function SandboxPage() {
   useEffect(() => {
     fetch(`/api/decks/${id}`)
       .then((r) => r.json())
-      .then((j: { deck?: { name: string; updatedAt: string }; analysis?: { entries: ResolvedEntry[] }; error?: string }) => {
+      .then((j: { deck?: { name: string; updatedAt: string }; analysis?: { entries: ResolvedEntry[]; audit: AuditReport; validation: { commanderIdentity: Color[] } }; error?: string }) => {
         if (!j.analysis || !j.deck) throw new Error(j.error ?? "Couldn't load the deck.");
         setDeckName(j.deck.name);
         setVersion(j.deck.updatedAt);
+        setAudit(j.analysis.audit);
+        setIdentity(j.analysis.validation.commanderIdentity);
         setEntries(j.analysis.entries);
       })
       .catch((e: Error) => setError(e.message));
@@ -109,6 +115,67 @@ export default function SandboxPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, act, state, dialog]);
+
+  const cards = useMemo(() => adviceCards(entries ?? [], audit), [entries, audit]);
+  const advice = useMemo(() => {
+    if (!state || state.turn === 0) return undefined;
+    const z = state.zones;
+    return recommendPlays(
+      {
+        turn: state.turn,
+        hand: z.hand.map((c) => c.name),
+        battlefield: z.battlefield.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.enteredTurn === state.turn })),
+        command: z.command.filter((c) => c.commander).map((c) => ({ name: c.name, casts: c.casts ?? 0 })),
+        landPlayed: state.landsThisTurn > 0,
+      },
+      cards,
+      identity,
+    );
+  }, [state, cards, identity]);
+  const opening = useMemo(() => {
+    if (!state || state.turn !== 0 || state.toBottom > 0) return undefined;
+    const hand = state.zones.hand.map((c) => {
+      const a = cards.get(c.name);
+      return { name: c.name, qty: 1, land: c.land, mv: a?.mv ?? 0, roles: a?.roles ?? [], colors: (a?.producedMana ?? []).filter((x): x is Color => "WUBRG".includes(x)) };
+    });
+    return { verdict: judgeHand(hand, state.zones.hand.length), plan: planOpening(state.zones.hand.map((c) => c.name), state.zones.command.map((c) => c.name), cards, identity) };
+  }, [state, cards, identity]);
+  /** Do the suggested plays: the land, then each spell in order. */
+  const doAdvice = () => {
+    if (!state || !advice) return;
+    const take = (name: string, zones: SbZone[]) => {
+      for (const zn of zones) {
+        const c = state.zones[zn].find((x) => x.name === name && !used.has(x.uid));
+        if (c) {
+          used.add(c.uid);
+          return c.uid;
+        }
+      }
+      return undefined;
+    };
+    const used = new Set<number>();
+    const steps: SbAction[] = [];
+    if (advice.land) {
+      const uid = take(advice.land.name, ["hand"]);
+      if (uid) steps.push({ t: "move", uid, to: "battlefield" });
+    }
+    for (const c of advice.casts) {
+      const uid = take(c.name, c.fromCommand ? ["command"] : ["hand"]);
+      if (uid) steps.push({ t: "move", uid, to: "battlefield" });
+    }
+    let next = steps.reduce((s, a) => sandboxReducer(s, a), state);
+    // Tap the mana the plays use.
+    const tapped = new Set<number>();
+    for (const name of advice.tap) {
+      const c = next.zones.battlefield.find((x) => x.name === name && !x.tapped && !tapped.has(x.uid));
+      if (c) {
+        tapped.add(c.uid);
+        next = sandboxReducer(next, { t: "tap", uid: c.uid });
+      }
+    }
+    setHistory((h) => [...h.slice(-80), next]);
+  };
+  const suggested = new Set(advice ? [advice.land?.name, ...advice.casts.map((c) => c.name)].filter((x): x is string => !!x) : []);
 
   if (error) return <p className="text-[var(--bad)]">{error}</p>;
   if (!state || !entries) return <p className="text-[var(--muted)]">Loading your deck…</p>;
@@ -170,22 +237,45 @@ export default function SandboxPage() {
           <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_260px]">
             <div className="space-y-2">
               <div className="grid gap-2 md:grid-cols-[auto_minmax(0,1fr)]">
-                <Zone zone="command" title="Command zone" act={act} cards={z.command} setMenu={setMenu} />
+                <Zone zone="command" title="Command zone" act={act} cards={z.command} setMenu={setMenu} suggested={hints ? suggested : undefined} />
                 <Zone zone="battlefield" title={`Battlefield (${z.battlefield.length})`} act={act} cards={z.battlefield} setMenu={setMenu} battlefield />
               </div>
-              <Zone zone="hand" title={`Hand (${z.hand.length})`} act={act} cards={z.hand} setMenu={setMenu} toBottom={state.toBottom > 0} />
+              <Zone zone="hand" title={`Hand (${z.hand.length})`} act={act} cards={z.hand} setMenu={setMenu} toBottom={state.toBottom > 0} suggested={hints ? suggested : undefined} />
               <div className="grid grid-cols-3 gap-2">
                 <Pile label="Library" zone="library" count={z.library.length} act={act} onOpen={() => setDialog({ kind: "pile", zone: "library" })} />
                 <Pile label="Graveyard" zone="graveyard" count={z.graveyard.length} top={z.graveyard.at(-1)} act={act} onOpen={() => setDialog({ kind: "pile", zone: "graveyard" })} />
                 <Pile label="Exile" zone="exile" count={z.exile.length} top={z.exile.at(-1)} act={act} onOpen={() => setDialog({ kind: "pile", zone: "exile" })} />
               </div>
             </div>
-            <aside className="flex max-h-[70vh] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" aria-label="Game log">
+            <div className="space-y-2">
+            <section className="rounded-lg border border-[var(--accent)] bg-[var(--panel)] p-2" aria-label="Suggestions">
+              <div className="mb-1 flex items-center gap-2">
+                <span className="text-sm font-semibold">{pregame ? "Keep or mulligan?" : "Suggested play"}</span>
+                <label className="ml-auto flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hints</label>
+              </div>
+              {!hints ? (
+                <p className="text-xs text-[var(--muted)]">Hints are off.</p>
+              ) : pregame ? (
+                opening ? (
+                  <div className="space-y-1 text-sm">
+                    <p className="font-medium" style={{ color: opening.verdict.keep ? "var(--ok)" : "var(--bad)" }}>{opening.verdict.keep ? "Keep" : "Mulligan"}: {opening.verdict.why}.</p>
+                    <div className="text-xs text-[var(--muted)]">If you keep, with no help from draws:</div>
+                    <ol className="space-y-0.5 text-xs">{opening.plan.map((p) => <li key={p.turn}><span className="font-semibold">Turn {p.turn}:</span> {p.summary}</li>)}</ol>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--muted)]">Put cards on the bottom first.</p>
+                )
+              ) : advice ? (
+                <AdviceBox advice={advice} onDo={doAdvice} />
+              ) : null}
+            </section>
+            <aside className="flex max-h-[60vh] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" aria-label="Game log">
               <div className="mb-1 text-sm font-semibold">Log</div>
               <ol className="min-h-0 flex-1 space-y-0.5 overflow-y-auto text-xs">
                 {[...state.log].reverse().map((l, i) => <li key={state.log.length - i} className={i === 0 ? "font-medium" : "text-[var(--muted)]"}>{l}</li>)}
               </ol>
             </aside>
+            </div>
           </div>
         </div>
 
@@ -200,7 +290,7 @@ const ImagesCtx = createContext<Images>(new Map());
 
 type SetMenu = (m: { uid: number; x: number; y: number } | null) => void;
 
-function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom }: { zone: SbZone; title: string; cards: SbCard[]; act: (a: SbAction) => void; setMenu: SetMenu; battlefield?: boolean; toBottom?: boolean }) {
+function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom, suggested }: { zone: SbZone; title: string; cards: SbCard[]; act: (a: SbAction) => void; setMenu: SetMenu; battlefield?: boolean; toBottom?: boolean; suggested?: Set<string> }) {
   const [over, setOver] = useState(false);
   const drop = {
     onDragOver: (e: React.DragEvent) => {
@@ -225,6 +315,7 @@ function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom }: { zon
             <Tile
               key={c.uid}
               card={c}
+              glow={suggested?.has(c.name)}
               onClick={() => (zone === "battlefield" ? act({ t: "tap", uid: c.uid }) : zone === "hand" || zone === "command" ? act({ t: "move", uid: c.uid, to: "battlefield" }) : undefined)}
               setMenu={setMenu}
               extra={toBottom && zone === "hand" ? <button onClick={(e) => (e.stopPropagation(), act({ t: "move", uid: c.uid, to: "library", bottom: true }))} className="absolute inset-x-1 bottom-1 rounded bg-[var(--warn)] px-1 text-[11px] font-semibold text-black">Bottom</button> : undefined}
@@ -237,7 +328,7 @@ function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom }: { zon
   );
 }
 
-function Tile({ card, onClick, setMenu, extra, small }: { card: SbCard; onClick?: () => void; setMenu?: SetMenu; extra?: React.ReactNode; small?: boolean }) {
+function Tile({ card, onClick, setMenu, extra, small, glow }: { card: SbCard; onClick?: () => void; setMenu?: SetMenu; extra?: React.ReactNode; small?: boolean; glow?: boolean }) {
   const images = useContext(ImagesCtx);
   const preview = useCardPreview();
   const urls = images.get(card.name);
@@ -260,7 +351,8 @@ function Tile({ card, onClick, setMenu, extra, small }: { card: SbCard; onClick?
         onMouseLeave={preview?.hide}
         aria-label={`${card.name}${card.tapped ? " (tapped)" : ""}`}
         className="absolute left-0 top-0 overflow-hidden rounded-md border border-[var(--line)] bg-[var(--bg)] text-left shadow-sm transition-transform"
-        style={{ width: w, height: w * 1.4, transform: card.tapped ? `translate(${w * 0.2}px, ${w * 0.2}px) rotate(90deg)` : undefined }}
+        style={{ width: w, height: w * 1.4, transform: card.tapped ? `translate(${w * 0.2}px, ${w * 0.2}px) rotate(90deg)` : undefined, boxShadow: glow ? "0 0 0 3px var(--accent)" : undefined }}
+        title={glow ? "Suggested play" : undefined}
       >
         {src && !card.token ? (
           // eslint-disable-next-line @next/next/no-img-element
