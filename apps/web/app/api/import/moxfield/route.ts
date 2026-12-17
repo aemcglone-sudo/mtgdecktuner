@@ -20,9 +20,16 @@ export async function GET(req: Request) {
     });
     if (res.status === 404) return NextResponse.json({ error: `Moxfield has no public deck at that link. If it's private or unlisted-only, make it public first. ${fallback}` }, { status: 404 });
     if (res.status === 403 || res.status === 429) {
-      const text = (await res.text()).slice(0, 200);
-      const vpn = /hosting network|VPN/i.test(text);
-      return NextResponse.json({ error: `Moxfield refused the request${vpn ? " (it blocks VPNs and cloud servers)" : res.status === 429 ? " (too many requests; wait a minute)" : ""}. ${fallback}` }, { status: 502 });
+      const text = (await res.text()).slice(0, 400);
+      const why = /hosting network|VPN/i.test(text)
+        ? "it blocks VPNs and cloud servers without an API key"
+        : /cloudflare|challenge|just a moment|<html/i.test(text)
+          ? "its bot protection blocked the app; Moxfield only lets apps it has approved read decks"
+          : res.status === 429
+            ? "too many requests; wait a minute"
+            : text.replace(/\s+/g, " ").trim().slice(0, 120) || "no reason given";
+      console.warn(`[moxfield] HTTP ${res.status} for deck ${id}: ${text.replace(/\s+/g, " ").slice(0, 200)}`);
+      return NextResponse.json({ error: `Moxfield refused the request (HTTP ${res.status}: ${why}). ${fallback}` }, { status: 502 });
     }
     if (!res.ok) return NextResponse.json({ error: `Moxfield returned an error (HTTP ${res.status}). ${fallback}` }, { status: 502 });
     const deck = moxfieldToDeck(await res.json());
