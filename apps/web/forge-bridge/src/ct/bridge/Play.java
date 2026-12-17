@@ -15,6 +15,10 @@ import forge.interfaces.IGameController;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 import forge.player.LobbyPlayerHuman;
+import forge.player.PlayerControllerHuman;
+import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
+import forge.util.GuiDisplayUtil;
 import forge.util.MyRandom;
 
 import java.io.BufferedReader;
@@ -72,7 +76,7 @@ public final class Play {
             }
             RegisteredPlayer rp = RegisteredPlayer.forCommander(d);
             if (i == 2) {
-                rp.setPlayer(new LobbyPlayerHuman("You"));
+                rp.setPlayer(new CasualHuman("You"));
                 you = rp;
             } else {
                 rp.setPlayer(GamePlayerUtil.createAiPlayer(d.getName(), i - 2));
@@ -272,5 +276,29 @@ public final class Play {
             // stdin closed: the app went away
         }
         System.exit(0);
+    }
+
+    /**
+     * Your seat. Casual Commander: the first mulligan is free (you keep seven), the second costs one card, and so on.
+     * Forge frees the first one only with three or more players, so with two (the Play tester, a 1-v-1) you put back
+     * one card fewer than Forge asks.
+     */
+    static final class CasualHuman extends LobbyPlayerHuman {
+        CasualHuman(String name) {
+            super(name);
+        }
+
+        @Override
+        public Player createIngamePlayer(Game game, int id) {
+            Player p = new Player(GuiDisplayUtil.personalizeHuman(getName()), game, id);
+            p.setFirstController(new PlayerControllerHuman(game, p, this) {
+                @Override
+                public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int n) {
+                    int m = game.getPlayers().size() <= 2 ? n - 1 : n;
+                    return m <= 0 ? new CardCollection() : super.tuckCardsViaMulligan(hand, m);
+                }
+            });
+            return p;
+        }
     }
 }

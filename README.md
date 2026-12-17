@@ -172,8 +172,17 @@ A tabletop for the deck where you move the cards yourself; no rules are enforced
 A **Suggested play** box says what to do with the hand you're holding, and why, one card at a time. Turn it off with
 the **Hints** checkbox (remembered in this browser).
 
-- **Before you keep** (Sandbox): Keep or Mulligan, with the reason, and what you'd play on turns 1–3 if you kept and
-  drew nothing useful.
+- **Keep or mulligan** (Sandbox before you keep; Play tester when Forge asks "keep your hand?"): Keep or Mulligan,
+  marked "close call" when it's borderline, with the rationale as points for (+) and against (−) the hand:
+  - lands, and the cheap ramp that makes up for a missing one;
+  - the odds of a 3rd land by turn 3 and a 4th by turn 4, from the lands left in your library (on the play unless you
+    chose the draw);
+  - colors: which spells wait on a color the hand can't make (ramp counts only if you can cast it);
+  - what you can cast by turn 3, card draw to dig, and whether the commander comes down on curve;
+  - what a mulligan costs: the first is free in casual Commander (you draw seven again), later ones cost a card each.
+    A free mulligan tips close calls toward shuffling; once it's spent, they tip toward keeping.
+
+  Then what you'd play on turns 1–3 if you kept and drew nothing useful.
 - **Each turn**: which land to play, then which spells to cast in order, from the mana you actually have: untapped
   lands, rocks and mana creatures that aren't summoning sick (plus floating mana in the Play tester). It pays each
   colored pip from a source that makes that color, casts rocks first so their mana counts, and adds the commander
@@ -189,6 +198,13 @@ the **Hints** checkbox (remembered in this browser).
   your main phase and only names cards Forge says you can play.
 - These are rules of thumb, not a game engine: it can't see opponents' boards and doesn't read what each card does
   beyond its type, cost, mana and role.
+
+### Mulligans
+
+Casual Commander rules everywhere: the first mulligan is free (you keep seven), the second puts one card on the bottom,
+the third two, and so on (London mulligan). Forge only gives the free one with three or more players, so in the Play
+tester (you and the goldfish) and other two-player games you put back one card fewer than Forge would ask. Forge's AI
+opponents in a two-player game still follow Forge's rule.
 
 ### Sound
 

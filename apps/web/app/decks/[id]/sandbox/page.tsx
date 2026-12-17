@@ -3,9 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { type AuditReport, type Color, type ResolvedEntry, type SbAction, judgeHand, planOpening, recommendPlays, type SbCard, type SbState, type SbZone, SB_ZONE_NAMES, newSandbox, sandboxReducer } from "@commander-tuner/core";
+import { type AuditReport, type Color, type ResolvedEntry, type SbAction, adviseKeep, recommendPlays, type SbCard, type SbState, type SbZone, SB_ZONE_NAMES, newSandbox, sandboxReducer } from "@commander-tuner/core";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
-import { AdviceBox, adviceCards, useHints } from "@/components/PlayAdvice";
+import { AdviceBox, KeepBox, adviceCards, useHints } from "@/components/PlayAdvice";
 
 const COUNTS = [1, 2, 3, 4, 5, 7, 10];
 const COUNTER_KINDS = ["+1/+1", "-1/-1", "loyalty", "charge", "shield"];
@@ -133,12 +133,9 @@ export default function SandboxPage() {
     );
   }, [state, cards, identity]);
   const opening = useMemo(() => {
-    if (!state || state.turn !== 0 || state.toBottom > 0) return undefined;
-    const hand = state.zones.hand.map((c) => {
-      const a = cards.get(c.name);
-      return { name: c.name, qty: 1, land: c.land, mv: a?.mv ?? 0, roles: a?.roles ?? [], colors: (a?.producedMana ?? []).filter((x): x is Color => "WUBRG".includes(x)) };
-    });
-    return { verdict: judgeHand(hand, state.zones.hand.length), plan: planOpening(state.zones.hand.map((c) => c.name), state.zones.command.map((c) => c.name), cards, identity) };
+    if (!state || state.turn !== 0 || !cards.size) return undefined;
+    const names = (zn: SbZone) => state.zones[zn].map((c) => c.name);
+    return adviseKeep({ hand: names("hand"), library: names("library"), command: names("command"), mulligans: state.mulligans, toBottom: state.toBottom }, cards, identity);
   }, [state, cards, identity]);
   /** Do the suggested plays: the land, then each spell in order. */
   const doAdvice = () => {
@@ -257,14 +254,11 @@ export default function SandboxPage() {
                 <p className="text-xs text-[var(--muted)]">Hints are off.</p>
               ) : pregame ? (
                 opening ? (
-                  <div className="space-y-1 text-sm">
-                    <p className="font-medium" style={{ color: opening.verdict.keep ? "var(--ok)" : "var(--bad)" }}>{opening.verdict.keep ? "Keep" : "Mulligan"}: {opening.verdict.why}.</p>
-                    <div className="text-xs text-[var(--muted)]">If you keep, with no help from draws:</div>
-                    <ol className="space-y-0.5 text-xs">{opening.plan.map((p) => <li key={p.turn}><span className="font-semibold">Turn {p.turn}:</span> {p.summary}</li>)}</ol>
-                  </div>
-                ) : (
-                  <p className="text-xs text-[var(--muted)]">Put cards on the bottom first.</p>
-                )
+                  <>
+                    {state.toBottom > 0 && <p className="mb-1 text-xs text-[var(--muted)]">This judges all {state.zones.hand.length} cards; you'll keep {state.zones.hand.length - state.toBottom} after putting {state.toBottom} on the bottom.</p>}
+                    <KeepBox advice={opening} />
+                  </>
+                ) : null
               ) : advice ? (
                 <AdviceBox advice={advice} onDo={doAdvice} />
               ) : null}

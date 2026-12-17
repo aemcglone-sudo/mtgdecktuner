@@ -4,8 +4,8 @@ import { createContext, use, useContext, useEffect, useMemo, useRef, useState } 
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
-import { AdviceBox, adviceCards, useHints } from "@/components/PlayAdvice";
-import { type AuditReport, type Color, type ResolvedEntry, recommendPlays } from "@commander-tuner/core";
+import { AdviceBox, KeepBox, adviceCards, useHints } from "@/components/PlayAdvice";
+import { type AuditReport, type Color, type ResolvedEntry, adviseKeep, recommendPlays } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -305,6 +305,36 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       deckData.identity,
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  // Keep or mulligan, when Forge asks. Each new seven seen at that question is one more mulligan.
+  const hands = useRef<string[]>([]);
+  const keepAdvice = useMemo(() => {
+    if (!adviceMap || !deckData || !state || !prompt || info?.you == null || !/keep your hand/i.test(prompt.message)) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me || me.hand.length === 0) return undefined;
+    const sig = me.hand.map((c) => c.id).sort((a, b) => a - b).join(",");
+    // Only a full seven counts: the hand passes through smaller sizes while a new one is drawn.
+    if (me.hand.length >= 7 && !hands.current.includes(sig)) hands.current.push(sig);
+    if (!hands.current.includes(sig)) return undefined;
+    const mulligans = hands.current.indexOf(sig);
+    const command = me.command.map((c) => c.name);
+    // Your library: the deck minus this hand and the commanders.
+    const out = new Map<string, number>();
+    for (const n of [...me.hand.map((c) => c.name), ...command]) out.set(n, (out.get(n) ?? 0) + 1);
+    const library: string[] = [];
+    for (const e of deckData.entries) {
+      if (!e.card) continue;
+      for (let i = 0; i < e.quantity; i++) {
+        const left = out.get(e.card.name) ?? 0;
+        if (left > 0) out.set(e.card.name, left - 1);
+        else library.push(e.card.name);
+      }
+    }
+    return adviseKeep(
+      { hand: me.hand.map((c) => c.name), library, command, mulligans, toBottom: Math.max(0, mulligans - 1), onPlay: state.activePlayer == null ? undefined : state.activePlayer === me.id },
+      adviceMap,
+      deckData.identity,
+    );
+  }, [adviceMap, deckData, state, prompt, info?.you]);
   const play = useMemo<PlayInfo | null>(() => {
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
@@ -457,7 +487,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <div className="flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
                 <span className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Hint</span>
                 <div className="min-w-0 flex-1 text-sm">
-                  {!hints ? <span className="text-[var(--muted)]">Off</span> : advice ? <AdviceBox advice={advice} compact /> : <span className="text-[var(--muted)]">Suggestions show in your main phase.</span>}
+                  {!hints ? <span className="text-[var(--muted)]">Off</span> : keepAdvice ? <KeepBox advice={keepAdvice} /> : advice ? <AdviceBox advice={advice} compact /> : <span className="text-[var(--muted)]">Suggestions show in your main phase.</span>}
                 </div>
                 <label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hints</label>
               </div>

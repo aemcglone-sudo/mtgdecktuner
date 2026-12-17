@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AdviceCard, canPay, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
+import { type AdviceCard, adviseKeep, atLeast, canPay, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
 
 const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
   name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
@@ -75,5 +75,37 @@ describe("play advice", () => {
     expect(p).toHaveLength(3);
     expect(p[0]!.summary).toMatch(/Llanowar Elves/);
     expect(p.map((x) => x.summary).join(" ")).toMatch(/Kinnan/);
+  });
+
+  it("keep or mulligan, with reasons", () => {
+    // Library: 38 lands in 92 cards.
+    const library = [...Array(19).fill("Forest"), ...Array(19).fill("Island"), ...Array(54).fill("Craterhoof Behemoth")];
+    const good = adviseKeep({ hand: ["Forest", "Island", "Forest", "Llanowar Elves", "Rhystic Study", "Craterhoof Behemoth", "Sol Ring"], library, command: ["Kinnan, Bonder Prodigy"], mulligans: 0 }, cards, ["G", "U"]);
+    expect(good.headline).toBe("Keep");
+    expect(good.reasons[0]!.tone).toBe("good");
+    expect(good.reasons.map((r) => r.text).join(" ")).toMatch(/Kinnan, Bonder Prodigy comes down by turn 3/);
+    expect(good.plan).toHaveLength(3);
+
+    const bad = adviseKeep({ hand: ["Forest", "Craterhoof Behemoth", "Craterhoof Behemoth", "Rhystic Study", "Counterspell", "Swords to Plowshares", "Kinnan, Bonder Prodigy"], library, command: [], mulligans: 0 }, cards, ["G", "U"]);
+    expect(bad.keep).toBe(false);
+    expect(bad.reasons[0]!.text).toMatch(/Only 1 land/);
+    expect(bad.reasons.map((r) => r.text).join(" ")).toMatch(/first mulligan is free/);
+
+    // Two lands, no ramp: mulligan for free; after a mulligan it's closer.
+    const two = ["Forest", "Island", "Rhystic Study", "Craterhoof Behemoth", "Craterhoof Behemoth", "Craterhoof Behemoth", "Swords to Plowshares"];
+    expect(adviseKeep({ hand: two, library, command: [], mulligans: 0 }, cards, ["G", "U"]).keep).toBe(false);
+    expect(adviseKeep({ hand: two, library, command: [], mulligans: 1, toBottom: 0, onPlay: false }, cards, ["G", "U"]).reasons.some((r) => /3rd land by turn 3/.test(r.text))).toBe(true);
+  });
+
+  it("ramp that needs a missing color doesn't count as a source of it", () => {
+    const library = Array(90).fill("Island");
+    const a = adviseKeep({ hand: ["Island", "Island", "Island", "Llanowar Elves", "Rhystic Study", "Counterspell", "Kinnan, Bonder Prodigy"], library, command: [], mulligans: 0 }, cards, ["G", "U"]);
+    expect(a.reasons.map((r) => r.text).join(" ")).toMatch(/No source of \{G\}/);
+  });
+
+  it("hypergeometric odds", () => {
+    expect(atLeast(0, 3, 10, 90)).toBe(1);
+    expect(atLeast(1, 1, 38, 92)).toBeCloseTo(38 / 92, 6);
+    expect(atLeast(2, 2, 38, 92)).toBeCloseTo((38 / 92) * (37 / 91), 6);
   });
 });

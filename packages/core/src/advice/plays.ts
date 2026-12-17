@@ -1,6 +1,7 @@
 import type { Role } from "../audit/roles";
 import type { Color } from "../types";
 import { COLORS } from "../types";
+import { judgeHand } from "../hands/opening";
 
 /**
  * Play advice: which land to play and which spells to cast this turn, from your hand, your mana and
@@ -350,15 +351,15 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
 }
 
 /** A plan for the first turns of an opening hand, assuming no useful draws: what you'd play each turn. */
-export function planOpening(hand: string[], command: string[], cards: Map<string, AdviceCard>, identity: Color[] = [], turns = 3): Array<{ turn: number; summary: string }> {
+export function planOpening(hand: string[], command: string[], cards: Map<string, AdviceCard>, identity: Color[] = [], turns = 3): Array<{ turn: number; summary: string; casts: string[] }> {
   let inHand = [...hand];
   let field: Array<{ name: string; sick?: boolean }> = [];
   let cmd = command.map((name) => ({ name, casts: 0 }));
-  const out: Array<{ turn: number; summary: string }> = [];
+  const out: Array<{ turn: number; summary: string; casts: string[] }> = [];
   for (let t = 1; t <= turns; t++) {
     field = field.map((p) => ({ name: p.name }));
     const a = recommendPlays({ turn: t, hand: inHand, battlefield: field, command: cmd, landPlayed: false }, cards, identity);
-    out.push({ turn: t, summary: a.summary });
+    out.push({ turn: t, summary: a.summary, casts: a.casts.map((c) => c.name) });
     const played = [a.land?.name, ...a.casts.map((c) => c.name)].filter((x): x is string => !!x);
     for (const n of played) {
       const i = inHand.indexOf(n);
@@ -369,4 +370,169 @@ export function planOpening(hand: string[], command: string[], cards: Map<string
     inHand = [...inHand];
   }
   return out;
+}
+
+export interface KeepInput {
+  hand: string[];
+  /** The cards left in your library (names; a name repeats per copy), for the odds of drawing lands. */
+  library: string[];
+  /** Your commanders (in the command zone). */
+  command: string[];
+  /** Mulligans already taken (0 for the opening seven). The first mulligan is free in multiplayer Commander. */
+  mulligans: number;
+  /** Cards you'll put on the bottom if you keep this hand (London mulligan). */
+  toBottom?: number;
+  /** Undefined when not decided yet (then the odds are on the play, the harder case). */
+  onPlay?: boolean;
+}
+
+export interface KeepAdvice {
+  keep: boolean;
+  /** Borderline: reasonable players would differ. */
+  close: boolean;
+  /** "Keep", "Mulligan", or either with "(close call)". */
+  headline: string;
+  /** The rationale, strongest points first: good (+), bad (−) or neutral facts. */
+  reasons: Array<{ tone: "good" | "bad" | "info"; text: string }>;
+  /** Turns 1–3 if you keep and draw nothing useful. */
+  plan: Array<{ turn: number; summary: string; casts: string[] }>;
+}
+
+/** P(at least k successes in n draws without replacement from a population with `good` successes in `pop`). */
+export function atLeast(k: number, n: number, good: number, pop: number): number {
+  if (k <= 0) return 1;
+  if (n <= 0 || good <= 0 || pop <= 0) return 0;
+  const lnC = (a: number, b: number) => {
+    if (b < 0 || b > a) return -Infinity;
+    let r = 0;
+    for (let i = 1; i <= b; i++) r += Math.log(a - b + i) - Math.log(i);
+    return r;
+  };
+  let miss = 0;
+  for (let i = 0; i < k; i++) miss += Math.exp(lnC(good, i) + lnC(pop - good, n - i) - lnC(pop, n));
+  return Math.max(0, Math.min(1, 1 - miss));
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** Keep or mulligan this hand, and why: lands, colors, early plays, the commander, the odds of land drops and what a mulligan costs. */
+export function adviseKeep(input: KeepInput, cards: Map<string, AdviceCard>, identity: Color[] = []): KeepAdvice {
+  const hand = input.hand.map((n) => cards.get(n)).filter((c): c is AdviceCard => !!c);
+  const keepSize = input.hand.length - (input.toBottom ?? 0);
+  const lands = hand.filter(isLand);
+  const spells = hand.filter((c) => !isLand(c));
+  const producers = spells.filter((c) => c.producedMana.length > 0 || c.roles.includes("ramp"));
+  const cheapRamp = producers.filter((c) => c.mv <= 2);
+  const roles = (c: AdviceCard) => c.roles;
+  const base = judgeHand(
+    hand.map((c) => ({ name: c.name, qty: 1, land: isLand(c), mv: c.mv, roles: roles(c), colors: colorsOf(c, identity) })),
+    keepSize,
+  );
+  const reasons: KeepAdvice["reasons"] = [];
+
+  // Lands.
+  const n = lands.length;
+  const landTone = n >= 3 && n <= 4 ? "good" : n === 2 && cheapRamp.length ? "info" : "bad";
+  reasons.push({
+    tone: landTone,
+    text:
+      n === 0
+        ? "No lands: you can't cast anything unless you draw them."
+        : n === 1
+          ? `Only 1 land (${lands[0]!.name}).`
+          : n >= 6
+            ? `${n} lands and ${spells.length} spell${spells.length === 1 ? "" : "s"}: likely to flood.`
+            : `${n} lands${n === 2 ? (cheapRamp.length ? `, plus ${cheapRamp.map((c) => c.name).join(" and ")} for mana` : ", and no cheap ramp") : n === 5 ? ": a little land-heavy" : ": a good mana base to start"}.`,
+  });
+
+  // Odds of the land drops from the library.
+  const lib = input.library.map((x) => cards.get(x));
+  const libLands = lib.filter((c) => c && isLand(c)).length;
+  const onPlay = input.onPlay ?? true;
+  const draws3 = onPlay ? 2 : 3;
+  if (input.library.length && n >= 1 && n <= 4) {
+    const need3 = Math.max(0, 3 - n - cheapRamp.length);
+    const p3 = atLeast(Math.max(0, 3 - n), draws3, libLands, input.library.length);
+    const p4 = atLeast(Math.max(0, 4 - n), draws3 + 1, libLands, input.library.length);
+    const parts = [] as string[];
+    if (n < 3) parts.push(`${pct(p3)} to have a 3rd land by turn 3`);
+    parts.push(`${pct(p4)} to have ${n < 4 ? "a 4th" : "a 5th"} land by turn 4`);
+    if (n >= 4) parts[0] = `${pct(atLeast(5 - n, draws3 + 1, libLands, input.library.length))} to have a 5th land by turn 4`;
+    reasons.push({
+      tone: n < 3 ? (p3 >= 0.75 || need3 === 0 ? "info" : "bad") : "info",
+      text: `${parts.join("; ")} (${libLands} lands in ${input.library.length} cards left, ${onPlay ? "on the play" : "on the draw"}).`,
+    });
+  }
+
+  // Colors: what the spells need against what the hand makes.
+  // Lands' colors, then mana from ramp you can cast with them (Rampant Growth needs a green source first).
+  const have = new Set<Color>();
+  for (const c of lands) for (const x of isFetch(c) ? identity : colorsOf(c, identity)) have.add(x);
+  let pending = [...producers];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of pending) {
+      const cost = parseCost(c.manaCost);
+      const payable = (Object.keys(cost.pips) as Color[]).every((x) => have.has(x)) && cost.hybrid.every((h) => h.some((x) => have.has(x as Color)));
+      if (!payable) continue;
+      for (const x of colorsOf(c, identity)) have.add(x);
+      pending = pending.filter((p) => p !== c);
+      grew = true;
+    }
+  }
+  const missing = new Map<Color, string[]>();
+  for (const c of [...spells, ...input.command.map((x) => cards.get(x)).filter((c): c is AdviceCard => !!c)]) {
+    const cost = parseCost(c.manaCost);
+    for (const col of Object.keys(cost.pips) as Color[]) if (!have.has(col)) missing.set(col, [...(missing.get(col) ?? []), c.name]);
+  }
+  if (missing.size && n > 0) {
+    const stuck = new Set([...missing.values()].flat());
+    reasons.push({
+      tone: stuck.size >= Math.max(2, spells.length / 2) ? "bad" : "info",
+      text: `No source of ${[...missing.keys()].map((c) => `{${c}}`).join("")} yet: ${[...stuck].slice(0, 3).join(", ")}${stuck.size > 3 ? ` and ${stuck.size - 3} more` : ""} wait${stuck.size === 1 ? "s" : ""} on drawing one.`,
+    });
+  } else if (n > 0 && spells.length) reasons.push({ tone: "good", text: "Your lands make every color your spells need." });
+
+  // Early plays and the commander, if you keep and draw nothing.
+  const plan = planOpening(input.hand, input.command, cards, identity, 3);
+  const early = spells.filter((c) => c.mv <= 3 && !/\b(?:Instant)\b/.test(c.typeLine)).length;
+  const castT3 = plan.flatMap((p) => p.casts);
+  if (castT3.length) reasons.push({ tone: "good", text: `Plays by turn 3 without help: ${castT3.join(", ")}.` });
+  else if (spells.length) reasons.push({ tone: "bad", text: `Nothing to cast in the first three turns without drawing${early ? " more mana" : " cheaper spells"}.` });
+  const draw = spells.filter((c) => c.roles.includes("draw")).length;
+  if (draw) reasons.push({ tone: "good", text: `${draw === 1 ? "A card draw spell" : `${draw} card draw spells`} to find what's missing.` });
+  for (const cmd of input.command) {
+    const c = cards.get(cmd);
+    if (!c) continue;
+    const cast = castT3.includes(cmd);
+    reasons.push({
+      tone: cast ? "good" : "info",
+      text: cast ? `${cmd} comes down by turn 3.` : `${cmd} needs ${c.mv} mana; this hand ${n + cheapRamp.length >= c.mv ? "has the mana for it once the lands are down" : `gets to ${Math.min(c.mv - 1, n + cheapRamp.length)} on its own`}.`,
+    });
+  }
+
+  // Verdict, adjusted for the colors and the price of a mulligan.
+  let keep = base.keep;
+  let close = false;
+  const colorBad = reasons.some((r) => r.tone === "bad" && r.text.startsWith("No source"));
+  if (keep && colorBad && keepSize >= 7) close = true;
+  if (keep && n === 2 && keepSize >= 7) close = true;
+  if (!keep && n === 2 && input.mulligans >= 1 && atLeast(1, draws3, libLands, input.library.length || 1) >= 0.7) close = true;
+  if (!keep && n >= 6 && input.mulligans >= 1) close = true;
+  // A free mulligan tips close calls toward shuffling; after that, a smaller hand tips them toward keeping.
+  if (close) keep = input.mulligans === 0 ? keep && !colorBad : true;
+  reasons.push({
+    tone: "info",
+    text:
+      input.mulligans === 0
+        ? keep && !close
+          ? "Your first mulligan is free (you draw seven again), but this hand doesn't need it."
+          : "Your first mulligan is free (you draw seven again), so a shaky hand is worth sending back."
+        : `Another mulligan leaves you ${keepSize - 1} card${keepSize - 1 === 1 ? "" : "s"}${keepSize - 1 <= 5 ? ", a big cost in Commander" : ""}.`,
+  });
+
+  // The points behind the verdict first, then the ones against it, then the facts.
+  const rank = (t: "good" | "bad" | "info") => (t === "info" ? 2 : (t === "good") === keep ? 0 : 1);
+  const sorted = [...reasons].sort((a, b) => rank(a.tone) - rank(b.tone));
+  return { keep, close, headline: `${keep ? "Keep" : "Mulligan"}${close ? " (close call)" : ""}`, reasons: sorted, plan };
 }

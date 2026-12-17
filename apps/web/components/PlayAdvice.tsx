@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Advice, type AdviceCard, type AuditReport, type ResolvedEntry, castableCost } from "@commander-tuner/core";
+import { type Advice, type AdviceCard, type AuditReport, type KeepAdvice, type ResolvedEntry, castableCost } from "@commander-tuner/core";
 
 /** The deck's cards as the play advisor reads them (cost, types, text, mana, roles). Keyed by full name and front face. */
 export function adviceCards(entries: ResolvedEntry[], audit?: AuditReport): Map<string, AdviceCard> {
@@ -85,6 +85,47 @@ export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: ()
         {advice.manaAvailable} mana available{advice.manaUsed ? `, ${advice.manaUsed} used` : ""}. Rules of thumb (ramp early, commander on curve, then draw and threats, hold
         interaction); it can&apos;t see opponents&apos; boards.
       </p>
+    </div>
+  );
+}
+
+const TONE = { good: { mark: "+", color: "var(--ok)" }, bad: { mark: "−", color: "var(--bad)" }, info: { mark: "·", color: "var(--muted)" } } as const;
+
+/** "Keep or mulligan?": the verdict, the reasons for and against, and turns 1–3 if you keep. */
+export function KeepBox({ advice, compact }: { advice: KeepAdvice; compact?: boolean }) {
+  const [open, setOpen] = useState(!compact);
+  return (
+    <div className="space-y-1.5 text-sm" aria-label="Keep or mulligan">
+      <p className="font-semibold" style={{ color: advice.keep ? "var(--ok)" : "var(--bad)" }}>
+        {advice.headline}
+        {compact && (
+          <button onClick={() => setOpen(!open)} className="ml-2 text-xs font-normal text-[var(--accent)] hover:underline" aria-expanded={open}>
+            {open ? "Hide why" : "Why"}
+          </button>
+        )}
+      </p>
+      {open && (
+        <>
+          <ul className="space-y-0.5 text-xs">
+            {advice.reasons.map((r, i) => (
+              <li key={i} className="flex gap-1.5">
+                <span className="w-3 shrink-0 text-center font-bold" style={{ color: TONE[r.tone].color }} aria-label={r.tone === "good" ? "For keeping" : r.tone === "bad" ? "Against keeping" : undefined}>
+                  {TONE[r.tone].mark}
+                </span>
+                <span className={r.tone === "info" ? "text-[var(--muted)]" : ""}>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="text-xs text-[var(--muted)]">If you keep and draw nothing useful:</div>
+          <ol className="space-y-0.5 text-xs">
+            {advice.plan.map((p) => (
+              <li key={p.turn}>
+                <span className="font-semibold">Turn {p.turn}:</span> {p.summary}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </div>
   );
 }
