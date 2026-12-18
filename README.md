@@ -204,6 +204,13 @@ the **Hints** checkbox (remembered in this browser).
 - These are rules of thumb, not a game engine: it can't see opponents' boards and doesn't read what each card does
   beyond its type, cost, mana and role.
 
+### Open game tabs
+
+A browser opens at most 6 connections to the app at a time, and a game table keeps one open for its live updates. So
+a table lets go of its connection while its tab is in the background (it reconnects, with the current board, when you
+come back) and once its game is over. Six game tables showing at once (e.g. side by side in separate windows) would
+still use them all, and every other page of the app would wait.
+
 ### Undo (Play tester and play mode)
 
 **↶ Undo** (or Ctrl+Z) next to Forge's buttons takes back your last action, using Forge's own undo: a land you

@@ -206,9 +206,28 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return () => clearInterval(t);
   }, []);
 
+  // The live connection. A browser allows only 6 connections to the app at once, and each open table holds one, so
+  // a table in a background tab lets go of it (and reconnects when you come back), and a finished game closes it.
   useEffect(() => {
-    const es = new EventSource(`/api/table/${id}/stream`);
-    es.addEventListener("info", (e) => setInfo(JSON.parse((e as MessageEvent).data)));
+    let es: EventSource | null = null;
+    let over = false;
+    const close = () => {
+      es?.close();
+      es = null;
+    };
+    const open = () => {
+    if (es || over) return;
+    // A reconnect gets the whole table again: don't animate it as if every card had just arrived.
+    seen.current.clear();
+    es = new EventSource(`/api/table/${id}/stream`);
+    es.addEventListener("info", (e) => {
+      const i = JSON.parse((e as MessageEvent).data) as TableInfo;
+      setInfo(i);
+      if (i.status === "finished" || i.status === "failed" || i.status === "stopped") {
+        over = true;
+        setTimeout(close, 3000); // the final board and log arrive right after this
+      }
+    });
     es.addEventListener("state", (e) => {
       const s = JSON.parse((e as MessageEvent).data) as TableState;
       const t = Date.now();
@@ -252,7 +271,14 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     es.addEventListener("library", (e) => setPile({ kind: "library", cards: (JSON.parse((e as MessageEvent).data) as { cards: TableCard[] }).cards }));
     es.onerror = () => setLost(true);
     es.onopen = () => setLost(false);
-    return () => es.close();
+    };
+    const onVisible = () => (document.hidden ? close() : open());
+    open();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      close();
+    };
   }, [id]);
 
   // Pause from inside the stream handler (the "pause on life change" option).
