@@ -117,6 +117,11 @@ CREATE TABLE IF NOT EXISTS sim_games (
   json       TEXT NOT NULL,
   PRIMARY KEY (sim_id, game)
 );
+CREATE TABLE IF NOT EXISTS sim_win_styles (
+  sim_id     INTEGER PRIMARY KEY REFERENCES sims(id) ON DELETE CASCADE,
+  games      INTEGER NOT NULL,
+  json       TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS app_settings (
   key        TEXT PRIMARY KEY,
   value      TEXT NOT NULL

@@ -7,7 +7,6 @@ import {
   type WinProfile,
   compareMetric,
   deckDiff,
-  explainGames,
   diffDecklists,
   FINDING_METRICS,
   METRICS,
@@ -15,13 +14,14 @@ import {
   perGameMetrics,
   simInsights,
   summarizeMetric,
-  winProfile,
+  combineProfiles,
 } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { type SimRecord, defaultWorkers, simGames, simsWithDeck, startSim } from "./forge";
 import { opponentPool, pickTable } from "./randomTable";
 import { allSuggestions } from "./tune";
+import { winStylesNow } from "./winStyles";
 import { getVersion, listVersions, saveVersion } from "./versions";
 
 /**
@@ -141,12 +141,17 @@ export function deckProgress(deckId: number): Progress | undefined {
   const raw: Array<{ key: string; info: SimSeatInfo; games: GameLog[]; runs: typeof runs; values: Record<MetricId, number[]>; titles: Record<string, string>; problems: string[]; winStyle: WinProfile }> = [];
   for (const [key, g] of groups) {
     const games: GameLog[] = [];
-    for (const r of g.runs) for (const game of simGames(r.id)) games.push({ ...game, game: games.length + 1 });
+    const styles: WinProfile[] = [];
+    for (const r of g.runs) {
+      const rg = simGames(r.id);
+      styles.push(winStylesNow(r, rg)[0]!);
+      for (const game of rg) games.push({ ...game, game: games.length + 1 });
+    }
     const info = g.runs.at(-1)!.seatInfo![0]!;
     const ins = simInsights(games, 1, info);
     const titles = Object.fromEntries(ins.findings.map((f) => [f.id, f.title]));
     const problems = ins.findings.filter((f) => (f.severity === "bad" || f.severity === "warn") && f.confidence !== "hint").map((f) => f.id);
-    raw.push({ key, info, games, runs: g.runs, values: perGameMetrics(games, 1, info), titles, problems, winStyle: winProfile(explainGames(games, 1)) });
+    raw.push({ key, info, games, runs: g.runs, values: perGameMetrics(games, 1, info), titles, problems, winStyle: combineProfiles(styles) });
   }
 
   const versions: VersionPoint[] = raw.map((v, i) => {

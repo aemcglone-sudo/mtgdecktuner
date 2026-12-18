@@ -17,16 +17,29 @@ export default function RankingsPage() {
   const [mine, setMine] = useState(false);
   const [sort, setSort] = useState<{ key: Key; desc: boolean }>({ key: "rank", desc: false });
   const [hover, setHover] = useState<number | null>(null);
+  const [pending, setPending] = useState(0);
   // The two decks whose win shapes are overlaid (by deck id); empty picks the top two.
   const [pair, setPair] = useState<[number?, number?]>([]);
 
   useEffect(() => {
-    fetchJson<{ rankings: Ranking[]; minGames: number }>("/api/rankings")
-      .then((j) => {
-        setRows(j.rankings);
-        setMinGames(j.minGames);
-      })
-      .catch(() => setRows([]));
+    let stop = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      fetchJson<{ rankings: Ranking[]; minGames: number; pending: number }>("/api/rankings")
+        .then((j) => {
+          if (stop) return;
+          setRows(j.rankings);
+          setMinGames(j.minGames);
+          setPending(j.pending);
+          // Win shapes are still being read from the game logs: check back shortly.
+          if (j.pending > 0) t = setTimeout(load, 3000);
+        })
+        .catch(() => !stop && setRows((r) => r ?? []));
+    void load();
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
   }, []);
 
   // Ranked decks (enough games) by win rate; ties go to the deck with more games.
@@ -84,6 +97,7 @@ export default function RankingsPage() {
         <>
           {ranked.length > 0 && <Chart rows={ranked} hover={hover} setHover={setHover} />}
 
+          {pending > 0 && <p className="mt-4 text-xs text-[var(--muted)]">Reading game logs for the win shapes: {pending} run{pending === 1 ? "" : "s"} to go. The shapes fill in as they finish.</p>}
           {ranked.length > 0 && <Shapes rows={ranked} pair={pair} setPair={setPair} />}
 
           {ranked.length > 0 && (
