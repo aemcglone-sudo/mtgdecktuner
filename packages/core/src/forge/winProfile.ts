@@ -65,3 +65,16 @@ export function winProfile(games: GameExplanation[]): WinProfile {
   if (wins) for (const a of WIN_AXES) share[a.id] = count[a.id] / wins;
   return { wins, share, count };
 }
+
+/** Sum several profiles (several runs or versions) into one. */
+export function combineProfiles(ps: WinProfile[]): WinProfile {
+  const count = empty();
+  let wins = 0;
+  for (const p of ps) {
+    wins += p.wins;
+    for (const a of WIN_AXES) count[a.id] += p.count[a.id];
+  }
+  const share = empty();
+  if (wins) for (const a of WIN_AXES) share[a.id] = count[a.id] / wins;
+  return { wins, count, share };
+}

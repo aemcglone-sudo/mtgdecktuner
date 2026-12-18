@@ -586,6 +586,7 @@ Every deck ranked by its record across all its simulations: games, wins, losses 
 - **Likely range.** The small range under each win % (and the whisker on the chart) is the 95% interval. When two decks' ranges overlap, their order isn't settled yet; more games will tell.
 - **vs. chance.** The win rate compared with what luck alone would give at the deck's pod sizes (25% in 4-player games). It turns green or red only once the whole range sits above or below chance.
 - **Only my decks** hides gauntlet opponents.
+- **How it wins.** Each deck's row has a small spider shape of its win routes, plus its main route. Hover a shape for the full split. The "How they win" chart overlays two decks; pick them from the lists above it, or click a shape in the table.
 - Win % counts every version of a deck. The Progress tab tracks a single deck version by version.
 
 ## Gauntlet: opponents you didn't build (/gauntlet)

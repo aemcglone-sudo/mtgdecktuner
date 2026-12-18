@@ -1,28 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { WIN_AXES, type WinAxis, type WinProfile } from "@commander-tuner/core";
+import { WIN_AXES, type WinAxis, type WinProfile, combineProfiles } from "@commander-tuner/core";
+
+export { combineProfiles };
 
 export interface RadarSeries {
   key: string;
   label: string;
+  /** Short name for the spoke labels (defaults to the label). */
+  tag?: string;
   profile: WinProfile;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const fmtCount = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-
-/** Sum several profiles (e.g. every version) into one. */
-export function combineProfiles(ps: WinProfile[]): WinProfile {
-  const count = Object.fromEntries(WIN_AXES.map((a) => [a.id, 0])) as Record<WinAxis, number>;
-  let wins = 0;
-  for (const p of ps) {
-    wins += p.wins;
-    for (const a of WIN_AXES) count[a.id] += p.count[a.id];
-  }
-  const share = Object.fromEntries(WIN_AXES.map((a) => [a.id, wins ? count[a.id] / wins : 0])) as Record<WinAxis, number>;
-  return { wins, count, share };
-}
 
 /**
  * "How it wins": a spider chart of the share of wins each route took. The first series is filled
@@ -94,7 +86,7 @@ export function WinRadar({ series }: { series: RadarSeries[] }) {
                 </text>
                 <text x={lx} y={ly + (Math.sin(angle(i)) > 0.5 ? 21 : 13)} textAnchor={anchor} fontSize="11" fill="var(--muted)">
                   {pct(v)}
-                  {b ? ` · ${b.label.replace(" (now)", "")} ${pct(b.profile.share[x.id])}` : ""}
+                  {b ? ` · ${b.tag ?? b.label.replace(" (now)", "")} ${pct(b.profile.share[x.id])}` : ""}
                 </text>
               </g>
             );
@@ -143,5 +135,29 @@ export function WinRadar({ series }: { series: RadarSeries[] }) {
         </p>
       </div>
     </div>
+  );
+}
+
+/** A small, unlabeled spider glyph for a table row, with its main route written beside it. */
+export function MiniRadar({ profile, size = 44 }: { profile: WinProfile; size?: number }) {
+  if (!profile.wins) return <span className="text-xs text-[var(--muted)]">no wins</span>;
+  const c = size / 2, R = size / 2 - 3, n = WIN_AXES.length;
+  const at = (i: number, v: number) => [c + Math.cos(-Math.PI / 2 + (i * 2 * Math.PI) / n) * R * v, c + Math.sin(-Math.PI / 2 + (i * 2 * Math.PI) / n) * R * v].join(",");
+  const top = [...WIN_AXES].sort((a, b) => profile.share[b.id] - profile.share[a.id]);
+  const main = top[0]!;
+  const second = top[1]!;
+  const detail = top.filter((a) => profile.share[a.id] >= 0.005).map((a) => `${a.label} ${pct(profile.share[a.id])}`).join(" · ");
+  return (
+    <span className="flex items-center gap-2" title={`${profile.wins} win${profile.wins === 1 ? "" : "s"}: ${detail}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="shrink-0">
+        <polygon points={WIN_AXES.map((_, i) => at(i, 1)).join(" ")} fill="none" stroke="var(--line)" />
+        {WIN_AXES.map((_, i) => <line key={i} x1={c} y1={c} x2={at(i, 1).split(",")[0]} y2={at(i, 1).split(",")[1]} stroke="var(--line)" strokeWidth={0.75} />)}
+        <polygon points={WIN_AXES.map((a, i) => at(i, profile.share[a.id])).join(" ")} fill="var(--accent)" fillOpacity={0.3} stroke="var(--accent)" strokeWidth={1.5} strokeLinejoin="round" />
+      </svg>
+      <span className="text-left text-xs leading-tight">
+        <span className="block whitespace-nowrap">{main.short} {pct(profile.share[main.id])}</span>
+        {profile.share[second.id] >= 0.1 && <span className="block whitespace-nowrap text-[var(--muted)]">{second.short} {pct(profile.share[second.id])}</span>}
+      </span>
+    </span>
   );
 }

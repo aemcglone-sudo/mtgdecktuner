@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Ranking } from "@/lib/rankings";
 import { fetchJson } from "@/components/fetchJson";
 import { panel } from "@/components/ui";
+import { MiniRadar, WinRadar } from "@/components/WinRadar";
 
 type Key = "rank" | "name" | "games" | "wins" | "losses" | "rate" | "edge";
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -16,6 +17,8 @@ export default function RankingsPage() {
   const [mine, setMine] = useState(false);
   const [sort, setSort] = useState<{ key: Key; desc: boolean }>({ key: "rank", desc: false });
   const [hover, setHover] = useState<number | null>(null);
+  // The two decks whose win shapes are overlaid (by deck id); empty picks the top two.
+  const [pair, setPair] = useState<[number?, number?]>([]);
 
   useEffect(() => {
     fetchJson<{ rankings: Ranking[]; minGames: number }>("/api/rankings")
@@ -81,6 +84,8 @@ export default function RankingsPage() {
         <>
           {ranked.length > 0 && <Chart rows={ranked} hover={hover} setHover={setHover} />}
 
+          {ranked.length > 0 && <Shapes rows={ranked} pair={pair} setPair={setPair} />}
+
           {ranked.length > 0 && (
             <div className={`${panel} mt-6 overflow-x-auto`}>
               <table className="w-full text-sm tabular-nums">
@@ -93,6 +98,7 @@ export default function RankingsPage() {
                     {head("losses", "Losses")}
                     {head("rate", "Win %")}
                     {head("edge", "vs. chance")}
+                    <th className="px-3 py-2 text-left font-medium">How it wins</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -121,6 +127,11 @@ export default function RankingsPage() {
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right" title={`By chance alone it would win ${pct(r.fair)} of these games`}>
                         <Edge r={r} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <button type="button" className="rounded hover:bg-[var(--panel-2)]" onClick={() => setPair((p) => [r.deckId, p[0] === r.deckId ? p[1] : p[0]])} title="Show in the comparison chart">
+                          <MiniRadar profile={r.winStyle} />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -217,5 +228,40 @@ function Chart({ rows, hover, setHover }: { rows: Ranking[]; hover: number | nul
         <span />
       </div>
     </figure>
+  );
+}
+
+/** Two decks' win shapes overlaid on one spider chart. */
+function Shapes({ rows, pair, setPair }: { rows: Ranking[]; pair: [number?, number?]; setPair: (p: [number?, number?]) => void }) {
+  const withWins = rows.filter((r) => r.winStyle.wins > 0);
+  if (!withWins.length) return null;
+  const aId = pair[0] ?? withWins[0]!.deckId;
+  const bId = pair[1] === undefined ? withWins.find((r) => r.deckId !== aId)?.deckId : pair[1];
+  const a = rows.find((r) => r.deckId === aId);
+  const b = bId === undefined || bId === aId ? undefined : rows.find((r) => r.deckId === bId);
+  const select = "max-w-[14rem] rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5";
+  const short = (r: Ranking) => (r.name.length > 28 ? `${r.name.slice(0, 27)}…` : r.name);
+  return (
+    <section className={`${panel} mt-6 p-4 space-y-3`}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">How they win</h2>
+          <p className="text-xs text-[var(--muted)]">The share of each deck&apos;s wins from each route. Pick two decks, or click a shape in the table.</p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <select aria-label="First deck" value={aId} onChange={(e) => setPair([Number(e.target.value), bId])} className={select}>
+            {withWins.map((r) => <option key={r.deckId} value={r.deckId}>{r.name}</option>)}
+          </select>
+          <label>
+            against{" "}
+            <select aria-label="Second deck" value={b ? b.deckId : ""} onChange={(e) => setPair([aId, e.target.value ? Number(e.target.value) : -1])} className={select}>
+              <option value="">nothing</option>
+              {withWins.filter((r) => r.deckId !== aId).map((r) => <option key={r.deckId} value={r.deckId}>{r.name}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      {a && <WinRadar series={[{ key: String(a.deckId), label: short(a), profile: a.winStyle }, ...(b ? [{ key: String(b.deckId), label: short(b), tag: "vs", profile: b.winStyle }] : [])]} />}
+    </section>
   );
 }
