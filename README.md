@@ -204,6 +204,15 @@ the **Hints** checkbox (remembered in this browser).
 - These are rules of thumb, not a game engine: it can't see opponents' boards and doesn't read what each card does
   beyond its type, cost, mana and role.
 
+### Undo (Play tester and play mode)
+
+**↶ Undo** (or Ctrl+Z) next to Forge's buttons takes back your last action, using Forge's own undo: a land you
+played, a spell you cast, mana you tapped. Press it again to go further back. Forge won't rewind past anything that
+can't be taken back fairly: a card drawn or milled, a shuffle or other random result, the start of a new phase, an
+opponent's action, or hidden cards being revealed. When undo isn't possible, the button is greyed out, and hovering it
+says why. **End my turn** always ends the turn (Forge's own Cancel button means "undo if possible, else end the
+turn"; the table now keeps the two apart).
+
 ### Top of library and delirium (Play tester and play mode)
 
 Forge plays each card's rules; the table shows what they let you see and do:

@@ -112,6 +112,14 @@ public final class Play {
         me = human;
         GUI.humanId = human.getId();
         GUI.playable = () -> playable(human);
+        GUI.undo = () -> {
+            Map<String, Object> u = new LinkedHashMap<>();
+            boolean can = controller() instanceof PlayerControllerHuman pch && pch.canUndoLastAction();
+            u.put("can", can);
+            String why = game.getUndoManager().whyNot();
+            if (!can && why != null) u.put("why", why);
+            return u;
+        };
         Spectate.viewer = human.getId();
         Spectate.emit(Map.of("type", "seat", "player", human.getId()));
         game.subscribeToEvents(new Spectate.Listener(game));
@@ -248,6 +256,14 @@ public final class Play {
                         }
                         case "ok" -> onGui(() -> controller().selectButtonOk());
                         case "cancel" -> onGui(() -> controller().selectButtonCancel());
+                        // Forge's Cancel means "undo if possible, else end the turn": these two do one thing each.
+                        case "undo" -> onGui(() -> controller().undoLastAction());
+                        case "endturn" -> onGui(() -> {
+                            if (controller() instanceof PlayerControllerHuman pch) {
+                                pch.autoPassUntilEndOfTurn();
+                                pch.selectButtonOk();
+                            }
+                        });
                         case "mana" -> {
                             byte color = switch (p[1]) {
                                 case "W" -> forge.card.MagicColor.WHITE;

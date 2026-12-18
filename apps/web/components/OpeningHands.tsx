@@ -46,7 +46,7 @@ export function OpeningHands({ entries, audit, identity }: { entries: ResolvedEn
   const preview = useCardPreview();
   const hover = (name: string) =>
     preview?.images.has(name)
-      ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
+      ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY, e.currentTarget as Element), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
       : {};
 
   if (cards.reduce((n, c) => n + c.qty, 0) < 40) return null;

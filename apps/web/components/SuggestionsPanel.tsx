@@ -369,7 +369,7 @@ function SwapFilters({
 function SwapCard({ name, images, tone }: { name: string; images?: string[]; tone: "out" | "in" }) {
   const preview = useCardPreview();
   const img = images?.[0] ?? preview?.images.get(name)?.[0];
-  const hover = img && preview ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide } : {};
+  const hover = img && preview ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY, e.currentTarget as Element), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide } : {};
   return (
     <figure className="m-0 w-[92px] text-center">
       <div

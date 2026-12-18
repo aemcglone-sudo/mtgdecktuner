@@ -183,6 +183,11 @@ public final class Spectate {
         public void on(GameEvent ev) {
             try {
                 if (ev instanceof GameEventAddLog) return; // the log is read from the game itself in snapshot()
+                // Undo rewound the game: send the whole table again (its "done" event carries false).
+                if (ev instanceof forge.game.event.GameEventSnapshotRestored) {
+                    snapshot(game, "undo", true);
+                    return;
+                }
                 int factor = ev instanceof GameEventSpellAbilityCast || ev instanceof GameEventAttackersDeclared ? 2
                         : ev instanceof GameEventTurnPhase || ev instanceof GameEventSpellResolved || ev instanceof GameEventBlockersDeclared
                         || ev instanceof GameEventTurnBegan ? 1 : 0;

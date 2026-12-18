@@ -364,6 +364,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (!playing) return;
     const onKey = (e: KeyboardEvent) => {
       if (ask || (e.target as HTMLElement)?.closest("input, textarea, select, button")) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && prompt?.undo?.can) {
+        e.preventDefault();
+        act({ kind: "undo" });
+        return;
+      }
       if ((e.key === " " || e.key === "Enter") && prompt?.ok.enabled) {
         e.preventDefault();
         act({ kind: "ok" });
@@ -924,7 +929,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
   const img = preview?.images.get(card.name)?.[0];
   const box = card.tapped ? { width: h, height: w } : { width: w, height: h };
   const hover = img && preview
-    ? { onMouseEnter: (e: React.MouseEvent) => preview.show(card.name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
+    ? { onMouseEnter: (e: React.MouseEvent) => preview.show(card.name, e.clientX, e.clientY, e.currentTarget as Element), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
     : {};
   return (
     <motion.div
@@ -998,7 +1003,7 @@ function LandChip({ name, total, tapped, ids }: { name: string; total: number; t
         mark === "chosen" ? "ring-2 ring-yellow-400" : mark === "pick" ? "ring-2 ring-[var(--accent)] animate-pulse" : mark === "play" ? "ring-2 ring-[var(--ok)]" : ""
       }`}
       style={{ animation: isFresh ? `ctglow ${FRESH_MS}ms ease-out` : undefined }}
-      onMouseEnter={has ? (e) => preview!.show(name, e.clientX, e.clientY) : undefined}
+      onMouseEnter={has ? (e) => preview!.show(name, e.clientX, e.clientY, e.currentTarget as Element) : undefined}
       onMouseMove={has ? (e) => preview!.move(e.clientX, e.clientY) : undefined}
       onMouseLeave={has ? preview!.hide : undefined}
     >
@@ -1017,6 +1022,19 @@ const MANA: Array<{ k: "W" | "U" | "B" | "R" | "G" | "C"; bg: string; fg: string
   { k: "G", bg: "#b9dcbd", fg: "#0f4a1c" },
   { k: "C", bg: "#d9d6d0", fg: "#3b3935" },
 ];
+
+/** Forge's reason for no undo, in plain words. */
+function undoWhy(why: string): string {
+  const w = why.replace(/\.$/, "");
+  if (/^Card drawn/i.test(w)) return "a card was drawn";
+  if (/^Cards milled/i.test(w)) return "cards were milled";
+  if (/^Phase Begin/i.test(w)) return "a new phase began";
+  if (/^Turn Ended/i.test(w)) return "the turn ended";
+  if (/^randomness/i.test(w)) return "something random happened (a shuffle, a coin flip…)";
+  if (/^Opponent/i.test(w)) return "an opponent acted";
+  if (/^Information revealed/i.test(w)) return "hidden cards were revealed";
+  return w.charAt(0).toLowerCase() + w.slice(1);
+}
 
 /** Your hand: big cards along the bottom, always in view. Green ring = you can play it now. */
 function HandDock({ cards, span }: { cards: TableCard[]; span: number }) {
@@ -1096,6 +1114,8 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
   const title = finished ?? (!live ? "Game over." : ex ? ex.title : who ? `${who} is thinking…` : "Waiting for the other players…");
   const pool = Object.entries(you?.manaPool ?? {});
   const stack = state?.stack ?? [];
+  // A normal "you have priority" prompt: there Forge's Cancel means "undo, else end the turn", so the buttons say which.
+  const priority = !!prompt && prompt.message.startsWith("Priority: You");
   return (
     <div className={`rounded-lg border-2 px-3 py-2 transition-colors ${yourMove ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] bg-[var(--panel)]"}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -1134,8 +1154,22 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
         )}
         {prompt && ex && (
           <span className="flex items-center gap-2">
+            {priority && prompt.undo && (
+              <button
+                onClick={() => act({ kind: "undo" })}
+                disabled={!prompt.undo.can}
+                className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm disabled:opacity-40"
+                title={prompt.undo.can ? "Take back your last action (Ctrl+Z)" : `Can't undo now${prompt.undo.why ? `: ${undoWhy(prompt.undo.why)}` : ""}. Forge can't go back past a draw, a mill, a shuffle or other random result, the start of a phase, or an opponent's action.`}
+              >
+                ↶ Undo
+              </button>
+            )}
             {prompt.cancel.enabled && (
-              <button onClick={() => act({ kind: "cancel" })} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm" title={`Forge: ${prompt.cancel.label}`}>
+              <button
+                onClick={() => act({ kind: priority ? "endturn" : "cancel" })}
+                className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm"
+                title={priority ? "Pass until your turn ends" : `Forge: ${prompt.cancel.label}`}
+              >
                 {ex.cancel}
               </button>
             )}
@@ -1181,7 +1215,7 @@ function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void 
   };
   const hover = (name: string) =>
     preview?.images.has(name)
-      ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
+      ? { onMouseEnter: (e: React.MouseEvent) => preview.show(name, e.clientX, e.clientY, e.currentTarget as Element), onMouseMove: (e: React.MouseEvent) => preview.move(e.clientX, e.clientY), onMouseLeave: preview.hide }
       : {};
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">

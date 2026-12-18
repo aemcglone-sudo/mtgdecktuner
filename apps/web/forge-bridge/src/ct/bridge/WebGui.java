@@ -58,6 +58,8 @@ public final class WebGui extends AbstractGuiGame {
     volatile int humanId = -1;
     /** Your cards with something you can do now (Forge leaves this to the window); set by Play. */
     volatile java.util.function.Supplier<List<Integer>> playable;
+    /** Whether your last action can be taken back now, and Forge's reason when not. */
+    volatile java.util.function.Supplier<Map<String, Object>> undo;
 
     /** Called by Play's stdin reader. */
     void answer(String id, String value) {
@@ -105,6 +107,14 @@ public final class WebGui extends AbstractGuiGame {
         m.put("players", players);
         m.put("chosen", chosen);
         m.put("actionable", actionable);
+        var u = undo;
+        if (u != null) {
+            try {
+                m.put("undo", u.get());
+            } catch (RuntimeException e) {
+                // no undo info this time
+            }
+        }
         m.put("min", s.min());
         m.put("max", s.max());
         Spectate.emit(m);

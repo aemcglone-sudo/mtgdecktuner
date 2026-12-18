@@ -95,6 +95,8 @@ export interface TablePrompt {
   chosen: number[];
   /** Your cards with something you can do now. */
   actionable: number[];
+  /** Whether your last action can be taken back now; why not (Forge's words: "Card drawn", "Phase Begin."…). */
+  undo?: { can: boolean; why?: string };
   /** Names of the pickable cards (some aren't on the table, e.g. a library search). */
   cards?: Array<{ id: number; name: string }>;
   min: number;
@@ -333,6 +335,9 @@ export type TableAction =
   | { kind: "player"; id: number }
   | { kind: "ok" }
   | { kind: "cancel" }
+  /** Take back your last action (Forge's undo); end your turn. Forge's Cancel does one or the other, so these are explicit. */
+  | { kind: "undo" }
+  | { kind: "endturn" }
   | { kind: "concede" }
   | { kind: "mana"; color: "W" | "U" | "B" | "R" | "G" | "C" }
   | { kind: "answer"; id: number; value: string }

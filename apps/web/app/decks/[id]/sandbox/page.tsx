@@ -340,7 +340,7 @@ function Tile({ card, onClick, setMenu, extra, small, glow }: { card: SbCard; on
         onDragStart={(e) => e.dataTransfer.setData("text/sandbox-card", String(card.uid))}
         onClick={(e) => (e.stopPropagation(), onClick?.())}
         onContextMenu={setMenu ? open : undefined}
-        onMouseEnter={preview && urls ? (e) => preview.show(card.name, e.clientX, e.clientY) : undefined}
+        onMouseEnter={preview && urls ? (e) => preview.show(card.name, e.clientX, e.clientY, e.currentTarget as Element) : undefined}
         onMouseMove={preview && urls ? (e) => preview.move(e.clientX, e.clientY) : undefined}
         onMouseLeave={preview?.hide}
         aria-label={`${card.name}${card.tapped ? " (tapped)" : ""}`}

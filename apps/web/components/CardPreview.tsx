@@ -8,7 +8,8 @@ type ImageMap = Map<string, string[]>;
 
 interface PreviewApi {
   images: ImageMap;
-  show: (name: string, x: number, y: number) => void;
+  /** `el`: the hovered element; the preview hides when the pointer leaves it or it's removed (a card that moved zones). */
+  show: (name: string, x: number, y: number, el?: Element) => void;
   move: (x: number, y: number) => void;
   hide: () => void;
 }
@@ -55,10 +56,12 @@ export function CardPreviewProvider({
   const [state, setState] = useState<{ urls: string[]; x: number; y: number } | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const source = useRef<Element | null>(null);
   const show = useCallback(
-    (name: string, x: number, y: number) => {
+    (name: string, x: number, y: number, el?: Element) => {
       const urls = images.get(name);
       if (hideTimer.current) clearTimeout(hideTimer.current);
+      source.current = el ?? null;
       if (urls) setState({ urls, x, y });
     },
     [images],
@@ -73,6 +76,25 @@ export function CardPreviewProvider({
     window.addEventListener("scroll", off, { passive: true });
     return () => window.removeEventListener("scroll", off);
   }, []);
+  // A card can leave the page under the pointer (played, milled, moved zones): then no mouseleave ever fires.
+  const shown = state !== null;
+  useEffect(() => {
+    if (!shown) return;
+    const gone = () => {
+      const el = source.current;
+      return !!el && !el.isConnected;
+    };
+    const onMove = (e: PointerEvent) => {
+      const el = source.current;
+      if (gone() || (el && e.target instanceof Node && !el.contains(e.target))) setState(null);
+    };
+    const tick = setInterval(() => gone() && setState(null), 250);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      clearInterval(tick);
+      window.removeEventListener("pointermove", onMove);
+    };
+  }, [shown]);
 
   const api = useMemo(() => ({ images, show, move, hide }), [images, show, move, hide]);
 
@@ -116,7 +138,7 @@ export function CardName({ name, children, className }: { name: string; children
   return (
     <span
       className={`cursor-help underline decoration-dotted decoration-[var(--muted)] underline-offset-2 ${className ?? ""}`}
-      onMouseEnter={(e) => api.show(name, e.clientX, e.clientY)}
+      onMouseEnter={(e) => api.show(name, e.clientX, e.clientY, e.currentTarget as Element)}
       onMouseMove={(e) => api.move(e.clientX, e.clientY)}
       onMouseLeave={api.hide}
     >
