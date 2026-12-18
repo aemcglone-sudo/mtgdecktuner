@@ -7,6 +7,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   { href: "/", label: "My decks", match: (p: string) => p === "/" || p.startsWith("/decks") },
+  { href: "/rankings", label: "Rankings", match: (p: string) => p.startsWith("/rankings") },
   { href: "/sims", label: "Simulations", match: (p: string) => p.startsWith("/sims") },
   { href: "/gauntlet", label: "Gauntlet", match: (p: string) => p.startsWith("/gauntlet") },
   { href: "/play", label: "Play", match: (p: string) => p.startsWith("/play") || p.startsWith("/table") },

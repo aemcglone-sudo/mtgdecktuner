@@ -560,6 +560,16 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   splash colors are short or narrow, and adds **basic land swaps computed by the app** (e.g. Plains → Swamp) marked
   "computed by the app". Swaps that would make a splash check fail are rejected.
 
+## Rankings (/rankings)
+
+Every deck ranked by its record across all its simulations: games, wins, losses and win %. Goldfish runs aren't counted. Click any column to sort by it.
+
+- **Ranked only at 10+ games.** Decks with fewer games are listed below the table as "Not ranked yet".
+- **Likely range.** The small range under each win % (and the whisker on the chart) is the 95% interval. When two decks' ranges overlap, their order isn't settled yet; more games will tell.
+- **vs. chance.** The win rate compared with what luck alone would give at the deck's pod sizes (25% in 4-player games). It turns green or red only once the whole range sits above or below chance.
+- **Only my decks** hides gauntlet opponents.
+- Win % counts every version of a deck. The Progress tab tracks a single deck version by version.
+
 ## Gauntlet: opponents you didn't build (/gauntlet)
 
 Simulations are only meaningful against decks that are known to work. The Gauntlet page imports them:
