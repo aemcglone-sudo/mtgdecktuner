@@ -6,6 +6,7 @@ import { type ChangeVerdict, type MetricComparison, type MetricId, METRICS } fro
 import type { Progress, VersionPoint } from "@/lib/progress";
 import { fetchJson } from "./fetchJson";
 import { VersionChart } from "./VersionChart";
+import { WinRadar, combineProfiles } from "./WinRadar";
 import { panel } from "./ui";
 
 const pctOf = (v: number) => `${Math.round(v * 100)}%`;
@@ -276,6 +277,8 @@ export function ProgressPanel({ deckId, onRestored }: { deckId: string; onRestor
         </section>
       )}
 
+      {vs.length > 0 && <HowItWins versions={vs} />}
+
       {vs.length > 0 && (
         <section className={`${panel} p-4`}>
           <h3 className="mb-2 font-semibold">Versions</h3>
@@ -315,5 +318,54 @@ export function ProgressPanel({ deckId, onRestored }: { deckId: string; onRestor
         </section>
       )}
     </div>
+  );
+}
+
+const ALL = "__all";
+
+/** The "how it wins" spider chart, for one version (or all of them) against another. */
+function HowItWins({ versions }: { versions: VersionPoint[] }) {
+  const latest = versions.at(-1)!;
+  const [show, setShow] = useState(latest.key);
+  const [against, setAgainst] = useState(versions.length > 1 ? versions.at(-2)!.key : "");
+  const pick = (key: string) =>
+    key === ALL
+      ? { key, label: "All versions", profile: combineProfiles(versions.map((v) => v.winStyle).filter(Boolean)) }
+      : (() => {
+          const v = versions.find((x) => x.key === key);
+          return v?.winStyle ? { key, label: v.label + (v.current ? " (now)" : ""), profile: v.winStyle } : undefined;
+        })();
+  const a = pick(versions.some((v) => v.key === show) || show === ALL ? show : latest.key);
+  const b = against && against !== show ? pick(against) : undefined;
+  const select = "rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5";
+  return (
+    <section className={`${panel} p-4 space-y-3`}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">How it wins</h3>
+          <p className="text-xs text-[var(--muted)]">The share of its wins that came from each route. A lopsided shape means one plan does the work; a rounder one means it has backups.</p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <label>
+            Show{" "}
+            <select value={show} onChange={(e) => setShow(e.target.value)} className={select}>
+              {[...versions].reverse().map((v) => <option key={v.key} value={v.key}>{v.label}{v.current ? " (now)" : ""}</option>)}
+              {versions.length > 1 && <option value={ALL}>All versions</option>}
+            </select>
+          </label>
+          {versions.length > 1 && (
+            <label>
+              against{" "}
+              <select value={against} onChange={(e) => setAgainst(e.target.value)} className={select}>
+                <option value="">nothing</option>
+                {[...versions].reverse().map((v) => <option key={v.key} value={v.key}>{v.label}{v.current ? " (now)" : ""}</option>)}
+                <option value={ALL}>All versions</option>
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+      <WinRadar series={[a, b].filter((x): x is NonNullable<typeof x> => !!x)} />
+    </section>
   );
 }

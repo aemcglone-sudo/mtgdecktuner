@@ -10,6 +10,7 @@
   --muted: #5f5c55;
   --line: #e2dfd8;
   --accent: #6d45d0;
+  --series-2: #f47230;
   --on-accent: #ffffff;
   --accent-soft: #efe9fd;
   --ok: #1d7350;
@@ -26,6 +27,7 @@
     --muted: #a3acba;
     --line: #262b36;
     --accent: #8b7cf6;
+    --series-2: #e76624;
     --on-accent: #0e0b1f;
     --accent-soft: #231f3d;
     --ok: #7fd6c2;
@@ -42,6 +44,7 @@
     --muted: #a3acba;
     --line: #262b36;
     --accent: #8b7cf6;
+    --series-2: #e76624;
     --on-accent: #0e0b1f;
     --accent-soft: #231f3d;
     --ok: #7fd6c2;

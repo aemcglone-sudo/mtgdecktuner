@@ -36,6 +36,7 @@ export * from "./gauntlet/sources";
 export * from "./brackets/measure";
 export * from "./forge/compare";
 export * from "./forge/story";
+export * from "./forge/winProfile";
 export * from "./forge/goldfish";
 export * from "./hands/opening";
 export * from "./forge/progress";

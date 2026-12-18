@@ -4,8 +4,10 @@ import {
   type MetricId,
   type MetricSummary,
   type SimSeatInfo,
+  type WinProfile,
   compareMetric,
   deckDiff,
+  explainGames,
   diffDecklists,
   FINDING_METRICS,
   METRICS,
@@ -13,6 +15,7 @@ import {
   perGameMetrics,
   simInsights,
   summarizeMetric,
+  winProfile,
 } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
@@ -81,6 +84,8 @@ export interface VersionPoint {
   games: number;
   wins: number;
   metrics: Partial<Record<MetricId, MetricSummary>>;
+  /** How its wins split across routes (combat, combo, drain…). */
+  winStyle: WinProfile;
   /** Cards out and in compared with the previous version (Forge names). */
   changes?: { removed: string[]; added: string[] };
   /** What the accepted swaps said they fix. */
@@ -133,7 +138,7 @@ export function deckProgress(deckId: number): Progress | undefined {
 
   const suggestions = allSuggestions(deckId);
   const accepted = suggestions.flatMap((s) => s.swaps.filter((x) => x.decision === "accepted"));
-  const raw: Array<{ key: string; info: SimSeatInfo; games: GameLog[]; runs: typeof runs; values: Record<MetricId, number[]>; titles: Record<string, string>; problems: string[] }> = [];
+  const raw: Array<{ key: string; info: SimSeatInfo; games: GameLog[]; runs: typeof runs; values: Record<MetricId, number[]>; titles: Record<string, string>; problems: string[]; winStyle: WinProfile }> = [];
   for (const [key, g] of groups) {
     const games: GameLog[] = [];
     for (const r of g.runs) for (const game of simGames(r.id)) games.push({ ...game, game: games.length + 1 });
@@ -141,7 +146,7 @@ export function deckProgress(deckId: number): Progress | undefined {
     const ins = simInsights(games, 1, info);
     const titles = Object.fromEntries(ins.findings.map((f) => [f.id, f.title]));
     const problems = ins.findings.filter((f) => (f.severity === "bad" || f.severity === "warn") && f.confidence !== "hint").map((f) => f.id);
-    raw.push({ key, info, games, runs: g.runs, values: perGameMetrics(games, 1, info), titles, problems });
+    raw.push({ key, info, games, runs: g.runs, values: perGameMetrics(games, 1, info), titles, problems, winStyle: winProfile(explainGames(games, 1)) });
   }
 
   const versions: VersionPoint[] = raw.map((v, i) => {
@@ -182,6 +187,7 @@ export function deckProgress(deckId: number): Progress | undefined {
       games: v.games.length,
       wins: v.values.win.reduce((a, x) => a + x, 0),
       metrics: Object.fromEntries((Object.keys(METRICS) as MetricId[]).map((m) => [m, summarizeMetric(m, v.values[m])])),
+      winStyle: v.winStyle,
       ...(changes ? { changes } : {}),
       fixes,
       targets,

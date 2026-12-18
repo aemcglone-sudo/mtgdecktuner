@@ -560,6 +560,24 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   splash colors are short or narrow, and adds **basic land swaps computed by the app** (e.g. Plains → Swamp) marked
   "computed by the app". Swaps that would make a splash check fail are rejected.
 
+## How it wins (Progress tab)
+
+A spider chart on each deck's Progress tab shows the share of its wins that came from each route:
+
+- Combat
+- Commander damage
+- Spells & abilities (non-combat damage)
+- Drain
+- Combo & alt win
+- Poison & mill
+- Survived: the other decks knocked each other out
+
+A lopsided shape means one plan does all the work; a rounder one means the deck has backups.
+
+- **Mixed wins are split.** A win from a mix of attacks and spells counts partly toward each route, by how much damage each did.
+- **Comparing versions.** Pick a version (or All versions) and another to compare against. The second is drawn as a dashed orange outline.
+- **Table.** The table beside the chart lists the exact shares and win counts.
+
 ## Rankings (/rankings)
 
 Every deck ranked by its record across all its simulations: games, wins, losses and win %. Goldfish runs aren't counted. Click any column to sort by it.
