@@ -5,8 +5,9 @@ import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
+import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, recommendPlays } from "@commander-tuner/core";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, recommendPlays, reviewGame } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -297,10 +298,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .then((r) => r.json())
       .then((j: { table?: TableInfo }) => j.table && setInfo(j.table));
 
+  // The game review sees every action you send (to catch keep/mulligan and mill answers).
+  const onActRef = useRef<((a: TableAction) => void) | undefined>(undefined);
   const act = (a: TableAction) =>
-    void fetch(`/api/table/${id}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) })
+    void (onActRef.current?.(a), fetch(`/api/table/${id}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) })
       .then((r) => r.json())
-      .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4)));
+      .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4))));
   const playing = info?.mode === "play";
   // Play advice for your main phase, from your deck's card data.
   const [hints, setHints] = useHints();
@@ -383,7 +386,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   }, [adviceMap, deckData, state, prompt, info?.you]);
   // Optional mill, surveil and scry: should the card(s) go, and which to keep on top.
   const coach = useMemo<{ mill?: MillAdvice; arrange?: ArrangeAdvice } | undefined>(() => {
-    if (!hints || !adviceMap || !deckData || !state || info?.you == null) return undefined;
+    if (!adviceMap || !deckData || !state || info?.you == null) return undefined;
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
     const base = {
@@ -411,7 +414,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const seatName = (pid: number) => shortName(info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`);
   // Attack and block advice when Forge asks you to declare attackers or blockers.
   const combat = useMemo<{ attack?: AttackAdvice; block?: BlockAdvice } | undefined>(() => {
-    if (!hints || !state || !prompt || info?.you == null) return undefined;
+    if (!state || !prompt || info?.you == null) return undefined;
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
     const fighter = (c: TableCard): Fighter => ({
@@ -465,10 +468,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     // In combat the coach numbers attackers, or pairs each blocker with its attacker under one number.
     let coachPlayer: number | undefined;
-    if (combat?.attack) {
+    if (hints && combat?.attack) {
       combat.attack.attack.forEach((x, i) => coach.set(x.id, i + 1));
       coachPlayer = combat.attack.target?.id;
-    } else if (combat?.block) {
+    } else if (hints && combat?.block) {
       combat.block.blocks.forEach((b, i) => {
         coach.set(b.blocker.id, i + 1);
         coach.set(b.attacker.id, i + 1);
@@ -477,6 +480,16 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, prompt, deckData, hints, advice, combat, state, info?.you]);
+  // Record each decision for the after-game review: what the Coach said and what you did (even with the Coach off).
+  const recorder = useGameRecorder({ tableId: id, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.mill, attack: combat?.attack, block: combat?.block });
+  onActRef.current = playing ? recorder.onAct : undefined;
+  const gameOver = info?.status === "finished";
+  // Built in an effect, after the recorder's own effects have taken in the final state.
+  const [review, setReview] = useState<ReturnType<typeof reviewGame> | undefined>();
+  useEffect(() => {
+    if (gameOver && playing && state) setReview(reviewGame(recorder.record(info?.winner == null ? null : info.winner === "You", plan)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameOver, playing, plan, info?.winner, state]);
   // Space or Enter presses OK (unless you're typing or a question is open).
   useEffect(() => {
     if (!playing) return;
@@ -655,6 +668,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )
             )}
+            {review && <GameReviewView review={review} deckHref={deckId ? `/decks/${deckId}` : undefined} />}
             </div>
           ) : (
           /* What just happened, right above the board */
@@ -776,7 +790,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             )}
           </div>
         </div>
-        {ask && <AskDialog ask={ask} act={act} coach={coach} />}
+        {ask && <AskDialog ask={ask} act={act} coach={hints ? coach : undefined} />}
         {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
         {notices.length > 0 && (
           <div className="fixed right-4 top-24 z-[60] w-[min(360px,calc(100vw-2rem))] space-y-1.5">

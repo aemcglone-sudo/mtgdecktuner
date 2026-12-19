@@ -161,9 +161,10 @@ export function adviseAttack(input: AttackInput): AttackAdvice {
   const plans = living.map((o) => {
     const blockers = o.creatures.filter((c) => !c.tapped);
     const verdicts = input.attackers.map((a) => ({ a, ...judgeAttacker(a, blockers) }));
-    const go = verdicts.filter((v) => v.kind === "free" || v.kind === "safe" || (v.kind === "trade" && v.by && value(v.by) >= value(v.a)));
+    // A creature with no power deals no damage: attacking only risks it.
+    const go = verdicts.filter((v) => through(v.a) > 0).filter((v) => v.kind === "free" || v.kind === "safe" || (v.kind === "trade" && v.by && value(v.by) >= value(v.a)));
     // Swarm: cheap creatures that would lose a block still get in when there are more of them than blockers.
-    const cheap = verdicts.filter((v) => !go.includes(v) && !v.a.commander && value(v.a) <= 6);
+    const cheap = verdicts.filter((v) => !go.includes(v) && through(v.a) > 0 && !v.a.commander && value(v.a) <= 6);
     const stoppers = blockers.filter((b) => cheap.some((v) => canBlock(v.a, b)));
     let swarm: typeof cheap = [];
     if (cheap.length > stoppers.length) {
@@ -211,7 +212,7 @@ export function adviseAttack(input: AttackInput): AttackAdvice {
       hold.push({
         id: v.a.id,
         name: v.a.name,
-        why: v.kind === "bad" ? `${short(v.by!.name)} would block and kill it without dying.` : `It would only trade down with ${short(v.by!.name)}.`,
+        why: through(v.a) === 0 ? "It has no power, so it would deal no damage." : v.kind === "bad" ? `${short(v.by!.name)} would block and kill it without dying.` : `It would only trade down with ${short(v.by!.name)}.`,
       });
     }
   }

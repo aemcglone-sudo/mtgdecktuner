@@ -239,6 +239,12 @@ on** checkbox (remembered in this browser).
   Repeats are grouped ("12 × Goblin Token"). It knows flying, reach, first and double strike, deathtouch, trample,
   menace, lifelink, indestructible, defender and haste. It can't see combat tricks in anyone's hand, and it doesn't
   double-block a menace creature.
+- **Game review**: when a game you play ends, the Coach box becomes a review. It recorded each decision as you went
+  (keep or mulligan, your plays each turn, attacks, blocks, mills) with what the Coach said and what you did, even
+  with the Coach turned off. It shows how often you matched it, a table of the differences with what happened next
+  (creatures you lost attacking, damage you took against what it expected), your land drops, and how the game plan
+  went: when your commander came down and which key cards you cast, held or never drew. On top, up to five lessons
+  for the next game, a missed lethal first. The record stays in the tab (session storage), so a reload mid-game keeps it.
 - **Why not the other cards** gives each one's reason: the color you have no source of yet, the cost against the mana
   you have, or a better use of this turn.
 - In the Sandbox, the suggested cards are outlined and **Play this** plays the land, casts the spells and taps the

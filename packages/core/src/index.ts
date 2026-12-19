@@ -45,3 +45,4 @@ export * from "./advice/plays";
 export * from "./advice/mill";
 export * from "./advice/gamePlan";
 export * from "./advice/combat";
+export * from "./advice/review";

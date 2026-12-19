@@ -94,4 +94,10 @@ describe("adviseBlock", () => {
     expect(b.through.find((t) => t.attacker.name === "Goblin Token")?.count).toBe(12);
     expect(b.headline).toMatch(/lethal whatever you do/);
   });
+
+  it("doesn't send a 0-power creature", () => {
+    const a = adviseAttack({ attackers: [f("Chirurgeon", 0, 2), f("Grenzo", 2, 2)], others: [], myLife: 40, opponents: [{ id: 100, name: "Bob", life: 40, creatures: [] }] });
+    expect(a.attack.map((x) => x.name)).toEqual(["Grenzo"]);
+    expect(a.hold[0]?.why).toMatch(/no power/);
+  });
 });
