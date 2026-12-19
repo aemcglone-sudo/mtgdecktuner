@@ -11,6 +11,9 @@
   --line: #e2dfd8;
   --accent: #6d45d0;
   --series-2: #f47230;
+  /* The coach (play advice): its own color, so advice never looks like Forge's pick/playable marks. */
+  --coach: #0284c7;
+  --coach-soft: #e0f2fe;
   --on-accent: #ffffff;
   --accent-soft: #efe9fd;
   --ok: #1d7350;
@@ -28,6 +31,8 @@
     --line: #262b36;
     --accent: #8b7cf6;
     --series-2: #e76624;
+    --coach: #38bdf8;
+    --coach-soft: #0c2a3d;
     --on-accent: #0e0b1f;
     --accent-soft: #231f3d;
     --ok: #7fd6c2;
@@ -45,6 +50,8 @@
     --line: #262b36;
     --accent: #8b7cf6;
     --series-2: #e76624;
+    --coach: #38bdf8;
+    --coach-soft: #0c2a3d;
     --on-accent: #0e0b1f;
     --accent-soft: #231f3d;
     --ok: #7fd6c2;
@@ -65,3 +72,7 @@ h1, h2, .font-display {
   font-family: "Space Grotesk", Inter, system-ui, sans-serif;
   letter-spacing: -0.01em;
 }
+
+/* Coach highlight on a suggested card: a soft pulse so the eye finds it. */
+@keyframes ctcoach { 0%, 100% { box-shadow: 0 0 0 3px var(--coach), 0 0 6px var(--coach) } 50% { box-shadow: 0 0 0 3px var(--coach), 0 0 16px var(--coach) } }
+@media (prefers-reduced-motion: reduce) { .ct-coach-glow { animation: none !important; box-shadow: 0 0 0 3px var(--coach) } }

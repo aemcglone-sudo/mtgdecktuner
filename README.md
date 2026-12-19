@@ -169,8 +169,14 @@ A tabletop for the deck where you move the cards yourself; no rules are enforced
 
 ### Play suggestions (Sandbox and Play tester)
 
-A **Suggested play** box says what to do with the hand you're holding, and why, one card at a time. Turn it off with
-the **Hints** checkbox (remembered in this browser).
+All advice comes from the **Coach**: a sky-blue box with a "Coach" label, the same everywhere (right under the prompt
+bar in the Play tester, beside the board in the Sandbox, inside question dialogs). Sky blue is used for nothing else,
+so it never looks like Forge's marks (green = playable, purple = pick, yellow = chosen). Turn it off with the **Coach
+on** checkbox (remembered in this browser).
+
+- **What to touch is highlighted.** Each suggested card glows sky blue and carries its step number (1, 2, 3…) matching
+  the numbered list in the Coach box. When the coach answers a Yes/No question (keep or mulligan, mill or not), the
+  button it recommends glows the same way. Nothing glows on a close call.
 
 - **Keep or mulligan** (Sandbox before you keep; Play tester when Forge asks "keep your hand?"): Keep or Mulligan,
   marked "close call" when it's borderline, with the rationale as points for (+) and against (−) the hand:
@@ -196,6 +202,21 @@ the **Hints** checkbox (remembered in this browser).
 - **Hold**: removal, wipes, counterspells, protection and other instants or flash cards are kept for the right moment
   instead of being cast into an empty board. Permanents that remove or protect (Flickerwisp, a Honden) count as
   plays.
+- **Mill or not**: when Forge offers an optional mill (Muad'Dib's landfall: "Do you want to mill one card?"), the Coach
+  says Mill or Don't mill, with reasons, and the Yes or No button glows:
+  - if you can see the top card (Muad'Dib), whether it's a card you want to draw next: a key card (win condition,
+    tutor, wipe) or a good draw (card draw, removal, early ramp) stays; a land stays when you have none in hand and
+    few out, and goes when you have plenty; an expensive spell you won't cast soon goes;
+  - delirium: a card that adds a new type to your graveyard counts for milling, and one that reaches four types
+    (turning on delirium) counts a lot;
+  - graveyard value: flashback, escape, unearth and the like are still usable from the graveyard, and a deck with
+    several cards that use the graveyard leans toward milling;
+  - library size: with under 5 cards left it won't mill, so you don't lose by drawing from an empty library.
+
+  A blind mill (you can't see the card) doesn't change what you draw on average, so without delirium or graveyard
+  synergy it says either answer is fine.
+- **Surveil and scry**: in the dialog the Coach says which cards to keep on top (best first) and which to send to the
+  graveyard or bottom, with the same reasons per card. **Set it up** arranges the list that way; you still press Done.
 - **Why not the other cards** gives each one's reason: the color you have no source of yet, the cost against the mana
   you have, or a better use of this turn.
 - In the Sandbox, the suggested cards are outlined and **Play this** plays the land, casts the spells and taps the

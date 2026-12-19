@@ -4,8 +4,8 @@ import { createContext, use, useContext, useEffect, useMemo, useRef, useState } 
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
-import { AdviceBox, KeepBox, adviceCards, useHints } from "@/components/PlayAdvice";
-import { type AuditReport, type Color, type ResolvedEntry, adviseKeep, recommendPlays } from "@commander-tuner/core";
+import { AdviceBox, ArrangeBox, CoachFrame, KeepBox, MillBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
+import { type ArrangeAdvice, type AuditReport, type Color, type MillAdvice, type ResolvedEntry, adviseArrange, adviseKeep, adviseMill, recommendPlays } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -147,6 +147,8 @@ interface PlayInfo {
   marks: Map<number, "chosen" | "pick" | "play">;
   /** Your deck has delirium cards: show the graveyard's card types against the four needed. */
   delirium?: boolean;
+  /** Cards the coach suggests playing now: card id -> step number (1 = first). */
+  coach?: Map<number, number>;
 }
 const PlayCtx = createContext<PlayInfo | null>(null);
 /** Which side of the table a card is on (your attackers slide up, opponents' slide down). */
@@ -373,6 +375,33 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       deckData.identity,
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  // Optional mill, surveil and scry: should the card(s) go, and which to keep on top.
+  const coach = useMemo<{ mill?: MillAdvice; arrange?: ArrangeAdvice } | undefined>(() => {
+    if (!hints || !adviceMap || !deckData || !state || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const base = {
+      library: me.library,
+      graveyardTypes: me.graveyardTypes ?? [],
+      hand: me.hand.map((c) => c.name),
+      battlefield: me.battlefield.filter((c) => c.controller == null || c.controller === me.id).map((c) => c.name),
+      deck: deckData.entries.filter((e) => e.card).map((e) => e.card!.name),
+      turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
+    };
+    // Forge asks an optional mill either as a question or as a Yes/No prompt ("Do you want to mill one card?").
+    const millQ = ask?.kind === "confirm" && /\bmill\b/i.test(ask.title) ? ask.title : !ask && prompt && /\bmill\b/i.test(prompt.message) && /^yes$/i.test(prompt.ok.label) ? prompt.message : undefined;
+    if (millQ) {
+      const m = /mill (\d+|a|an|one|two|three) cards?/i.exec(millQ)?.[1]?.toLowerCase();
+      const count = !m || m === "a" || m === "an" || m === "one" ? 1 : m === "two" ? 2 : m === "three" ? 3 : Number(m) || 1;
+      // You know what you'd mill only when you may look at the top card (Muad'Dib and the like).
+      const cards = count === 1 && me.libraryTop ? [me.libraryTop.name] : [];
+      return { mill: adviseMill({ ...base, cards, count }, adviceMap) };
+    }
+    if (ask?.kind === "arrange" && ask.options?.length) {
+      return { arrange: adviseArrange({ ...base, cards: ask.options.map((o) => cardLabel(o.label)), away: ask.away ?? "bottom" }, adviceMap) };
+    }
+    return undefined;
+  }, [hints, adviceMap, deckData, state, ask, prompt, info?.you]);
   const play = useMemo<PlayInfo | null>(() => {
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
@@ -382,9 +411,23 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       for (const c of prompt.chosen) marks.set(c, "chosen");
     }
     const delirium = !!deckData?.entries.some((e) => /\bdelirium\b/i.test(e.card?.oracleText ?? "") || e.card?.faces.some((f) => /\bdelirium\b/i.test(f.oracleText ?? "")));
-    return { prompt: prompt ?? undefined, act, marks, delirium };
+    // Number the suggested cards on the table, in the order the coach lists them.
+    const coach = new Map<number, number>();
+    const me = state?.players.find((p) => p.id === info?.you);
+    if (hints && advice && me) {
+      const used = new Set<number>();
+      adviceSteps(advice).forEach((st, i) => {
+        const pool = st.fromTop ? (me.libraryTop ? [me.libraryTop] : []) : st.fromCommand ? me.command : [...me.hand, ...me.command];
+        const c = pool.find((x) => x.name === st.name && !used.has(x.id));
+        if (c) {
+          used.add(c.id);
+          coach.set(c.id, i + 1);
+        }
+      });
+    }
+    return { prompt: prompt ?? undefined, act, marks, delirium, coach };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, deckData]);
+  }, [playing, prompt, deckData, hints, advice, state, info?.you]);
   // Space or Enter presses OK (unless you're typing or a question is open).
   useEffect(() => {
     if (!playing) return;
@@ -526,16 +569,34 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
             <div className="space-y-1">
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} coachPick={!hints || ask ? undefined : coach?.mill ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
             {adviceMap && info?.status !== "finished" && (
-              <div className="flex items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
-                <span className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Hint</span>
-                <div className="min-w-0 flex-1 text-sm">
-                  {hints && nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
-                  {!hints ? <span className="text-[var(--muted)]">Off</span> : keepAdvice ? <KeepBox advice={keepAdvice} /> : advice ? <AdviceBox advice={advice} compact /> : <span className="text-[var(--muted)]">Suggestions show in your main phase.</span>}
+              hints ? (
+                <CoachFrame right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
+                  <div className="min-w-0 text-sm">
+                    {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
+                    {ask && coach ? (
+                      <span>Advice for this question is in the dialog.</span>
+                    ) : coach?.mill ? (
+                      <MillBox advice={coach.mill} bare />
+                    ) : keepAdvice ? (
+                      <KeepBox advice={keepAdvice} />
+                    ) : advice ? (
+                      <>
+                        <AdviceBox advice={advice} compact />
+                        {(play?.coach?.size ?? 0) > 0 && <p className="mt-1 text-[11px] text-[var(--muted)]">The numbered cards with the blue glow are the ones to play, in order.</p>}
+                      </>
+                    ) : (
+                      <span className="text-[var(--muted)]">Suggestions show in your main phase, and when a choice comes up (mulligan, mill, surveil, scry).</span>
+                    )}
+                  </div>
+                </CoachFrame>
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--muted)]">
+                  Coach is off.
+                  <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>
                 </div>
-                <label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hints</label>
-              </div>
+              )
             )}
             </div>
           ) : (
@@ -658,7 +719,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             )}
           </div>
         </div>
-        {ask && <AskDialog ask={ask} act={act} />}
+        {ask && <AskDialog ask={ask} act={act} coach={coach} />}
         {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
         {notices.length > 0 && (
           <div className="fixed right-4 top-24 z-[60] w-[min(360px,calc(100vw-2rem))] space-y-1.5">
@@ -950,6 +1011,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
   const fresh = useContext(FreshCtx).has(card.id);
   const play = useContext(PlayCtx);
   const mark = play?.marks.get(card.id);
+  const step = play?.coach?.get(card.id);
   const w = size === "sm" ? 40 : size === "lg" ? 76 : size === "xl" ? 92 : 54;
   const h = Math.round(w * 1.395);
   const img = preview?.images.get(card.name)?.[0];
@@ -994,6 +1056,15 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
           </div>
         )}
       </div>
+      {step !== undefined && (
+        <>
+          {/* The coach's pick: a pulsing blue outline and its step number. */}
+          <span aria-hidden className="ct-coach-glow pointer-events-none absolute -inset-[3px] z-[1] rounded-[6px]" style={{ animation: "ctcoach 1.6s ease-in-out infinite" }} />
+          <span className="absolute -right-2 -top-2 z-[2] flex h-5 w-5 items-center justify-center rounded-full bg-[var(--coach)] text-[11px] font-bold text-white shadow" title={`Coach: play this ${step === 1 ? "first" : `${step}${step === 2 ? "nd" : step === 3 ? "rd" : "th"}`}`}>
+            {step}
+          </span>
+        </>
+      )}
       {card.creature && (
         <span
           className="absolute -bottom-1 -right-1 z-[1] rounded bg-[var(--ink)] px-1 text-[10px] font-bold tabular-nums text-[var(--panel)]"
@@ -1128,7 +1199,8 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
 }
 
 /** What Forge is asking you now, in plain words, with what's on the stack, your floating mana and the buttons. */
-function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string }) {
+function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel" }) {
+  const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
   for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.command, ...(p.id === you?.id ? [...p.hand, ...(p.libraryTop ? [p.libraryTop] : [])] : [])]) onTable.add(c.id);
@@ -1193,8 +1265,9 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
             {prompt.cancel.enabled && (
               <button
                 onClick={() => act({ kind: priority ? "endturn" : "cancel" })}
-                className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm"
-                title={priority ? "Pass until your turn ends" : `Forge: ${prompt.cancel.label}`}
+                className={`rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm ${glow("cancel").className}`}
+                style={glow("cancel").style}
+                title={(priority ? "Pass until your turn ends" : `Forge: ${prompt.cancel.label}`) + glow("cancel").coach}
               >
                 {ex.cancel}
               </button>
@@ -1202,8 +1275,9 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
             <button
               onClick={() => act({ kind: "ok" })}
               disabled={!prompt.ok.enabled}
-              title={`Space or Enter (Forge: ${prompt.ok.label})`}
-              className="rounded-md bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40"
+              title={`Space or Enter (Forge: ${prompt.ok.label})${glow("ok").coach}`}
+              className={`rounded-md bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40 ${glow("ok").className}`}
+              style={glow("ok").style}
             >
               {ex.ok}
             </button>
@@ -1226,7 +1300,8 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
 }
 
 /** A question Forge is waiting on: pick from a list, yes/no, a number, some text, or an order. */
-function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void }) {
+function AskDialog({ ask, act, coach }: { ask: TableAsk; act: (a: TableAction) => void; coach?: { mill?: MillAdvice; arrange?: ArrangeAdvice } }) {
+  const [preset, setPreset] = useState<{ top: number[]; n: number } | undefined>();
   const [picked, setPicked] = useState<number[]>([]);
   const [num, setNum] = useState(String(ask.min ?? ask.initial ?? ""));
   const preview = useCardPreview();
@@ -1247,10 +1322,34 @@ function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void 
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal className="max-h-[85vh] w-[min(560px,100%)] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-2xl">
         <h2 className="mb-3 whitespace-pre-line font-semibold">{ask.title}</h2>
+        {coach?.mill && ask.kind === "confirm" && <MillBox advice={coach.mill} />}
+        {coach?.arrange && ask.kind === "arrange" && (
+          <ArrangeBox
+            advice={coach.arrange}
+            away={ask.away ?? "bottom"}
+            onUse={() => {
+              // Map the suggested names back to options, each option used once (two copies of a card are two options).
+              const left = [...opts];
+              const top = coach.arrange!.top.map((n) => {
+                const k = left.findIndex((o) => cardLabel(o.label) === n);
+                return k < 0 ? -1 : left.splice(k, 1)[0]!.i;
+              }).filter((i) => i >= 0);
+              setPreset((p) => ({ top, n: (p?.n ?? 0) + 1 }));
+            }}
+          />
+        )}
         {ask.kind === "confirm" && (
           <div className="flex justify-end gap-2">
-            <button onClick={() => answer("0")} className="rounded-md border border-[var(--line)] px-4 py-1.5">{ask.no ?? "No"}</button>
-            <button onClick={() => answer("1")} className="rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)]">{ask.yes ?? "Yes"}</button>
+            {(() => {
+              const pick = coach?.mill && !coach.mill.close ? (coach.mill.mill ? "1" : "0") : undefined;
+              const g = (v: string) => (pick === v ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" } } : { className: "", style: undefined });
+              return (
+                <>
+                  <button onClick={() => answer("0")} className={`rounded-md border border-[var(--line)] px-4 py-1.5 ${g("0").className}`} style={g("0").style}>{ask.no ?? "No"}</button>
+                  <button onClick={() => answer("1")} className={`rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)] ${g("1").className}`} style={g("1").style}>{ask.yes ?? "Yes"}</button>
+                </>
+              );
+            })()}
           </div>
         )}
         {(ask.kind === "number" || ask.kind === "text") && (
@@ -1260,7 +1359,7 @@ function AskDialog({ ask, act }: { ask: TableAsk; act: (a: TableAction) => void 
             <button className="ml-auto rounded-md bg-[var(--accent)] px-4 py-1.5 font-semibold text-[var(--on-accent)]">OK</button>
           </form>
         )}
-        {ask.kind === "arrange" && <ArrangeList ask={ask} answer={answer} hover={hover} />}
+        {ask.kind === "arrange" && <ArrangeList ask={ask} answer={answer} hover={hover} preset={preset} />}
         {(ask.kind === "choose" || ask.kind === "order") && (
           <>
             {ask.kind === "order" && <p className="mb-2 text-xs text-[var(--muted)]">Click them in order; the first you click is first. Anything left goes after, in the order shown.</p>}
@@ -1405,9 +1504,13 @@ function PileDialog({ pile, live, onClose, onTutor }: { pile: { kind: "peek" | "
 }
 
 /** Scry and surveil: each card stays on top (in the order you keep them) or goes away. */
-function ArrangeList({ ask, answer, hover }: { ask: TableAsk; answer: (value: string) => void; hover: (name: string) => object }) {
+function ArrangeList({ ask, answer, hover, preset }: { ask: TableAsk; answer: (value: string) => void; hover: (name: string) => object; preset?: { top: number[]; n: number } }) {
   const opts = ask.options ?? [];
   const [top, setTop] = useState<number[]>(() => opts.map((o) => o.i));
+  // "Set it up" from the suggestion: arrange the list as suggested; you still press Done.
+  useEffect(() => {
+    if (preset) setTop(preset.top);
+  }, [preset]);
   const away = opts.map((o) => o.i).filter((i) => !top.includes(i));
   const awayLabel = ask.away === "graveyard" ? "Graveyard" : "Bottom";
   const label = (i: number) => opts.find((o) => o.i === i)?.label ?? "";
@@ -1456,4 +1559,9 @@ function ArrangeList({ ask, answer, hover }: { ask: TableAsk; answer: (value: st
       </div>
     </div>
   );
+}
+
+/** A card's name from a question option's label (Forge may add an id or details after it). */
+function cardLabel(label: string): string {
+  return label.split(" - ")[0]!.replace(/\s*\(\d+\)$/, "").trim();
 }

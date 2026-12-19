@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Advice, type AdviceCard, type AuditReport, type KeepAdvice, type ResolvedEntry, castableCost } from "@commander-tuner/core";
+import { type Advice, type AdviceCard, type ArrangeAdvice, type AuditReport, type KeepAdvice, type MillAdvice, type ResolvedEntry, castableCost } from "@commander-tuner/core";
 
 /** The deck's cards as the play advisor reads them (cost, types, text, mana, roles). Keyed by full name and front face. */
 export function adviceCards(entries: ResolvedEntry[], audit?: AuditReport): Map<string, AdviceCard> {
@@ -48,6 +48,45 @@ export function useHints(): [boolean, (on: boolean) => void] {
   ];
 }
 
+/** Every piece of advice sits in one of these: the same color and "Coach" label everywhere, so it's easy to find. */
+export function CoachFrame({ children, right, className = "" }: { children: React.ReactNode; right?: React.ReactNode; className?: string }) {
+  return (
+    <div className={`rounded-lg border-2 border-[var(--coach)] bg-[var(--coach-soft)] px-3 py-2 ${className}`} role="region" aria-label="Coach">
+      <div className="mb-1 flex items-center gap-2">
+        <CoachTag />
+        <div className="ml-auto">{right}</div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** The "Coach" label, also used on the cards it points at. */
+export function CoachTag({ n }: { n?: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--coach)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+        <path d="M9 21h6v-1.5H9V21zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" />
+      </svg>
+      {n === undefined ? "Coach" : n}
+    </span>
+  );
+}
+
+/** The plays in order, as the cards on the table are numbered: lands first, then spells, then lands after. */
+export function adviceSteps(advice: Advice): Array<{ name: string; fromTop?: boolean; fromCommand?: boolean }> {
+  return [
+    ...advice.lands.filter((l) => !l.afterCasts).map((l) => ({ name: l.name, fromTop: l.fromTop })),
+    ...advice.casts.map((c) => ({ name: c.name, fromTop: c.fromTop, fromCommand: c.fromCommand })),
+    ...advice.lands.filter((l) => l.afterCasts).map((l) => ({ name: l.name, fromTop: l.fromTop })),
+  ];
+}
+
+/** A numbered step chip, matching the number on the card. */
+function Step({ n }: { n: number }) {
+  return <span className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--coach)] text-[10px] font-bold text-white tabular-nums">{n}</span>;
+}
+
 /** "Suggested play": the advisor's plan for this turn, with the reason for each card. */
 export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: () => void; compact?: boolean }) {
   const [more, setMore] = useState(false);
@@ -62,11 +101,29 @@ export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: ()
           </button>
         )}
       </div>
+      {has && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label="Plays in order">
+          {adviceSteps(advice).map((st, i) => (
+            <span key={i} className="inline-flex items-center font-semibold">
+              <Step n={i + 1} />
+              {st.name}
+              {st.fromCommand ? <span className="ml-1 font-normal text-[var(--muted)]">(command zone)</span> : st.fromTop ? <span className="ml-1 font-normal text-[var(--muted)]">(top of library)</span> : null}
+            </span>
+          ))}
+        </div>
+      )}
       {!compact && (
         <ul className="space-y-1 text-xs text-[var(--muted)]">
-          {advice.lands.filter((l) => !l.afterCasts).map((l, i) => <li key={"l" + i}><span className="font-semibold text-[var(--ink)]">Land{l.fromTop ? " (top of library)" : ""}:</span> {l.why}</li>)}
-          {advice.casts.map((c, i) => <li key={c.name + i}><span className="font-semibold text-[var(--ink)]">{i + 1}. {c.name}{c.fromCommand ? " (command zone)" : c.fromTop ? " (top of library)" : ""}:</span> {c.why}</li>)}
-          {advice.lands.filter((l) => l.afterCasts).map((l, i) => <li key={"a" + i}><span className="font-semibold text-[var(--ink)]">Then land:</span> {l.why}</li>)}
+          {(() => {
+            const pre = advice.lands.filter((l) => !l.afterCasts);
+            return (
+              <>
+                {pre.map((l, i) => <li key={"l" + i}><Step n={i + 1} /><span className="font-semibold text-[var(--ink)]">Land{l.fromTop ? " (top of library)" : ""}:</span> {l.why}</li>)}
+                {advice.casts.map((c, i) => <li key={c.name + i}><Step n={pre.length + i + 1} /><span className="font-semibold text-[var(--ink)]">{c.name}{c.fromCommand ? " (command zone)" : c.fromTop ? " (top of library)" : ""}:</span> {c.why}</li>)}
+                {advice.lands.filter((l) => l.afterCasts).map((l, i) => <li key={"a" + i}><Step n={pre.length + advice.casts.length + i + 1} /><span className="font-semibold text-[var(--ink)]">Then land:</span> {l.why}</li>)}
+              </>
+            );
+          })()}
           {advice.hold.map((h) => <li key={h.name}><span className="font-semibold text-[var(--ink)]">Hold:</span> {h.why}</li>)}
         </ul>
       )}
@@ -128,5 +185,61 @@ export function KeepBox({ advice, compact }: { advice: KeepAdvice; compact?: boo
         </>
       )}
     </div>
+  );
+}
+
+/** "Should I mill?" advice, shown in the question dialog. Good marks argue for milling. */
+export function MillBox({ advice, bare }: { advice: MillAdvice; bare?: boolean }) {
+  const body = (
+    <div className="space-y-1.5 text-sm" aria-label="Mill or not">
+      <p className="font-semibold" style={{ color: advice.close ? "var(--ink)" : advice.mill ? "var(--ok)" : "var(--bad)" }}>
+        {advice.headline}
+        {!advice.close && <span className="font-normal text-[var(--muted)]"> The {advice.mill ? "Yes" : "No"} button is glowing.</span>}
+      </p>
+      <ReasonList reasons={advice.reasons} good="For milling" bad="Against milling" />
+    </div>
+  );
+  // Inside the table's Coach box it's already framed; in a dialog it brings its own frame.
+  return bare ? body : <CoachFrame className="mb-3">{body}</CoachFrame>;
+}
+
+/** Surveil or scry advice: which cards to keep on top and which to send away. */
+export function ArrangeBox({ advice, away, onUse }: { advice: ArrangeAdvice; away: "graveyard" | "bottom"; onUse?: () => void }) {
+  return (
+    <CoachFrame className="mb-3">
+    <div className="space-y-1.5 text-sm" aria-label="Surveil or scry advice">
+      <p className="font-semibold">
+        {advice.headline}
+        {onUse && (
+          <button onClick={onUse} className="ml-2 rounded bg-[var(--coach)] px-2 py-0.5 text-xs font-semibold text-white">
+            Set it up
+          </button>
+        )}
+      </p>
+      {Object.entries(advice.why).map(([name, reasons]) => (
+        <div key={name}>
+          <div className="text-xs font-semibold">
+            {name} <span className="font-normal text-[var(--muted)]">→ {advice.away.includes(name) ? (away === "graveyard" ? "graveyard" : "bottom") : "keep on top"}</span>
+          </div>
+          <ReasonList reasons={reasons} good={away === "graveyard" ? "For the graveyard" : "For the bottom"} bad="For keeping it" />
+        </div>
+      ))}
+    </div>
+    </CoachFrame>
+  );
+}
+
+function ReasonList({ reasons, good, bad }: { reasons: Array<{ tone: "good" | "bad" | "info"; text: string }>; good: string; bad: string }) {
+  return (
+    <ul className="space-y-0.5 text-xs">
+      {reasons.map((r, i) => (
+        <li key={i} className="flex gap-1.5">
+          <span className="w-3 shrink-0 text-center font-bold" style={{ color: TONE[r.tone].color }} aria-label={r.tone === "good" ? good : r.tone === "bad" ? bad : undefined}>
+            {TONE[r.tone].mark}
+          </span>
+          <span className={r.tone === "info" ? "text-[var(--muted)]" : ""}>{r.text}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

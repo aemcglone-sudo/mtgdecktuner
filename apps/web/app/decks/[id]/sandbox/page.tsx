@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { type AuditReport, type Color, type ResolvedEntry, type SbAction, adviseKeep, recommendPlays, type SbCard, type SbState, type SbZone, SB_ZONE_NAMES, newSandbox, sandboxReducer } from "@commander-tuner/core";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
-import { AdviceBox, KeepBox, adviceCards, useHints } from "@/components/PlayAdvice";
+import { AdviceBox, CoachFrame, KeepBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
 
 const COUNTS = [1, 2, 3, 4, 5, 7, 10];
 const COUNTER_KINDS = ["+1/+1", "-1/-1", "loyalty", "charge", "shield"];
@@ -172,7 +172,9 @@ export default function SandboxPage() {
     }
     setHistory((h) => [...h.slice(-80), next]);
   };
-  const suggested = new Set(advice ? [...advice.lands.map((l) => l.name), ...advice.casts.map((c) => c.name)] : []);
+  // Suggested cards by name -> their step numbers (two copies of a card can both be suggested).
+  const suggested = new Map<string, number[]>();
+  if (advice) adviceSteps(advice).forEach((st, i) => suggested.set(st.name, [...(suggested.get(st.name) ?? []), i + 1]));
 
   if (error) return <p className="text-[var(--bad)]">{error}</p>;
   if (!state || !entries) return <p className="text-[var(--muted)]">Loading your deck…</p>;
@@ -245,13 +247,11 @@ export default function SandboxPage() {
               </div>
             </div>
             <div className="space-y-2">
-            <section className="rounded-lg border border-[var(--accent)] bg-[var(--panel)] p-2" aria-label="Suggestions">
-              <div className="mb-1 flex items-center gap-2">
-                <span className="text-sm font-semibold">{pregame ? "Keep or mulligan?" : "Suggested play"}</span>
-                <label className="ml-auto flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hints</label>
-              </div>
+            <CoachFrame right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
+            <section aria-label="Suggestions">
+              <div className="mb-1 text-sm font-semibold">{pregame ? "Keep or mulligan?" : "Suggested play"}</div>
               {!hints ? (
-                <p className="text-xs text-[var(--muted)]">Hints are off.</p>
+                <p className="text-xs text-[var(--muted)]">The coach is off.</p>
               ) : pregame ? (
                 opening ? (
                   <>
@@ -263,6 +263,7 @@ export default function SandboxPage() {
                 <AdviceBox advice={advice} onDo={doAdvice} />
               ) : null}
             </section>
+            </CoachFrame>
             <aside className="flex max-h-[60vh] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" aria-label="Game log">
               <div className="mb-1 text-sm font-semibold">Log</div>
               <ol className="min-h-0 flex-1 space-y-0.5 overflow-y-auto text-xs">
@@ -284,7 +285,7 @@ const ImagesCtx = createContext<Images>(new Map());
 
 type SetMenu = (m: { uid: number; x: number; y: number } | null) => void;
 
-function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom, suggested }: { zone: SbZone; title: string; cards: SbCard[]; act: (a: SbAction) => void; setMenu: SetMenu; battlefield?: boolean; toBottom?: boolean; suggested?: Set<string> }) {
+function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom, suggested }: { zone: SbZone; title: string; cards: SbCard[]; act: (a: SbAction) => void; setMenu: SetMenu; battlefield?: boolean; toBottom?: boolean; suggested?: Map<string, number[]> }) {
   const [over, setOver] = useState(false);
   const drop = {
     onDragOver: (e: React.DragEvent) => {
@@ -300,6 +301,15 @@ function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom, suggest
     },
   };
   const rows = battlefield ? [cards.filter((c) => !c.land), cards.filter((c) => c.land)] : [cards];
+  // Hand each suggested name's step numbers to its copies in order.
+  const given = new Map<string, number>();
+  const stepFor = (c: SbCard) => {
+    const steps = suggested?.get(c.name);
+    if (!steps) return undefined;
+    const k = given.get(c.name) ?? 0;
+    given.set(c.name, k + 1);
+    return steps[k];
+  };
   return (
     <section {...drop} aria-label={SB_ZONE_NAMES[zone]} className={`min-h-[150px] rounded-lg border bg-[var(--panel)] p-2 ${over ? "border-[var(--accent)]" : "border-[var(--line)]"} ${battlefield ? "min-h-[320px]" : ""}`}>
       <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{title}</div>
@@ -309,7 +319,7 @@ function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom, suggest
             <Tile
               key={c.uid}
               card={c}
-              glow={suggested?.has(c.name)}
+              step={stepFor(c)}
               onClick={() => (zone === "battlefield" ? act({ t: "tap", uid: c.uid }) : zone === "hand" || zone === "command" ? act({ t: "move", uid: c.uid, to: "battlefield" }) : undefined)}
               setMenu={setMenu}
               extra={toBottom && zone === "hand" ? <button onClick={(e) => (e.stopPropagation(), act({ t: "move", uid: c.uid, to: "library", bottom: true }))} className="absolute inset-x-1 bottom-1 rounded bg-[var(--warn)] px-1 text-[11px] font-semibold text-black">Bottom</button> : undefined}
@@ -322,7 +332,8 @@ function Zone({ zone, title, cards, act, setMenu, battlefield, toBottom, suggest
   );
 }
 
-function Tile({ card, onClick, setMenu, extra, small, glow }: { card: SbCard; onClick?: () => void; setMenu?: SetMenu; extra?: React.ReactNode; small?: boolean; glow?: boolean }) {
+function Tile({ card, onClick, setMenu, extra, small, step }: { card: SbCard; onClick?: () => void; setMenu?: SetMenu; extra?: React.ReactNode; small?: boolean; step?: number }) {
+  const glow = step !== undefined;
   const images = useContext(ImagesCtx);
   const preview = useCardPreview();
   const urls = images.get(card.name);
@@ -344,9 +355,9 @@ function Tile({ card, onClick, setMenu, extra, small, glow }: { card: SbCard; on
         onMouseMove={preview && urls ? (e) => preview.move(e.clientX, e.clientY) : undefined}
         onMouseLeave={preview?.hide}
         aria-label={`${card.name}${card.tapped ? " (tapped)" : ""}`}
-        className="absolute left-0 top-0 overflow-hidden rounded-md border border-[var(--line)] bg-[var(--bg)] text-left shadow-sm transition-transform"
-        style={{ width: w, height: w * 1.4, transform: card.tapped ? `translate(${w * 0.2}px, ${w * 0.2}px) rotate(90deg)` : undefined, boxShadow: glow ? "0 0 0 3px var(--accent)" : undefined }}
-        title={glow ? "Suggested play" : undefined}
+        className={`absolute left-0 top-0 overflow-hidden rounded-md border border-[var(--line)] bg-[var(--bg)] text-left shadow-sm transition-transform ${glow ? "ct-coach-glow" : ""}`}
+        style={{ width: w, height: w * 1.4, transform: card.tapped ? `translate(${w * 0.2}px, ${w * 0.2}px) rotate(90deg)` : undefined, animation: glow ? "ctcoach 1.6s ease-in-out infinite" : undefined }}
+        title={glow ? `Coach: play this (step ${step})` : undefined}
       >
         {src && !card.token ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -358,6 +369,9 @@ function Tile({ card, onClick, setMenu, extra, small, glow }: { card: SbCard; on
           </span>
         )}
       </button>
+      {glow && (
+        <span className="pointer-events-none absolute -right-2 -top-2 z-[2] flex h-6 w-6 items-center justify-center rounded-full bg-[var(--coach)] text-xs font-bold text-white shadow">{step}</span>
+      )}
       {card.counters && Object.keys(card.counters).length > 0 && (
         <span className="pointer-events-none absolute left-1 top-1 z-10 flex flex-col gap-0.5">
           {Object.entries(card.counters).map(([k, v]) => <span key={k} className="rounded bg-black/80 px-1 text-[10px] font-bold text-white">{v}× {k}</span>)}
