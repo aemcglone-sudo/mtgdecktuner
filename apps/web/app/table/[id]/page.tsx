@@ -4,6 +4,7 @@ import { createContext, use, useContext, useEffect, useMemo, useRef, useState } 
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
+import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { AdviceBox, ArrangeBox, CoachFrame, KeepBox, MillBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
 import { type ArrangeAdvice, type AuditReport, type Color, type MillAdvice, type ResolvedEntry, adviseArrange, adviseKeep, adviseMill, recommendPlays } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -339,6 +340,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       deckData.identity,
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  // The deck's game plan: open at the start of the game, folded to one line after your first turn.
+  const plan = useGamePlan(deckId, deckData?.entries, deckData?.audit);
+  const planOpen = !state || state.turn <= Math.max(1, state.players.length);
   // A top card you may look at but not play (yet): worth knowing before you plan the turn.
   const nextDraw = useMemo(() => {
     const me = state?.players.find((p) => p.id === info?.you);
@@ -588,6 +592,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                       </>
                     ) : (
                       <span className="text-[var(--muted)]">Suggestions show in your main phase, and when a choice comes up (mulligan, mill, surveil, scry).</span>
+                    )}
+                    {plan && (
+                      <div className="mt-2 border-t border-[var(--coach)]/30 pt-2">
+                        <GamePlanView plan={plan} open={planOpen} deckHref={deckId ? `/decks/${deckId}` : undefined} />
+                      </div>
                     )}
                   </div>
                 </CoachFrame>

@@ -174,6 +174,18 @@ bar in the Play tester, beside the board in the Sandbox, inside question dialogs
 so it never looks like Forge's marks (green = playable, purple = pick, yellow = chosen). Turn it off with the **Coach
 on** checkbox (remembered in this browser).
 
+- **Game plan.** At the start of each game (Play tester and Sandbox) the Coach shows how to play the deck:
+  - how it wins: the main plan and backups (yours if you chose them on the deck page, otherwise the app's reading)
+    with their finishers;
+  - your commander's abilities, each tagged Static (always on), Trigger (happens on its own: watch for it),
+    Ability (you choose when) or Condition (only while it holds);
+  - early, mid and late game: land drops and the cheap ramp to cast first, the turn your commander comes down, what
+    to build toward, card draw, when to spend removal and wipes, which finishers close, what to tutor for, the
+    combos, and the protection to hold up when you go for it;
+  - what a keepable hand looks like for this deck;
+  - how it really wins in simulations (and a warning when the main plan is a combo the robots rarely assemble).
+
+  After your first turn it folds to one line ("Game plan: …"); **Show the plan** opens it again.
 - **What to touch is highlighted.** Each suggested card glows sky blue and carries its step number (1, 2, 3…) matching
   the numbered list in the Coach box. When the coach answers a Yes/No question (keep or mulligan, mill or not), the
   button it recommends glows the same way. Nothing glows on a close call.

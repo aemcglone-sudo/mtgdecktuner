@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { type AuditReport, type Color, type ResolvedEntry, type SbAction, adviseKeep, recommendPlays, type SbCard, type SbState, type SbZone, SB_ZONE_NAMES, newSandbox, sandboxReducer } from "@commander-tuner/core";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { AdviceBox, CoachFrame, KeepBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
+import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 
 const COUNTS = [1, 2, 3, 4, 5, 7, 10];
 const COUNTER_KINDS = ["+1/+1", "-1/-1", "loyalty", "charge", "shield"];
@@ -176,6 +177,8 @@ export default function SandboxPage() {
   const suggested = new Map<string, number[]>();
   if (advice) adviceSteps(advice).forEach((st, i) => suggested.set(st.name, [...(suggested.get(st.name) ?? []), i + 1]));
 
+  // Hooks before the early returns below.
+  const plan = useGamePlan(Number(id), entries ?? undefined, audit);
   if (error) return <p className="text-[var(--bad)]">{error}</p>;
   if (!state || !entries) return <p className="text-[var(--muted)]">Loading your deck…</p>;
   const z = state.zones;
@@ -263,6 +266,11 @@ export default function SandboxPage() {
                 <AdviceBox advice={advice} onDo={doAdvice} />
               ) : null}
             </section>
+            {plan && hints && (
+              <div className="mt-2 border-t border-[var(--coach)]/30 pt-2">
+                <GamePlanView plan={plan} open={pregame} deckHref={`/decks/${id}`} narrow />
+              </div>
+            )}
             </CoachFrame>
             <aside className="flex max-h-[60vh] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" aria-label="Game log">
               <div className="mb-1 text-sm font-semibold">Log</div>
