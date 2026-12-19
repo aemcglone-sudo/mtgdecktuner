@@ -71,6 +71,8 @@ export interface TableCard {
   toughness?: number;
   damage?: number;
   sick?: boolean;
+  /** Combat keywords Forge says it has now (Flying, Deathtouch, First Strike…). */
+  keywords?: string[];
   attacking?: boolean;
   /** The player this creature attacks. */
   attackingPlayer?: number;

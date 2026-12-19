@@ -44,3 +44,4 @@ export * from "./sandbox/sandbox";
 export * from "./advice/plays";
 export * from "./advice/mill";
 export * from "./advice/gamePlan";
+export * from "./advice/combat";

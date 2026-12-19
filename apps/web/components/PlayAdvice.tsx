@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Advice, type AdviceCard, type ArrangeAdvice, type AuditReport, type KeepAdvice, type MillAdvice, type ResolvedEntry, castableCost } from "@commander-tuner/core";
+import { type Advice, type AdviceCard, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type KeepAdvice, type MillAdvice, type ResolvedEntry, castableCost } from "@commander-tuner/core";
 
 /** The deck's cards as the play advisor reads them (cost, types, text, mana, roles). Keyed by full name and front face. */
 export function adviceCards(entries: ResolvedEntry[], audit?: AuditReport): Map<string, AdviceCard> {
@@ -241,5 +241,46 @@ function ReasonList({ reasons, good, bad }: { reasons: Array<{ tone: "good" | "b
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Which creatures to attack with, and whom. Numbers match the glowing creatures. */
+export function AttackBox({ advice }: { advice: AttackAdvice }) {
+  return (
+    <div className="space-y-1.5 text-sm" aria-label="Attack advice">
+      <p className="font-semibold" style={advice.lethal ? { color: "var(--ok)" } : undefined}>{advice.headline}</p>
+      <ul className="space-y-0.5 text-xs">
+        {advice.attack.map((x, i) => (
+          <li key={x.id}><Step n={i + 1} /><span className="font-semibold">{x.name}:</span> {x.why}</li>
+        ))}
+        {advice.hold.map((x) => (
+          <li key={x.id} className="text-[var(--muted)]"><span className="font-semibold text-[var(--ink)]">Hold {x.name}:</span> {x.why}</li>
+        ))}
+      </ul>
+      {advice.notes.map((n, i) => <p key={i} className="text-[11px] text-[var(--muted)]">{n}</p>)}
+    </div>
+  );
+}
+
+/** Which of your creatures block which attacker. Each pair shares a number on the table. */
+export function BlockBox({ advice }: { advice: BlockAdvice }) {
+  const KIND = { eat: "good block", trade: "trade", stall: "stall", chump: "chump" } as const;
+  return (
+    <div className="space-y-1.5 text-sm" aria-label="Block advice">
+      <p className="font-semibold" style={advice.lifeAfter <= 0 ? { color: "var(--bad)" } : undefined}>{advice.headline}</p>
+      <ul className="space-y-0.5 text-xs">
+        {advice.blocks.map((b, i) => (
+          <li key={b.blocker.id}>
+            <Step n={i + 1} />
+            <span className="font-semibold">{b.blocker.name} → {b.attacker.name}</span> <span className="text-[var(--muted)]">({KIND[b.kind]})</span>: {b.why}
+          </li>
+        ))}
+        {advice.through.map((t) => (
+          <li key={t.attacker.id} className="text-[var(--muted)]"><span className="font-semibold text-[var(--ink)]">Let {t.count > 1 ? `${t.count} × ${t.attacker.name}` : t.attacker.name} through:</span> {t.why}</li>
+        ))}
+      </ul>
+      {advice.dead && <p className="text-[11px] text-[var(--muted)]">Still worth blocking well: a fog, lifegain or an instant could save you, and you keep the creatures that survive.</p>}
+      {advice.blocks.length > 0 && <p className="text-[11px] text-[var(--muted)]">Click the attacker, then the blocker with the same number. It can't see combat tricks in hand.</p>}
+    </div>
   );
 }

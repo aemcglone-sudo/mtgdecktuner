@@ -10,6 +10,7 @@ import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.Match;
 import forge.game.card.Card;
+import forge.game.keyword.Keyword;
 import forge.game.event.GameEvent;
 import forge.game.event.GameEventAddLog;
 import forge.game.event.GameEventAttackersDeclared;
@@ -319,6 +320,11 @@ public final class Spectate {
         return lines;
     }
 
+    static final Keyword[] COMBAT_KW = {
+        Keyword.FLYING, Keyword.REACH, Keyword.FIRST_STRIKE, Keyword.DOUBLE_STRIKE, Keyword.DEATHTOUCH, Keyword.TRAMPLE,
+        Keyword.VIGILANCE, Keyword.MENACE, Keyword.LIFELINK, Keyword.INDESTRUCTIBLE, Keyword.DEFENDER, Keyword.HASTE,
+    };
+
     static List<Object> cards(Iterable<Card> cs) {
         List<Object> out = new ArrayList<>();
         for (Card c : cs) {
@@ -337,6 +343,10 @@ public final class Spectate {
                 m.put("toughness", c.getNetToughness());
                 if (c.getDamage() > 0) m.put("damage", c.getDamage());
                 if (c.isSick()) m.put("sick", true);
+                // Combat keywords, for the coach's attack and block advice.
+                List<String> kw = new ArrayList<>();
+                for (Keyword k : COMBAT_KW) if (c.hasKeyword(k)) kw.add(k.toString());
+                if (!kw.isEmpty()) m.put("keywords", kw);
                 var combat = c.getGame() == null ? null : c.getGame().getCombat();
                 if (combat != null && combat.isAttacking(c)) {
                     m.put("attacking", true);

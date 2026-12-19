@@ -5,8 +5,8 @@ import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
-import { AdviceBox, ArrangeBox, CoachFrame, KeepBox, MillBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AuditReport, type Color, type MillAdvice, type ResolvedEntry, adviseArrange, adviseKeep, adviseMill, recommendPlays } from "@commander-tuner/core";
+import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, recommendPlays } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -150,6 +150,8 @@ interface PlayInfo {
   delirium?: boolean;
   /** Cards the coach suggests playing now: card id -> step number (1 = first). */
   coach?: Map<number, number>;
+  /** The player the coach says to attack. */
+  coachPlayer?: number;
 }
 const PlayCtx = createContext<PlayInfo | null>(null);
 /** Which side of the table a card is on (your attackers slide up, opponents' slide down). */
@@ -406,6 +408,38 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     return undefined;
   }, [hints, adviceMap, deckData, state, ask, prompt, info?.you]);
+  const seatName = (pid: number) => shortName(info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`);
+  // Attack and block advice when Forge asks you to declare attackers or blockers.
+  const combat = useMemo<{ attack?: AttackAdvice; block?: BlockAdvice } | undefined>(() => {
+    if (!hints || !state || !prompt || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const fighter = (c: TableCard): Fighter => ({
+      id: c.id, name: c.name, power: c.power ?? 0, toughness: c.toughness ?? 0, damage: c.damage, keywords: c.keywords, commander: c.commander, token: c.token, tapped: c.tapped,
+    });
+    const mine = me.battlefield.filter((c) => c.creature && (c.controller == null || c.controller === me.id));
+    const cmdDmg = (victim: Player, fromPlayer?: number) =>
+      Object.fromEntries(victim.commanderDamage.filter((d) => fromPlayer === undefined || d.fromPlayer === fromPlayer).map((d) => [d.from, d.amount]));
+    if (/to attack/i.test(prompt.message) && state.activePlayer === me.id) {
+      // Forge doesn't mark attackers as selectable, so work it out: untapped, not summoning sick (or haste), no defender.
+      const ready = (c: TableCard) => c.attacking || (!c.tapped && (!c.sick || !!c.keywords?.includes("Haste")) && !c.keywords?.includes("Defender"));
+      const attackers = mine.filter(ready).map(fighter);
+      if (!attackers.length) return undefined;
+      const others = mine.filter((c) => !c.tapped && !ready(c)).map(fighter);
+      const opponents = state.players
+        .filter((p) => p.id !== me.id && !p.lost)
+        .map((p) => ({ id: p.id, name: seatName(p.id), life: p.life, creatures: p.battlefield.filter((c) => c.creature).map(fighter), commanderDamage: cmdDmg(p, me.id) }));
+      return { attack: adviseAttack({ attackers, others, myLife: me.life, opponents }) };
+    }
+    if (/to block/i.test(prompt.message)) {
+      const attackers = state.players.filter((p) => p.id !== me.id).flatMap((p) => p.battlefield.filter((c) => c.attacking && (c.attackingPlayer == null || c.attackingPlayer === me.id)).map(fighter));
+      if (!attackers.length) return undefined;
+      const blockers = mine.filter((c) => !c.tapped).map(fighter);
+      return { block: adviseBlock({ attackers, blockers, myLife: me.life, commanderDamage: cmdDmg(me) }) };
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hints, state, prompt, info?.you]);
   const play = useMemo<PlayInfo | null>(() => {
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
@@ -429,9 +463,20 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         }
       });
     }
-    return { prompt: prompt ?? undefined, act, marks, delirium, coach };
+    // In combat the coach numbers attackers, or pairs each blocker with its attacker under one number.
+    let coachPlayer: number | undefined;
+    if (combat?.attack) {
+      combat.attack.attack.forEach((x, i) => coach.set(x.id, i + 1));
+      coachPlayer = combat.attack.target?.id;
+    } else if (combat?.block) {
+      combat.block.blocks.forEach((b, i) => {
+        coach.set(b.blocker.id, i + 1);
+        coach.set(b.attacker.id, i + 1);
+      });
+    }
+    return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, deckData, hints, advice, state, info?.you]);
+  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you]);
   // Space or Enter presses OK (unless you're typing or a question is open).
   useEffect(() => {
     if (!playing) return;
@@ -454,7 +499,6 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
-  const seatName = (pid: number) => shortName(info?.seats[pid]?.name ?? state?.players.find((p) => p.id === pid)?.name ?? `Player ${pid + 1}`);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
   const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
   namesRef.current = fullNames;
@@ -581,6 +625,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {ask && coach ? (
                       <span>Advice for this question is in the dialog.</span>
+                    ) : combat?.attack ? (
+                      <AttackBox advice={combat.attack} />
+                    ) : combat?.block ? (
+                      <BlockBox advice={combat.block} />
                     ) : coach?.mill ? (
                       <MillBox advice={coach.mill} bare />
                     ) : keepAdvice ? (
@@ -849,10 +897,15 @@ function Seat({
           <button
             onClick={() => play.act({ kind: "player", id: p.id })}
             title="Click to choose this player (to attack or target them)"
-            className={`min-w-0 truncate rounded px-1 text-sm font-semibold hover:bg-[var(--accent-soft)] ${pickPlayer ? "ring-2 ring-[var(--accent)] animate-pulse" : ""}`}
+            className={`min-w-0 truncate rounded px-1 text-sm font-semibold hover:bg-[var(--accent-soft)] ${play.coachPlayer === p.id ? "ct-coach-glow" : pickPlayer ? "ring-2 ring-[var(--accent)] animate-pulse" : ""}`}
+            style={play.coachPlayer === p.id ? { animation: "ctcoach 1.6s ease-in-out infinite" } : undefined}
           >
             {you ? "You" : name}
           </button>
+        ) : play?.coachPlayer === p.id ? (
+          <span className="ct-coach-glow min-w-0 truncate rounded px-1 text-sm font-semibold" style={{ animation: "ctcoach 1.6s ease-in-out infinite" }} title="The coach says: attack this player">
+            {name}
+          </span>
         ) : (
           <span className="min-w-0 truncate text-sm font-semibold">{you ? "You · your battlefield" : name}</span>
         )}

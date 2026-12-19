@@ -229,6 +229,16 @@ on** checkbox (remembered in this browser).
   synergy it says either answer is fine.
 - **Surveil and scry**: in the dialog the Coach says which cards to keep on top (best first) and which to send to the
   graveyard or bottom, with the same reasons per card. **Set it up** arranges the list that way; you still press Done.
+- **Attacking**: when Forge asks for attackers, the Coach picks whom to attack (that player's name glows) and numbers
+  the creatures to send. It sorts each creature by what the defenders could do to it: nothing can block it, it
+  survives any block, it trades at worst, or it would die for nothing. Cheap creatures that would lose a block still go when they outnumber the blockers that could stop them (a swarm). It checks first whether you have lethal (life
+  or 21 commander damage), and keeps creatures home when the crack-back could kill you.
+- **Blocking**: when you're attacked, the Coach pairs each blocker with an attacker under one number: good blocks (kill
+  it and live) first, then fair trades, then walls that stop damage, then chump blocks only if you'd die otherwise or
+  to stop lethal commander damage. If the attack is lethal whatever you do, it says so and blocks to save the most life.
+  Repeats are grouped ("12 × Goblin Token"). It knows flying, reach, first and double strike, deathtouch, trample,
+  menace, lifelink, indestructible, defender and haste. It can't see combat tricks in anyone's hand, and it doesn't
+  double-block a menace creature.
 - **Why not the other cards** gives each one's reason: the color you have no source of yet, the cost against the mana
   you have, or a better use of this turn.
 - In the Sandbox, the suggested cards are outlined and **Play this** plays the land, casts the spells and taps the
