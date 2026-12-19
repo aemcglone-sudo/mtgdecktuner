@@ -347,7 +347,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   }, [adviceMap, deckData, state, prompt, info?.you]);
   // The deck's game plan: open at the start of the game, folded to one line after your first turn.
   const plan = useGamePlan(deckId, deckData?.entries, deckData?.audit);
-  const planOpen = !state || state.turn <= Math.max(1, state.players.length);
+  // Folded to one line: the decision in front of you comes first, and the board must stay in view. Open it to read.
+  const planOpen = false;
   // A top card you may look at but not play (yet): worth knowing before you plan the turn.
   const nextDraw = useMemo(() => {
     const me = state?.players.find((p) => p.id === info?.you);
@@ -633,7 +634,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} coachPick={!hints || ask ? undefined : coach?.mill ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
             {adviceMap && info?.status !== "finished" && (
               hints ? (
-                <CoachFrame right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
+                <CoachFrame className="max-h-[34vh] overflow-y-auto" right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
                   <div className="min-w-0 text-sm">
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {ask && coach ? (

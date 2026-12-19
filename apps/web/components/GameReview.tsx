@@ -226,7 +226,7 @@ export function GameReviewView({ review, deckHref }: { review: GameReview; deckH
       </div>
       <p className="mt-1 text-sm font-medium">{review.headline}</p>
       {open && (
-        <div className="mt-2 max-h-[42vh] space-y-3 overflow-y-auto pr-1 text-sm">
+        <div className="mt-2 max-h-[28vh] space-y-3 overflow-y-auto pr-1 text-sm">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Next game, try this</h3>
