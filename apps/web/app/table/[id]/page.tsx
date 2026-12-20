@@ -8,7 +8,7 @@ import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, castBlocker, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -154,7 +154,10 @@ interface PlayInfo {
   coach?: Map<number, number>;
   /** The player the coach says to attack. */
   coachPlayer?: number;
+  /** Cards in your hand: why one can't be played now (dimmed), and tags like Landfall or Delirium. */
+  hand?: Map<number, HandNote>;
 }
+type HandNote = { dim?: string; tags: Array<{ label: string; on?: boolean; title: string }> };
 const PlayCtx = createContext<PlayInfo | null>(null);
 /** Which side of the table a card is on (your attackers slide up, opponents' slide down). */
 const SideCtx = createContext<{ you: boolean }>({ you: false });
@@ -494,6 +497,54 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hints, state, prompt, info?.you]);
+  // The mana bar: every mana maker you control, and how much of it can still tap.
+  const mana = useMemo(() => {
+    if (!playing || !state || !adviceMap || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
+    const sources = manaSources(mine.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })), adviceMap, deckData?.identity ?? []);
+    const sum = (xs: ManaSource[]) => xs.reduce((n, x) => n + x.amount, 0);
+    return { sources, ready: sum(sources.filter((x) => x.ready)), total: sum(sources) };
+  }, [playing, state, adviceMap, info?.you, deckData?.identity]);
+  // Your hand at a glance: cards you can't play right now are dimmed with the reason; landfall and delirium cards are tagged.
+  const handNotes = useMemo(() => {
+    if (!playing || !state || !adviceMap || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const notes = new Map<number, HandNote>();
+    const myTurn = state.activePlayer === me.id;
+    const priority = !!prompt?.message.startsWith("Priority: You");
+    const main = /main/i.test(state.phase ?? "");
+    const ready = [
+      ...(mana?.sources.filter((x) => x.ready) ?? []),
+      ...Object.entries(me.manaPool ?? {}).filter(([, v]) => v > 0).map(([k, v]) => ({ colors: k === "C" ? [] : [k as Color], amount: v })),
+    ];
+    // Forge's lands-played count can lag; when you have priority, a land you can't play means the drop is used.
+    const handLands = me.hand.filter((c) => c.land);
+    const landsLeft = priority && myTurn && main && !state.stack.length && handLands.length
+      ? (handLands.some((c) => prompt!.actionable.includes(c.id)) ? 1 : 0)
+      : Math.max(1, me.maxLandPlays ?? 1) - (me.landsPlayed ?? 0);
+    const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
+    const triggers = [...new Set(mine.filter((c) => isLandfall(adviceMap.get(c.name))).map((c) => c.name.split(",")[0]!))];
+    const types = me.graveyardTypes ?? [];
+    for (const c of [...me.hand, ...(me.libraryTop ? [me.libraryTop] : [])]) {
+      const a = adviceMap.get(c.name);
+      const tags: HandNote["tags"] = [];
+      if (c.land && triggers.length) tags.push({ label: "Landfall", on: true, title: `Playing this land triggers ${triggers.join(", ")}.` });
+      if (!c.land && isLandfall(a))
+        tags.push({ label: "Landfall", title: landsLeft > 0 && myTurn ? "Cast it before your land drop to get the trigger this turn." : "Triggers whenever a land enters under your control." });
+      if (a && /\bdelirium\b/i.test(a.oracleText))
+        tags.push({ label: types.length >= 4 ? "Delirium ON" : `Delirium ${types.length}/4`, on: types.length >= 4, title: `Delirium: four or more card types in your graveyard${types.length ? ` (you have ${types.join(", ")})` : ""}.` });
+      let dim: string | undefined;
+      if (priority && prompt && !prompt.actionable.includes(c.id) && (me.hand.includes(c))) {
+        // Only with a clear reason: Forge's playable list can trail a card you just drew.
+        dim = a ? castBlocker(a, ready, { myTurn, main, stackEmpty: !state.stack.length, landsLeft }) : undefined;
+      }
+      if (dim || tags.length) notes.set(c.id, { dim, tags });
+    }
+    return notes;
+  }, [playing, state, adviceMap, info?.you, prompt, mana]);
   const play = useMemo<PlayInfo | null>(() => {
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
@@ -528,9 +579,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         coach.set(b.attacker.id, i + 1);
       });
     }
-    return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer };
+    return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer, hand: handNotes };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you]);
+  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you, handNotes]);
   // The turn checklist: what the Coach suggested at the start of your turn, then each item ticks off from the board.
   const [turnPlan, setTurnPlan] = useState<{ turn: number; land?: string; casts: string[] } | null>(null);
   useEffect(() => {
@@ -546,16 +597,6 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advice, state?.turn]);
-  // The mana bar: every mana maker you control, and how much of it can still tap.
-  const mana = useMemo(() => {
-    if (!playing || !state || !adviceMap || info?.you == null) return undefined;
-    const me = state.players.find((p) => p.id === info.you);
-    if (!me) return undefined;
-    const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
-    const sources = manaSources(mine.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })), adviceMap, deckData?.identity ?? []);
-    const sum = (xs: ManaSource[]) => xs.reduce((n, x) => n + x.amount, 0);
-    return { sources, ready: sum(sources.filter((x) => x.ready)), total: sum(sources) };
-  }, [playing, state, adviceMap, info?.you, deckData?.identity]);
   // Before you pass the turn with mana unspent and something still castable, the Coach asks once.
   const unspent = useMemo(() => {
     if (!hints || !mana?.ready || !state || !prompt || info?.you == null || state.activePlayer !== info.you || state.stack.length) return undefined;
@@ -1366,6 +1407,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
   const play = useContext(PlayCtx);
   const mark = play?.marks.get(card.id);
   const step = play?.coach?.get(card.id);
+  const note = play?.hand?.get(card.id);
   const w = size === "sm" ? 40 : size === "lg" ? 76 : size === "xl" ? 92 : 54;
   const h = Math.round(w * 1.395);
   const img = preview?.images.get(card.name)?.[0];
@@ -1398,6 +1440,8 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
           transform: `translate(-50%, -50%) rotate(${card.tapped ? 90 : 0}deg)`,
           borderColor: card.commander ? "#d4a017" : "var(--line)",
           animation: fresh ? `ctglow ${FRESH_MS}ms ease-out` : undefined,
+          filter: note?.dim ? "grayscale(0.7) brightness(0.8)" : undefined,
+          opacity: note?.dim ? 0.55 : undefined,
         }}
       >
         {img ? (
@@ -1418,6 +1462,20 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
             {step}
           </span>
         </>
+      )}
+      {note?.dim && (
+        <span className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] mx-0.5 -translate-y-1/2 truncate rounded bg-black/75 px-1 py-0.5 text-center text-[10px] font-semibold text-white" title={note.dim}>
+          {note.dim.replace(" more mana", " more")}
+        </span>
+      )}
+      {note && note.tags.length > 0 && (
+        <span className="pointer-events-none absolute left-0.5 top-0.5 z-[1] flex flex-col items-start gap-0.5">
+          {note.tags.map((t) => (
+            <span key={t.label} className="rounded px-1 text-[9px] font-bold uppercase tracking-wide shadow" style={{ background: t.on ? "var(--ok)" : "var(--coach)", color: "white" }} title={t.title}>
+              {t.label}
+            </span>
+          ))}
+        </span>
       )}
       {card.creature && (
         <span
@@ -1522,7 +1580,7 @@ function HandDock({ cards, span }: { cards: TableCard[]; span: number }) {
     <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1" style={{ gridColumn: `span ${span} / span ${span}` }}>
       <div className="flex items-baseline gap-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
         Your hand ({cards.length})
-        <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Click to play.</span>
+        <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Faded: not now (the reason is on the card). Click to play.</span>
       </div>
       {cards.length ? (
         <div className="flex items-end gap-2 overflow-x-auto pb-1.5 pt-1.5">

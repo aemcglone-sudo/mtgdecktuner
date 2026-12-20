@@ -147,7 +147,7 @@ export function extraLandPlays(c: AdviceCard | undefined): number {
   return m ? WORDS[m[1]!]! : 0;
 }
 /** A landfall trigger: "Landfall" or "whenever a land you control enters". */
-const isLandfall = (c: AdviceCard | undefined) => !!c && /landfall|whenever a land (?:you control )?enters/.test(text(c));
+export const isLandfall = (c: AdviceCard | undefined) => !!c && /landfall|whenever a land (?:you control )?enters/.test(text(c));
 const ordinal = (n: number) => (n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 const isInstantSpeed = (c: AdviceCard) => /\bInstant\b/.test(c.typeLine) || /\bflash\b/.test(text(c));
 
@@ -211,6 +211,32 @@ const fmtColors = (cost: Cost) =>
   Object.entries(cost.pips)
     .map(([c, n]) => `{${c}}`.repeat(n ?? 0))
     .join("") + cost.hybrid.map((h) => `{${h.join("/")}}`).join("");
+
+/** Why a card in hand can't be played right now, in a few words (undefined when nothing obvious stops it). */
+export function castBlocker(
+  c: AdviceCard,
+  ready: Array<{ colors: Color[]; amount: number }>,
+  o: { myTurn: boolean; main: boolean; stackEmpty: boolean; landsLeft: number },
+): string | undefined {
+  const sorcerySpeed = !/\bInstant\b/.test(c.typeLine) && !/\bflash\b/i.test(c.oracleText);
+  if (isLand(c)) {
+    if (!o.myTurn) return "Your turn only";
+    if (o.landsLeft <= 0) return "Land drop used";
+    if (!o.main || !o.stackEmpty) return "Main phase only";
+    return undefined;
+  }
+  const cost = parseCost(c.manaCost);
+  if (!canPay(cost, ready)) {
+    const have = ready.reduce((n, s) => n + s.amount, 0);
+    const short = costTotal(cost) - have;
+    if (short > 0) return `Needs ${short} more mana`;
+    const missing = [...Object.keys(cost.pips), ...cost.hybrid.flat()].filter((k) => !ready.some((s) => s.colors.includes(k as Color)));
+    return missing.length ? `Needs ${[...new Set(missing)].map((k) => `{${k}}`).join("")}` : "Needs other colors";
+  }
+  if (sorcerySpeed && !o.myTurn) return "Your turn only";
+  if (sorcerySpeed && (!o.main || !o.stackEmpty)) return "Main phase only";
+  return undefined;
+}
 
 /** One permanent that makes mana: its colors, how much per tap, and whether it can tap now. */
 export interface ManaSource {

@@ -241,6 +241,11 @@ on** checkbox (remembered in this browser).
   If you press End my turn (or Next from your second main phase) with mana unused and a spell still castable, the
   Coach asks first ("You still have 3 mana unused and can cast …") with Keep playing / Pass anyway. Instants the
   Coach says to hold up don't count. The warning follows the Coach on/off switch.
+- **Hand at a glance**: when you have priority, cards you can't play right now are faded with the reason on the card:
+  "Needs 2 more", "Needs {G}", "Land drop used", "Main phase only" or "Your turn only". A card is only faded when
+  the reason is clear, so one Forge hasn't caught up on yet isn't marked. Tags in the corner mark Landfall cards (and
+  every land in hand while you control a landfall permanent, with what it triggers on hover) and Delirium cards
+  ("Delirium 2/4", green when on).
 - **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
   you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
   an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.

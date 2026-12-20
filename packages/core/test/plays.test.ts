@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, manaSources, parseCost, planOpening, recommendPlays } from "../src";
+import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, castBlocker, manaSources, parseCost, planOpening, recommendPlays } from "../src";
 
 const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
   name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
@@ -191,5 +191,18 @@ describe("manaSources", () => {
       ["Arcane Signet", "GU", 1, true],
     ]);
     expect(s.find((x) => x.name === "Llanowar Elves")?.sick).toBe(true);
+  });
+});
+
+describe("castBlocker", () => {
+  const on = { myTurn: true, main: true, stackEmpty: true, landsLeft: 1 };
+  const g = [{ colors: ["G" as const], amount: 1 }];
+  it("says what stops a card in hand", () => {
+    expect(castBlocker(cards.get("Rhystic Study")!, g, on)).toBe("Needs 2 more mana");
+    expect(castBlocker(cards.get("Counterspell")!, [...g, ...g], on)).toBe("Needs {U}");
+    expect(castBlocker(cards.get("Forest")!, g, { ...on, landsLeft: 0 })).toBe("Land drop used");
+    expect(castBlocker(cards.get("Llanowar Elves")!, g, { ...on, myTurn: false })).toBe("Your turn only");
+    expect(castBlocker(cards.get("Llanowar Elves")!, g, on)).toBeUndefined();
+    expect(castBlocker(cards.get("Counterspell")!, [{ colors: ["U"], amount: 2 }], { ...on, myTurn: false })).toBeUndefined();
   });
 });
