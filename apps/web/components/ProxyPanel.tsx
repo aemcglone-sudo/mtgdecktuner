@@ -128,8 +128,8 @@ export function ProxyPanel({ deckId, deckName }: { deckId: string; deckName: str
           <>
             <p className="mt-2 text-xs text-[var(--muted)]">Click a card to see all its printings. Double-faced cards show both faces; hover to see the back.</p>
             <ul className="mt-2 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(118px,1fr))]">
-              {list.map((e) => (
-                <li key={e.name}>
+              {list.map((e, i) => (
+                <li key={`${e.name}-${i}`}>
                   <button type="button" onClick={() => setPicking(e)} className="group w-full text-left" title={`${e.name}: choose a printing`}>
                     <span className="relative block">
                       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -48,8 +48,8 @@ export function CardRefList({ cards, empty = "No cards." }: { cards: CardRef[]; 
   if (!cards.length) return <p className="text-sm text-[var(--muted)]">{empty}</p>;
   return (
     <ul className="grid gap-x-6 gap-y-0.5 text-sm sm:grid-cols-2">
-      {cards.map((c) => (
-        <li key={c.name} className="min-w-0">
+      {cards.map((c, i) => (
+        <li key={`${c.name}-${i}`} className="min-w-0">
           <a target="_blank" rel="noreferrer" href={scryfallUrl(c.name)}>
             <CardName name={c.name} />
           </a>

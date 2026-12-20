@@ -40,7 +40,11 @@ export function OpeningHands({ entries, audit, identity }: { entries: ResolvedEn
   }, [cards, commanderMv, identity]);
   const [dealSeed, setDealSeed] = useState(2);
   const samples = useMemo(() => openingHandStats(cards, { trials: 6, seed: dealSeed }).samples, [cards, dealSeed]);
-  const spells = useMemo(() => [...cards].filter((c) => !c.land).sort((a, b) => a.name.localeCompare(b.name)), [cards]);
+  // One option per card name: a deck can list a card twice (basics, "any number" cards, or a duplicate added while editing).
+  const spells = useMemo(
+    () => [...new Map(cards.filter((c) => !c.land).map((c) => [c.name, c])).values()].sort((a, b) => a.name.localeCompare(b.name)),
+    [cards],
+  );
   const [pick, setPick] = useState("");
   const picked = cards.find((c) => c.name === pick);
   const preview = useCardPreview();

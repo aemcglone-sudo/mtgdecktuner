@@ -618,11 +618,11 @@ export default function DeckReportPage() {
                     {role === "other" ? "Other" : ROLE_LABELS[role]} <span className="text-[var(--muted)] font-normal tabular-nums">{m.value}</span>
                   </h3>
                   <ul className="text-sm space-y-0.5">
-                    {m.cards.map((ref) => {
+                    {m.cards.map((ref, i) => {
                       const c = cardsByName.get(ref.name);
                       const overridden = !!overrides[ref.name];
                       return (
-                        <li key={ref.name}>
+                        <li key={`${ref.name}-${i}`}>
                           <div className="flex items-baseline gap-2">
                             <span className="min-w-0 truncate">
                               <CardName name={ref.name} />
