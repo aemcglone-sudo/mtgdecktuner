@@ -348,7 +348,11 @@ export type TableAction =
   /** Play tester only: library tools. */
   | { kind: "draw" | "peek" | "scry" | "surveil"; n: number }
   | { kind: "tutor"; id: number }
-  | { kind: "shuffle" | "library" };
+  | { kind: "shuffle" | "library" }
+  /** Which steps Forge stops at for you to act (the rest pass on their own). */
+  | { kind: "stops"; side: "mine" | "theirs"; phases: string[] };
+
+export const PHASE_TYPES = ["UPKEEP", "DRAW", "MAIN1", "COMBAT_BEGIN", "COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS", "COMBAT_DAMAGE", "COMBAT_END", "MAIN2", "END_OF_TURN"] as const;
 
 export const TESTER_ACTIONS = ["draw", "peek", "scry", "surveil", "tutor", "shuffle", "library"] as const;
 
@@ -368,6 +372,8 @@ export function actOnTable(id: number, a: TableAction): boolean {
       ? `${a.kind} ${int(a.id)}`
       : a.kind === "mana"
         ? `mana ${"WUBRGC".includes(a.color) ? a.color : "C"}`
+        : a.kind === "stops"
+          ? `stops ${a.side === "mine" ? "mine" : "theirs"} ${(Array.isArray(a.phases) ? a.phases : []).filter((x) => (PHASE_TYPES as readonly string[]).includes(x)).join(",")}`
         : a.kind === "answer"
           ? `answer ${int(a.id)} ${String(a.value).replace(/[\r\n]/g, " ").slice(0, 500)}`
           : a.kind;

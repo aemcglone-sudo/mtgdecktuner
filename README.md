@@ -250,6 +250,11 @@ on** checkbox (remembered in this browser).
   L play a land (the Coach's pick), C play the Coach's next numbered card, Z undo, Y/N answer yes/no questions,
   K/M keep or mulligan, G/X your graveyard/exile, T Coach or Game log, H Coach on/off, F full screen. Keys are ignored
   while you type or a question dialog is open, and End my turn by key still gets the unspent-mana check.
+- **Phase bar and stops**: the steps along the top show where Forge stops for you to act, underlined, for whoever's
+  turn it is (yours: both main phases; theirs: declare attackers and end of turn). Click a step to add or remove a
+  stop; the rest pass on their own. Your choice is remembered in this browser. **Smart pass** (on by default) also
+  passes a standard stop when you can't do anything there, the way Arena does, and says so briefly ("Passed Main 2:
+  nothing to do"). Your first main phase, your own spells on the stack and stops you added yourself always hold.
 - **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
   you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
   an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.

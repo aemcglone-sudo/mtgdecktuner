@@ -281,6 +281,13 @@ public final class Play {
                         case "draw", "tutor", "peek", "scry", "surveil", "shuffle", "library" -> {
                             if (GOLDFISH) tester(p[0], p.length > 1 ? Integer.parseInt(p[1]) : 1);
                         }
+                        // Phase stops: "stops mine MAIN1,MAIN2" or "stops theirs END_OF_TURN" (empty list = none).
+                        case "stops" -> {
+                            java.util.Set<forge.game.phase.PhaseType> set = "mine".equals(p[1]) ? GUI.myStops : GUI.theirStops;
+                            java.util.EnumSet<forge.game.phase.PhaseType> next = java.util.EnumSet.noneOf(forge.game.phase.PhaseType.class);
+                            if (p.length > 2) for (String ph : p[2].split(",")) if (!ph.isBlank()) next.add(forge.game.phase.PhaseType.valueOf(ph.trim()));
+                            synchronized (set) { set.clear(); set.addAll(next); }
+                        }
                         case "stop" -> System.exit(0);
                         default -> { }
                     }

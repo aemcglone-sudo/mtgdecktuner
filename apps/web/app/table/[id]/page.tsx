@@ -18,20 +18,56 @@ const SPEEDS = [
   { label: "Fast", ms: 250 },
   { label: "Instant", ms: 0 },
 ];
-const PHASES: Array<{ key: RegExp; label: string }> = [
+const PHASES: Array<{ key: RegExp; label: string; type?: string }> = [
   { key: /untap/i, label: "Untap" },
-  { key: /upkeep/i, label: "Upkeep" },
-  { key: /draw/i, label: "Draw" },
-  { key: /main.*(1|pre)|precombat/i, label: "Main 1" },
-  { key: /beginning of combat|begin combat|combat.*begin/i, label: "Combat" },
-  { key: /attack/i, label: "Attack" },
-  { key: /block/i, label: "Block" },
-  { key: /damage/i, label: "Damage" },
-  { key: /end of combat|combat.*end/i, label: "End combat" },
-  { key: /main.*(2|post)|postcombat/i, label: "Main 2" },
-  { key: /end of turn|^end/i, label: "End" },
+  { key: /upkeep/i, label: "Upkeep", type: "UPKEEP" },
+  { key: /draw/i, label: "Draw", type: "DRAW" },
+  { key: /main.*(1|pre)|precombat/i, label: "Main 1", type: "MAIN1" },
+  { key: /beginning of combat|begin combat|combat.*begin/i, label: "Combat", type: "COMBAT_BEGIN" },
+  { key: /attack/i, label: "Attack", type: "COMBAT_DECLARE_ATTACKERS" },
+  { key: /block/i, label: "Block", type: "COMBAT_DECLARE_BLOCKERS" },
+  { key: /damage/i, label: "Damage", type: "COMBAT_DAMAGE" },
+  { key: /end of combat|combat.*end/i, label: "End combat", type: "COMBAT_END" },
+  { key: /main.*(2|post)|postcombat/i, label: "Main 2", type: "MAIN2" },
+  { key: /end of turn|^end/i, label: "End", type: "END_OF_TURN" },
   { key: /cleanup/i, label: "Cleanup" },
 ];
+/** Where Forge stops for you to act, per side (the same defaults as the bridge). */
+type Stops = { mine: string[]; theirs: string[] };
+const DEFAULT_STOPS: Stops = { mine: ["MAIN1", "MAIN2"], theirs: ["COMBAT_DECLARE_ATTACKERS", "END_OF_TURN"] };
+function useStops(): [Stops, (s: Stops) => void, boolean, (on: boolean) => void] {
+  const [stops, setStops] = useState<Stops>(DEFAULT_STOPS);
+  const [smart, setSmart] = useState(true);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("ct-stops") ?? "null") as Stops | null;
+      if (v && Array.isArray(v.mine) && Array.isArray(v.theirs)) setStops(v);
+      if (localStorage.getItem("ct-smart-pass") === "off") setSmart(false);
+    } catch {
+      /* defaults */
+    }
+  }, []);
+  return [
+    stops,
+    (v) => {
+      setStops(v);
+      try {
+        localStorage.setItem("ct-stops", JSON.stringify(v));
+      } catch {
+        /* not remembered */
+      }
+    },
+    smart,
+    (on) => {
+      setSmart(on);
+      try {
+        localStorage.setItem("ct-smart-pass", on ? "on" : "off");
+      } catch {
+        /* not remembered */
+      }
+    },
+  ];
+}
 /** How long a change stays highlighted. */
 const FRESH_MS = 2500;
 /** How long a life-change pop stays on screen. */
@@ -784,6 +820,53 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   }, [playing, prompt, ask, state, advice, play, hints, info?.you]);
 
   passActRef.current = passAct;
+
+  // Phase stops: sent to Forge when the game starts and whenever you change them (the goldfish's turns never stop).
+  const [stops, setStops, smartPass, setSmartPass] = useStops();
+  const sentStops = useRef("");
+  useEffect(() => {
+    if (!playing || info?.status !== "running") return;
+    const key = JSON.stringify(stops) + (info.goldfish ? "g" : "");
+    if (key === sentStops.current) return;
+    sentStops.current = key;
+    act({ kind: "stops", side: "mine", phases: stops.mine });
+    if (!info.goldfish) act({ kind: "stops", side: "theirs", phases: stops.theirs });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, info?.status, info?.goldfish, stops]);
+  const toggleStop = (side: "mine" | "theirs", type: string) => {
+    const cur = stops[side];
+    setStops({ ...stops, [side]: cur.includes(type) ? cur.filter((x) => x !== type) : [...cur, type] });
+  };
+  // Smart passing: at a stop where you have nothing to do (no card you can play, no ability, nothing of theirs to
+  // answer), pass on your behalf, like Arena. Your first main phase, your own spells on the stack and any stop you added
+  // yourself always stop.
+  const [skipped, setSkipped] = useState<{ at: number; text: string } | null>(null);
+  const autoPassed = useRef<TablePrompt | null>(null);
+  useEffect(() => {
+    if (!playing || !smartPass || !prompt || !state || info?.you == null || ask || passCheck) return;
+    if (!prompt.message.startsWith("Priority: You") || !prompt.ok.enabled || autoPassed.current === prompt) return;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return;
+    const mine = state.activePlayer === me.id;
+    const phase = PHASES.find((ph) => ph.key.test(state.phase ?? ""));
+    if (mine && phase?.type === "MAIN1") return;
+    if (state.stack[0] && state.stack[0].player === me.id) return;
+    // A stop you added yourself always holds; smart passing only covers the standard ones (and their spells).
+    if (!state.stack.length && phase?.type && !DEFAULT_STOPS[mine ? "mine" : "theirs"].includes(phase.type)) return;
+    // Anything you could do: a card from hand, command zone or the top of your library, or a non-mana ability.
+    const handIds = new Set([...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].map((c) => c.id));
+    const manaOnly = new Set(me.battlefield.filter((c) => c.land || (adviceMap?.get(c.name)?.producedMana.length ?? 0) > 0).map((c) => c.id));
+    const something = prompt.actionable.some((cid) => handIds.has(cid) || !manaOnly.has(cid));
+    if (something) return;
+    const t = setTimeout(() => {
+      if (autoPassed.current === prompt) return;
+      autoPassed.current = prompt;
+      act({ kind: "ok" });
+      setSkipped({ at: Date.now(), text: `Passed ${state.stack.length ? `on ${state.stack[0]?.card ?? "their spell"}` : (phase?.label ?? "this step")}: nothing to do` });
+    }, 450);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, smartPass, prompt, state, ask, passCheck, info?.you, adviceMap]);
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
@@ -904,7 +987,16 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             {state ? (
               <>
                 <span className="text-sm font-semibold tabular-nums">Turn {state.turn}</span>
-                <PhaseStrip phase={state.phase} />
+                <PhaseStrip
+                  phase={state.phase}
+                  side={playing && info?.you != null ? (state.activePlayer === info.you ? "mine" : "theirs") : undefined}
+                  stops={stops}
+                  goldfish={!!info?.goldfish}
+                  onToggle={toggleStop}
+                  smart={smartPass}
+                  onSmart={setSmartPass}
+                  skipped={skipped && now - skipped.at < 2500 ? skipped.text : undefined}
+                />
                 {state.activePlayer !== null && state.players.some((p) => p.id === state.activePlayer) && (
                   <span className="flex min-w-0 items-center gap-1.5 text-sm">
                     <Dot seat={state.activePlayer} /> <span className="truncate">{playing && state.activePlayer === info?.you ? "Your turn" : `${seatName(state.activePlayer)}'s turn`}</span>
@@ -1144,14 +1236,48 @@ function Dot({ seat }: { seat: number }) {
   return <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: SEAT_COLORS[seat % 4] }} />;
 }
 
-function PhaseStrip({ phase }: { phase: string | null }) {
+/**
+ * The turn's steps. While you play, the steps Forge stops at for you are underlined (for whoever's turn it is); click a
+ * step to add or remove a stop. The rest pass on their own, and smart passing also skips a stop when you have nothing to do.
+ */
+function PhaseStrip({ phase, side, stops, goldfish, onToggle, smart, onSmart, skipped }: { phase: string | null; side?: "mine" | "theirs"; stops?: Stops; goldfish?: boolean; onToggle?: (side: "mine" | "theirs", type: string) => void; smart?: boolean; onSmart?: (on: boolean) => void; skipped?: string }) {
   const idx = phase ? PHASES.findIndex((p) => p.key.test(phase)) : -1;
+  // The goldfish's turns never stop, so their stops can't be changed there.
+  const editable = side && stops && onToggle && !(goldfish && side === "theirs");
+  const on = side && stops ? stops[side] : [];
   return (
-    <ol className="hidden items-center gap-0.5 text-[11px] md:flex" title={phase ?? undefined}>
-      {PHASES.map((p, i) => (
-        <li key={p.label} className={`rounded px-1.5 py-0.5 ${i === idx ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]" : "text-[var(--muted)]"}`}>{p.label}</li>
-      ))}
-    </ol>
+    <div className="hidden items-center gap-2 md:flex">
+      <ol className="flex items-center gap-0.5 text-[11px]" title={phase ?? undefined} aria-label="Turn steps">
+        {PHASES.map((p, i) => {
+          const stop = !!p.type && on.includes(p.type);
+          const cls = `rounded px-1.5 py-0.5 ${i === idx ? "bg-[var(--accent)] font-medium text-[var(--on-accent)]" : stop ? "font-medium text-[var(--ink)]" : "text-[var(--muted)]"}`;
+          const mark = stop ? { boxShadow: `inset 0 -2px 0 ${i === idx ? "var(--on-accent)" : "var(--accent)"}` } : undefined;
+          return (
+            <li key={p.label}>
+              {editable && p.type ? (
+                <button
+                  onClick={() => onToggle!(side!, p.type!)}
+                  className={`${cls} hover:outline hover:outline-1 hover:outline-[var(--line)]`}
+                  style={mark}
+                  aria-pressed={stop}
+                  title={`${side === "mine" ? "Your" : "Their"} turn, ${p.label}: ${stop ? "Forge stops here for you. Click to pass through it." : "passes on its own. Click to stop here."}`}
+                >
+                  {p.label}
+                </button>
+              ) : (
+                <span className={cls} style={mark}>{p.label}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {side && onSmart && (
+        <label className="flex items-center gap-1 whitespace-nowrap text-[11px] text-[var(--muted)]" title="At a standard stop where you can't do anything, pass for you. Your first main phase, your own spells and stops you added always stop.">
+          <input type="checkbox" checked={!!smart} onChange={(e) => onSmart(e.target.checked)} /> Smart pass
+        </label>
+      )}
+      {skipped && <span className="whitespace-nowrap text-[11px] text-[var(--muted)]" role="status">{skipped}</span>}
+    </div>
   );
 }
 
