@@ -29,6 +29,8 @@ export interface GameRecord {
     died: string[];
   }>;
   mills: Array<{ turn: number; coach: boolean | null; headline: string; you: boolean }>;
+  /** Shocklands: pay 2 life or enter tapped. coach null: a close call. */
+  shocks?: Array<{ turn: number; land: string; coach: boolean | null; headline: string; you: boolean }>;
   /** Spells you cast and lands you played, by your turn. */
   cast: Array<{ turn: number; name: string }>;
   /** Cards you held in hand at some point. */
@@ -40,7 +42,7 @@ export interface GameRecord {
 
 export interface ReviewItem {
   turn: number;
-  kind: "keep" | "plays" | "attack" | "block" | "mill";
+  kind: "keep" | "plays" | "attack" | "block" | "mill" | "shock";
   agree: boolean;
   coach: string;
   you: string;
@@ -158,6 +160,15 @@ export function reviewGame(g: GameRecord): GameReview {
       you: m.you ? "Milled." : "Didn't mill.",
     });
   }
+  for (const k of g.shocks ?? []) {
+    items.push({
+      turn: k.turn,
+      kind: "shock",
+      agree: k.coach === null || k.coach === k.you,
+      coach: k.headline,
+      you: k.you ? `Paid 2 life for ${k.land}.` : `Let ${k.land} enter tapped.`,
+    });
+  }
   items.sort((x, y) => x.turn - y.turn);
   const agreed = items.filter((i) => i.agree).length;
 
@@ -194,6 +205,8 @@ export function reviewGame(g: GameRecord): GameReview {
   if (lethalMissed.length) lessons.unshift(`On turn ${list(lethalMissed.map((a) => String(a.turn)))} you had lethal on board and didn't take it. Count the damage before you pass.`);
   const badBlocks = items.filter((i) => i.kind === "block" && !i.agree);
   if (badBlocks.length >= 2) lessons.push(`Your blocks differed from the Coach's ${plural(badBlocks.length, "time")}: block to kill attackers and survive first, trade when it's even, chump only to stay alive.`);
+  const paidForNothing = (g.shocks ?? []).filter((k) => k.you && k.coach === false);
+  if (paidForNothing.length) lessons.push(`You paid 2 life for a shockland ${paidForNothing.length === 1 ? "once" : `${paidForNothing.length} times`} when nothing that turn needed it untapped (${paidForNothing.map((k) => `turn ${k.turn}`).join(", ")}). Let it enter tapped and keep the life.`);
   const keeps = items.filter((i) => i.kind === "keep" && !i.agree);
   if (keeps.length) lessons.push(`Your keep/mulligan went against the Coach: ${keeps[0]!.coach}`);
   if (plan) {

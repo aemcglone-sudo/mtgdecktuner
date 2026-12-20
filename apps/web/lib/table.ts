@@ -99,6 +99,8 @@ export interface TablePrompt {
   actionable: number[];
   /** Whether your last action can be taken back now; why not (Forge's words: "Card drawn", "Phase Begin."…). */
   undo?: { can: boolean; why?: string };
+  /** The name of `card` (it may be in no zone you can see, like a land entering). */
+  cardName?: string;
   /** Names of the pickable cards (some aren't on the table, e.g. a library search). */
   cards?: Array<{ id: number; name: string }>;
   min: number;

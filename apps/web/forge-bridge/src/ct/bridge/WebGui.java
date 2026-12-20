@@ -48,6 +48,8 @@ public final class WebGui extends AbstractGuiGame {
     private final BlockingQueue<String[]> answers = new LinkedBlockingQueue<>();
     private volatile String prompt = "";
     private volatile Integer promptCard;
+    /** The prompt card's name: a land entering (shockland's "pay 2 life?") isn't in any zone the page shows. */
+    private volatile String promptCardName;
     private volatile String okLabel = "OK", cancelLabel = "Cancel";
     private volatile boolean okOn, cancelOn;
     private volatile Selection selection = Selection.NONE;
@@ -75,6 +77,7 @@ public final class WebGui extends AbstractGuiGame {
         m.put("seq", promptSeq.incrementAndGet());
         m.put("message", prompt);
         if (promptCard != null) m.put("card", promptCard);
+        if (promptCardName != null) m.put("cardName", promptCardName);
         m.put("ok", Map.of("label", okLabel, "enabled", okOn));
         m.put("cancel", Map.of("label", cancelLabel, "enabled", cancelOn));
         Selection s = selection;
@@ -124,6 +127,7 @@ public final class WebGui extends AbstractGuiGame {
     public void showPromptMessage(PlayerView playerView, String message, CardView card) {
         prompt = clean(message);
         promptCard = card == null ? null : card.getId();
+        promptCardName = card == null ? null : card.getName();
         emitPrompt();
     }
 

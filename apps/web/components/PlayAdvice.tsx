@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Advice, type AdviceCard, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type KeepAdvice, type MillAdvice, type ResolvedEntry, castableCost } from "@commander-tuner/core";
+import { type Advice, type AdviceCard, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type KeepAdvice, type MillAdvice, type ResolvedEntry, type ShockAdvice, castableCost } from "@commander-tuner/core";
 
 /** The deck's cards as the play advisor reads them (cost, types, text, mana, roles). Keyed by full name and front face. */
 export function adviceCards(entries: ResolvedEntry[], audit?: AuditReport): Map<string, AdviceCard> {
@@ -74,12 +74,17 @@ export function CoachTag({ n }: { n?: number }) {
 }
 
 /** The plays in order, as the cards on the table are numbered: lands first, then spells, then lands after. */
-export function adviceSteps(advice: Advice): Array<{ name: string; fromTop?: boolean; fromCommand?: boolean }> {
-  return [
-    ...advice.lands.filter((l) => !l.afterCasts).map((l) => ({ name: l.name, fromTop: l.fromTop })),
-    ...advice.casts.map((c) => ({ name: c.name, fromTop: c.fromTop, fromCommand: c.fromCommand })),
-    ...advice.lands.filter((l) => l.afterCasts).map((l) => ({ name: l.name, fromTop: l.fromTop })),
-  ];
+export function adviceSteps(advice: Advice): Array<{ name: string; why: string; land: boolean; fromTop?: boolean; fromCommand?: boolean; afterCasts?: boolean }> {
+  type Step = { name: string; why: string; land: boolean; fromTop?: boolean; fromCommand?: boolean; afterCasts?: boolean };
+  const land = (l: Advice["lands"][number]): Step => ({ name: l.name, why: l.why, land: true, fromTop: l.fromTop, afterCasts: l.afterCasts });
+  const out: Step[] = advice.lands.filter((l) => !l.afterCasts && !l.afterCast).map(land);
+  for (const c of advice.casts) {
+    out.push({ name: c.name, why: c.why, land: false, fromTop: c.fromTop, fromCommand: c.fromCommand });
+    // A land played right after this spell (its landfall triggers on it).
+    out.push(...advice.lands.filter((l) => l.afterCast === c.name && !l.afterCasts).map(land));
+  }
+  out.push(...advice.lands.filter((l) => l.afterCasts).map(land));
+  return out;
 }
 
 /** A numbered step chip, matching the number on the card. */
@@ -114,16 +119,16 @@ export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: ()
       )}
       {!compact && (
         <ul className="space-y-1 text-xs text-[var(--muted)]">
-          {(() => {
-            const pre = advice.lands.filter((l) => !l.afterCasts);
-            return (
-              <>
-                {pre.map((l, i) => <li key={"l" + i}><Step n={i + 1} /><span className="font-semibold text-[var(--ink)]">Land{l.fromTop ? " (top of library)" : ""}:</span> {l.why}</li>)}
-                {advice.casts.map((c, i) => <li key={c.name + i}><Step n={pre.length + i + 1} /><span className="font-semibold text-[var(--ink)]">{c.name}{c.fromCommand ? " (command zone)" : c.fromTop ? " (top of library)" : ""}:</span> {c.why}</li>)}
-                {advice.lands.filter((l) => l.afterCasts).map((l, i) => <li key={"a" + i}><Step n={pre.length + advice.casts.length + i + 1} /><span className="font-semibold text-[var(--ink)]">Then land:</span> {l.why}</li>)}
-              </>
-            );
-          })()}
+          {adviceSteps(advice).map((st, i) => (
+            <li key={st.name + i}>
+              <Step n={i + 1} />
+              <span className="font-semibold text-[var(--ink)]">
+                {st.land ? (st.afterCasts ? "Then land" : "Land") : st.name}
+                {st.fromCommand ? " (command zone)" : st.fromTop ? " (top of library)" : ""}:
+              </span>{" "}
+              {st.why}
+            </li>
+          ))}
           {advice.hold.map((h) => <li key={h.name}><span className="font-semibold text-[var(--ink)]">Hold:</span> {h.why}</li>)}
         </ul>
       )}
@@ -189,18 +194,33 @@ export function KeepBox({ advice, compact }: { advice: KeepAdvice; compact?: boo
 }
 
 /** "Should I mill?" advice, shown in the question dialog. Good marks argue for milling. */
-export function MillBox({ advice, bare }: { advice: MillAdvice; bare?: boolean }) {
+export function MillBox({ advice, bare, early }: { advice: MillAdvice; bare?: boolean; early?: boolean }) {
   const body = (
     <div className="space-y-1.5 text-sm" aria-label="Mill or not">
       <p className="font-semibold" style={{ color: advice.close ? "var(--ink)" : advice.mill ? "var(--ok)" : "var(--bad)" }}>
         {advice.headline}
-        {!advice.close && <span className="font-normal text-[var(--muted)]"> The {advice.mill ? "Yes" : "No"} button is glowing.</span>}
+        {!advice.close && <span className="font-normal text-[var(--muted)]">{early ? ` Answer ${advice.mill ? "Yes" : "No"} when asked.` : ` The ${advice.mill ? "Yes" : "No"} button is glowing.`}</span>}
       </p>
       <ReasonList reasons={advice.reasons} good="For milling" bad="Against milling" />
     </div>
   );
   // Inside the table's Coach box it's already framed; in a dialog it brings its own frame.
   return bare ? body : <CoachFrame className="mb-3">{body}</CoachFrame>;
+}
+
+/** Shockland: pay 2 life to have it untapped, or let it enter tapped. */
+export function ShockBox({ land, advice }: { land: string; advice: ShockAdvice }) {
+  return (
+    <div className="space-y-1 text-sm" aria-label="Pay 2 life or not">
+      <p className="font-semibold" style={{ color: advice.close ? "var(--ink)" : advice.pay ? "var(--ok)" : "var(--bad)" }}>
+        {land}: {advice.headline}
+        {!advice.close && <span className="font-normal text-[var(--muted)]"> The {advice.pay ? "Yes" : "No"} button is glowing.</span>}
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--muted)]">
+        {advice.reasons.map((r, i) => <li key={i}>{r}</li>)}
+      </ul>
+    </div>
+  );
 }
 
 /** Surveil or scry advice: which cards to keep on top and which to send away. */

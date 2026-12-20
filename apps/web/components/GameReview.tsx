@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Advice, type AttackAdvice, type BlockAdvice, type GamePlan, type GameRecord, type GameReview, type KeepAdvice, type MillAdvice, reviewGame } from "@commander-tuner/core";
+import { type Advice, type AttackAdvice, type BlockAdvice, type GamePlan, type GameRecord, type GameReview, type KeepAdvice, type MillAdvice, type ShockAdvice, reviewGame } from "@commander-tuner/core";
 import type { TableAction, TablePrompt, TableState } from "@/lib/table";
 import { CoachTag, adviceSteps } from "./PlayAdvice";
 
@@ -17,12 +17,13 @@ interface Tape {
   attacks: Array<GameRecord["attacks"][number] & { at: number }>;
   blocks: Array<GameRecord["blocks"][number] & { at: number }>;
   mills: GameRecord["mills"];
+  shocks: NonNullable<GameRecord["shocks"]>;
   cast: GameRecord["cast"];
   drawn: string[];
   life: GameRecord["life"];
 }
 
-const blank = (): Tape => ({ myTurns: 0, lastTurn: -1, log: [], keeps: [], plays: [], attacks: [], blocks: [], mills: [], cast: [], drawn: [], life: [] });
+const blank = (): Tape => ({ myTurns: 0, lastTurn: -1, log: [], keeps: [], plays: [], attacks: [], blocks: [], mills: [], shocks: [], cast: [], drawn: [], life: [] });
 
 /** Forge sends the last 60 log lines each time: add only the ones after the overlap with what we have. */
 function newLines(have: string[], got: string[]): string[] {
@@ -49,6 +50,7 @@ export function useGameRecorder(o: {
   advice?: Advice;
   keep?: KeepAdvice;
   mill?: MillAdvice;
+  shock?: { land: string; advice: ShockAdvice };
   attack?: AttackAdvice;
   block?: BlockAdvice;
 }) {
@@ -183,6 +185,8 @@ export function useGameRecorder(o: {
     if (o.keep && (a.kind === "ok" || a.kind === "cancel")) {
       const why = o.keep.reasons.find((r) => r.tone !== "info")?.text ?? o.keep.headline;
       t.keeps.push({ mulligans: t.keeps.length, coach: o.keep.keep ? "keep" : "mulligan", close: o.keep.close, why, you: yes ? "keep" : "mulligan" });
+    } else if (o.shock && (a.kind === "ok" || a.kind === "cancel")) {
+      t.shocks.push({ turn: Math.max(1, t.myTurns), land: o.shock.land, coach: o.shock.advice.close ? null : o.shock.advice.pay, headline: o.shock.advice.headline, you: yes });
     } else if (o.mill) {
       t.mills.push({ turn: Math.max(1, t.myTurns), coach: o.mill.close ? null : o.mill.mill, headline: o.mill.headline, you: yes });
     } else return;
@@ -200,6 +204,7 @@ export function useGameRecorder(o: {
       attacks: t.attacks.map(({ at: _a, ...a }) => a),
       blocks: t.blocks.map(({ at: _a, ...b }) => b),
       mills: t.mills,
+      shocks: t.shocks,
       cast: t.cast,
       drawn: t.drawn,
       life: t.life,
@@ -209,7 +214,7 @@ export function useGameRecorder(o: {
   return { onAct, record };
 }
 
-const KIND: Record<GameReview["items"][number]["kind"], string> = { keep: "Opening hand", plays: "Plays", attack: "Attack", block: "Blocks", mill: "Mill" };
+const KIND: Record<GameReview["items"][number]["kind"], string> = { keep: "Opening hand", plays: "Plays", attack: "Attack", block: "Blocks", mill: "Mill", shock: "Shockland" };
 
 /** The after-game review, in the Coach's colors. */
 export function GameReviewView({ review, deckHref }: { review: GameReview; deckHref?: string }) {

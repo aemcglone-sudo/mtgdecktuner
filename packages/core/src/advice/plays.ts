@@ -43,9 +43,12 @@ export interface AdviceInput {
 
 export interface Advice {
   /** The first land to play (same as lands[0]). */
-  land?: { name: string; why: string; fromTop?: boolean; afterCasts?: boolean };
-  /** Every land to play this turn, in order; afterCasts: once the spells that grant extra land plays are out. */
-  lands: Array<{ name: string; why: string; fromTop?: boolean; afterCasts?: boolean }>;
+  land?: { name: string; why: string; fromTop?: boolean; afterCasts?: boolean; afterCast?: string };
+  /**
+   * Every land to play this turn, in order. afterCasts: once the spells that grant extra land plays are out.
+   * afterCast: right after casting that spell (a landfall card cast first so the land triggers it).
+   */
+  lands: Array<{ name: string; why: string; fromTop?: boolean; afterCasts?: boolean; afterCast?: string }>;
   casts: Array<{ name: string; why: string; fromCommand?: boolean; fromTop?: boolean }>;
   hold: Array<{ name: string; why: string }>;
   /** Cards you can't cast yet, and what they need. */
@@ -333,6 +336,22 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   }
   const landPick = landPicks[0]?.c;
 
+  // Landfall cards you're casting this turn: if the mana you already have pays for them, cast them first and play the
+  // land after, so it triggers them (Sabotender pings each opponent, a landfall creature grows…).
+  let landfallFirst: string | undefined;
+  if (landPicks.length) {
+    const lf = best.picks.filter((p) => isLandfall(p.c));
+    if (lf.length) {
+      const cost = lf.reduce<Cost>((a, p) => addCost(a, p.cost), { generic: 0, pips: {}, hybrid: [] });
+      if (canPay(cost, base)) {
+        best = { ...best, picks: [...lf, ...best.picks.filter((p) => !lf.includes(p))] };
+        landfallFirst = lf.at(-1)!.c.name;
+        const names = lf.map((p) => p.c.name).join(" and ");
+        for (const lp of landPicks) lp.why = `Cast ${names} first, then play ${lp.c.name}: its landfall triggers on this land. ${lp.why}`;
+      }
+    }
+  }
+
   // Spells cast this turn that give more land plays (Azusa, Explore): play the extra lands after them.
   const castExtra = best.picks.filter((p) => extraLandPlays(p.c) > 0);
   drops += castExtra.reduce((n, p) => n + extraLandPlays(p.c), 0);
@@ -397,8 +416,16 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   const parts: string[] = [];
   const TOP = " from the top of your library";
   const landNames = (ls: Array<{ c: AdviceCard }>) => ls.map(({ c }) => `${c.name}${fromTop(c.name) ? TOP : ""}`).join(" and ");
-  if (landPicks.length) parts.push(`play ${landNames(landPicks)}`);
-  if (casts.length) parts.push(`cast ${casts.map((c) => `${c.name}${c.fromTop ? TOP : ""}`).join(", then ")}`);
+  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.fromTop ? TOP : ""}`).join(", then ")}`;
+  if (landfallFirst && landPicks.length) {
+    const k = casts.findIndex((c) => c.name === landfallFirst) + 1;
+    parts.push(castText(casts.slice(0, k)));
+    parts.push(`play ${landNames(landPicks)} (landfall)`);
+    if (casts.length > k) parts.push(castText(casts.slice(k)));
+  } else {
+    if (landPicks.length) parts.push(`play ${landNames(landPicks)}`);
+    if (casts.length) parts.push(castText(casts));
+  }
   if (afterLands.length) parts.push(`play ${landNames(afterLands)} (extra land${afterLands.length > 1 ? "s" : ""} from ${castExtra.map((p) => p.c.name).join(", ")})`);
   const summary = parts.length
     ? `${parts.join(", then ")[0]!.toUpperCase()}${parts.join(", then ").slice(1)}${manaAvailable - best.used > 0 && casts.length ? ` (${manaAvailable - best.used} mana left over)` : ""}.`
@@ -407,7 +434,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       : hand.length
         ? "No good play this turn: pass and keep your cards."
         : "Your hand is empty: pass the turn.";
-  const asLand = ({ c, why }: { c: AdviceCard; why: string }, after?: boolean) => ({ name: c.name, why, ...(fromTop(c.name) ? { fromTop: true } : {}), ...(after ? { afterCasts: true } : {}) });
+  const asLand = ({ c, why }: { c: AdviceCard; why: string }, after?: boolean) => ({ name: c.name, why, ...(fromTop(c.name) ? { fromTop: true } : {}), ...(after ? { afterCasts: true } : {}), ...(!after && landfallFirst ? { afterCast: landfallFirst } : {}) });
   const allLands = [...landPicks.map((l) => asLand(l)), ...afterLands.map((l) => asLand(l, true))];
   return { land: allLands[0], lands: allLands, casts, hold, waiting, manaAvailable, manaUsed: best.used, tap, summary };
 }

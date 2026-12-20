@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AdviceCard, adviseKeep, atLeast, canPay, extraLandPlays, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
+import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
 
 const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
   name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
@@ -20,6 +20,9 @@ const cards = new Map(
     C("Azusa, Lost but Seeking", "{2}{G}", "Legendary Creature — Human Monk", { oracleText: "You may play two additional lands on each of your turns." }),
     C("Exploration", "{G}", "Enchantment", { oracleText: "You may play an additional land on each of your turns." }),
     C("Muad'Dib, Prophet Foretold", "{G}{U}{R}", "Legendary Creature — Human Noble Warrior", { oracleText: "Landfall — Whenever a land you control enters, you may mill a card." }),
+    C("Mountain", "", "Basic Land — Mountain", { producedMana: ["R"], roles: ["land"] }),
+    C("Steam Vents", "", "Land — Island Mountain", { producedMana: ["U", "R"], oracleText: "({T}: Add {U} or {R}.)\nAs Steam Vents enters, you may pay 2 life. If you don't, it enters tapped.", roles: ["land"] }),
+    C("Sabotender", "{1}{R}", "Creature — Plant", { oracleText: "Reach\nLandfall — Whenever a land you control enters, this creature deals 1 damage to each opponent." }),
     C("Craterhoof Behemoth", "{5}{G}{G}{G}", "Creature — Beast", { roles: ["wincon"] }),
   ].map((c) => [c.name, c]),
 );
@@ -148,5 +151,27 @@ describe("play advice", () => {
     expect(atLeast(0, 3, 10, 90)).toBe(1);
     expect(atLeast(1, 1, 38, 92)).toBeCloseTo(38 / 92, 6);
     expect(atLeast(2, 2, 38, 92)).toBeCloseTo((38 / 92) * (37 / 91), 6);
+  });
+
+  it("casts a landfall creature before the land when the mana is already there", () => {
+    const a = recommendPlays({ turn: 3, hand: ["Mountain", "Sabotender"], battlefield: [{ name: "Mountain" }, { name: "Forest" }], command: [], landPlayed: false }, cards, ["G", "R"]);
+    expect(a.casts.map((c) => c.name)).toEqual(["Sabotender"]);
+    expect(a.lands[0]).toEqual(expect.objectContaining({ name: "Mountain", afterCast: "Sabotender" }));
+    expect(a.summary).toMatch(/^Cast Sabotender, then play Mountain \(landfall\)/);
+    // Without the mana for it yet, the land still comes first.
+    const b = recommendPlays({ turn: 2, hand: ["Mountain", "Sabotender"], battlefield: [{ name: "Forest" }], command: [], landPlayed: false }, cards, ["G", "R"]);
+    expect(b.lands[0]!.afterCast).toBeUndefined();
+    expect(b.summary).toMatch(/^Play Mountain, then cast Sabotender/);
+  });
+
+  it("shocklands: pay only when the untapped land is used this turn", () => {
+    const t1 = adviseShock("Steam Vents", { turn: 1, hand: ["Steam Vents", "Forest", "Sabotender"], battlefield: [], command: [], landPlayed: false, life: 40 }, cards, ["U", "R", "G"]);
+    expect(t1.pay).toBe(false);
+    expect(t1.headline).toMatch(/Don't pay/);
+    const t2 = adviseShock("Steam Vents", { turn: 2, hand: ["Steam Vents", "Sabotender"], battlefield: [{ name: "Forest" }], command: [], landPlayed: false, life: 40 }, cards, ["U", "R", "G"]);
+    expect(t2.pay).toBe(true);
+    expect(t2.headline).toMatch(/Sabotender/);
+    const low = adviseShock("Steam Vents", { turn: 2, hand: ["Steam Vents", "Sabotender"], battlefield: [{ name: "Forest" }], command: [], landPlayed: false, life: 4 }, cards, ["U", "R", "G"]);
+    expect(low.close).toBe(true);
   });
 });

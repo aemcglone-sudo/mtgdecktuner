@@ -229,6 +229,15 @@ on** checkbox (remembered in this browser).
   synergy it says either answer is fine.
 - **Surveil and scry**: in the dialog the Coach says which cards to keep on top (best first) and which to send to the
   graveyard or bottom, with the same reasons per card. **Set it up** arranges the list that way; you still press Done.
+- **Where it sits**: on wide screens the Coach has the right-hand column, with the game log one tab away (**Coach |
+  Game log**); clicking a life change's cause switches to the log. On smaller screens it sits under the prompt.
+- **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
+  you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
+  an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.
+- **Landfall first**: when a landfall card you're casting this turn (Sabotender, a landfall creature) can be paid
+  with mana you already have, the Coach casts it first and plays the land after it, so the land triggers it.
+- **Mill, ahead of time**: when your "you may mill" landfall trigger is waiting on the stack, the Coach already says
+  whether you'll want to mill, before Forge asks.
 - **Attacking**: when Forge asks for attackers, the Coach picks whom to attack (that player's name glows) and numbers
   the creatures to send. It sorts each creature by what the defenders could do to it: nothing can block it, it
   survives any block, it trades at worst, or it would die for nothing. Cheap creatures that would lose a block still go when they outnumber the blockers that could stop them (a swarm). It checks first whether you have lethal (life

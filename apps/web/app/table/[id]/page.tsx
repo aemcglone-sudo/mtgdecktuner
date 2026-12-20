@@ -6,8 +6,8 @@ import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableSta
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
-import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, recommendPlays, reviewGame } from "@commander-tuner/core";
+import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, recommendPlays, reviewGame } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -180,6 +180,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   pauseOnLifeRef.current = pauseOnLife;
   const [highlight, setHighlight] = useState<string | null>(null);
   const [logOpen, setLogOpen] = useState(false);
+  /** Right-hand column in play mode: the Coach or the game log. */
+  const [side, setSide] = useState<"coach" | "log">("coach");
+  const wide = useWide();
   const [prompt, setPrompt] = useState<TablePrompt | null>(null);
   const [ask, setAsk] = useState<TableAsk | null>(null);
   const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
@@ -355,6 +358,35 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const t = me?.libraryTop;
     return t && !prompt?.actionable.includes(t.id) ? t.name : undefined;
   }, [state, prompt, info?.you]);
+  // Shocklands: "Do you want to pay 2 life?" as the land enters.
+  const shock = useMemo(() => {
+    if (!adviceMap || !deckData || !state || !prompt || info?.you == null || !/pay 2 life/i.test(prompt.message) || !/^yes$/i.test(prompt.ok.label)) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const shockText = (n: string) => /you may pay 2 life/i.test(adviceMap.get(n)?.oracleText ?? "");
+    const land =
+      prompt.cardName ??
+      [...me.hand, ...me.battlefield].find((c) => c.id === prompt.card)?.name ??
+      me.hand.find((c) => c.land && shockText(c.name))?.name;
+    if (!land) return undefined;
+    const advice = adviseShock(
+      land,
+      {
+        turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
+        hand: me.hand.filter((c) => c.id !== prompt.card).map((c) => c.name),
+        battlefield: me.battlefield.filter((c) => c.id !== prompt.card && (c.controller == null || c.controller === me.id)).map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })),
+        command: me.commanders.filter((c) => me.command.some((x) => x.name === c.name)).map((c) => ({ name: c.name, casts: c.casts })),
+        landPlayed: true,
+        landsPlayed: me.landsPlayed,
+        maxLandPlays: me.maxLandPlays,
+        pool: me.manaPool,
+        life: me.life,
+      },
+      adviceMap,
+      deckData.identity,
+    );
+    return { land, advice };
+  }, [adviceMap, deckData, state, prompt, info?.you]);
   // Delirium decks that play off the top (Muad'Dib and the like): how far you are from turning it on.
   const deliriumNote = useMemo(() => {
     if (!deckData || !state || info?.you == null) return undefined;
@@ -400,7 +432,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
   // Optional mill, surveil and scry: should the card(s) go, and which to keep on top.
-  const coach = useMemo<{ mill?: MillAdvice; arrange?: ArrangeAdvice } | undefined>(() => {
+  const coach = useMemo<{ mill?: MillAdvice; millEarly?: boolean; arrange?: ArrangeAdvice } | undefined>(() => {
     if (!adviceMap || !deckData || !state || info?.you == null) return undefined;
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
@@ -413,13 +445,16 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
     };
     // Forge asks an optional mill either as a question or as a Yes/No prompt ("Do you want to mill one card?").
-    const millQ = ask?.kind === "confirm" && /\bmill\b/i.test(ask.title) ? ask.title : !ask && prompt && /\bmill\b/i.test(prompt.message) && /^yes$/i.test(prompt.ok.label) ? prompt.message : undefined;
+    // Before that, the trigger waits on the stack ("Let it resolve"): give the same call then, so it's ready.
+    const pending = state.stack.find((x) => x.player === me.id && /you may mill/i.test(x.text));
+    const millQ = ask?.kind === "confirm" && /\bmill\b/i.test(ask.title) ? ask.title : !ask && prompt && /\bmill\b/i.test(prompt.message) && /^yes$/i.test(prompt.ok.label) ? prompt.message : !ask && pending ? pending.text : undefined;
+    const early = !!pending && !(prompt && /\bmill\b/i.test(prompt.message)) && !(ask?.kind === "confirm");
     if (millQ) {
       const m = /mill (\d+|a|an|one|two|three) cards?/i.exec(millQ)?.[1]?.toLowerCase();
       const count = !m || m === "a" || m === "an" || m === "one" ? 1 : m === "two" ? 2 : m === "three" ? 3 : Number(m) || 1;
       // You know what you'd mill only when you may look at the top card (Muad'Dib and the like).
       const cards = count === 1 && me.libraryTop ? [me.libraryTop.name] : [];
-      return { mill: adviseMill({ ...base, cards, count }, adviceMap) };
+      return { mill: adviseMill({ ...base, cards, count }, adviceMap), millEarly: early };
     }
     if (ask?.kind === "arrange" && ask.options?.length) {
       return { arrange: adviseArrange({ ...base, cards: ask.options.map((o) => cardLabel(o.label)), away: ask.away ?? "bottom" }, adviceMap) };
@@ -496,7 +531,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, prompt, deckData, hints, advice, combat, state, info?.you]);
   // Record each decision for the after-game review: what the Coach said and what you did (even with the Coach off).
-  const recorder = useGameRecorder({ tableId: id, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.mill, attack: combat?.attack, block: combat?.block });
+  const recorder = useGameRecorder({ tableId: id, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.millEarly ? undefined : coach?.mill, shock, attack: combat?.attack, block: combat?.block });
   onActRef.current = playing ? recorder.onAct : undefined;
   const gameOver = info?.status === "finished";
   // Built in an effect, after the recorder's own effects have taken in the final state.
@@ -581,6 +616,56 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   // While paused, the latest life change stays on screen so you can look at it.
   const lastLifeAt = lifeEvents.current.at(-1)?.at;
 
+  // The Coach: on wide screens it fills the right-hand column (the log is a tab there); otherwise it sits under the prompt.
+  const coachPanel = playing ? (
+          <>
+            {adviceMap && info?.status !== "finished" && (
+              hints ? (
+                <CoachFrame className={wide ? "" : "max-h-[34vh] overflow-y-auto"} right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
+                  <div className="min-w-0 text-sm">
+                    {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
+                    {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
+                    {ask && coach ? (
+                      <span>Advice for this question is in the dialog.</span>
+                    ) : combat?.attack ? (
+                      <AttackBox advice={combat.attack} />
+                    ) : combat?.block ? (
+                      <BlockBox advice={combat.block} />
+                    ) : shock ? (
+                      <ShockBox land={shock.land} advice={shock.advice} />
+                    ) : coach?.mill ? (
+                      <>
+                        {coach.millEarly && <p className="mb-1 text-xs text-[var(--muted)]">Your landfall trigger is on the stack. When it resolves you'll be asked whether to mill:</p>}
+                        <MillBox advice={coach.mill} bare early={coach.millEarly} />
+                      </>
+                    ) : keepAdvice ? (
+                      <KeepBox advice={keepAdvice} />
+                    ) : advice ? (
+                      <>
+                        <AdviceBox advice={advice} compact />
+                        {(play?.coach?.size ?? 0) > 0 && <p className="mt-1 text-[11px] text-[var(--muted)]">The numbered cards with the blue glow are the ones to play, in order.</p>}
+                      </>
+                    ) : (
+                      <span className="text-[var(--muted)]">Suggestions show in your main phase, and when a choice comes up (mulligan, mill, surveil, scry).</span>
+                    )}
+                    {plan && (
+                      <div className="mt-2 border-t border-[var(--coach)]/30 pt-2">
+                        <GamePlanView plan={plan} open={planOpen} deckHref={deckId ? `/decks/${deckId}` : undefined} />
+                      </div>
+                    )}
+                  </div>
+                </CoachFrame>
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--muted)]">
+                  Coach is off.
+                  <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>
+                </div>
+              )
+            )}
+            {review && <GameReviewView review={review} deckHref={deckId ? `/decks/${deckId}` : undefined} />}
+          </>
+  ) : null;
+
   return (
     <CardPreviewProvider extra={extra}>
       <PlayCtx.Provider value={play}>
@@ -645,46 +730,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
             <div className="space-y-1">
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} coachPick={!hints || ask ? undefined : coach?.mill ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
-            {adviceMap && info?.status !== "finished" && (
-              hints ? (
-                <CoachFrame className="max-h-[34vh] overflow-y-auto" right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
-                  <div className="min-w-0 text-sm">
-                    {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
-                    {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
-                    {ask && coach ? (
-                      <span>Advice for this question is in the dialog.</span>
-                    ) : combat?.attack ? (
-                      <AttackBox advice={combat.attack} />
-                    ) : combat?.block ? (
-                      <BlockBox advice={combat.block} />
-                    ) : coach?.mill ? (
-                      <MillBox advice={coach.mill} bare />
-                    ) : keepAdvice ? (
-                      <KeepBox advice={keepAdvice} />
-                    ) : advice ? (
-                      <>
-                        <AdviceBox advice={advice} compact />
-                        {(play?.coach?.size ?? 0) > 0 && <p className="mt-1 text-[11px] text-[var(--muted)]">The numbered cards with the blue glow are the ones to play, in order.</p>}
-                      </>
-                    ) : (
-                      <span className="text-[var(--muted)]">Suggestions show in your main phase, and when a choice comes up (mulligan, mill, surveil, scry).</span>
-                    )}
-                    {plan && (
-                      <div className="mt-2 border-t border-[var(--coach)]/30 pt-2">
-                        <GamePlanView plan={plan} open={planOpen} deckHref={deckId ? `/decks/${deckId}` : undefined} />
-                      </div>
-                    )}
-                  </div>
-                </CoachFrame>
-              ) : (
-                <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--muted)]">
-                  Coach is off.
-                  <label className="ml-auto flex items-center gap-1"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>
-                </div>
-              )
-            )}
-            {review && <GameReviewView review={review} deckHref={deckId ? `/decks/${deckId}` : undefined} />}
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} coachPick={!hints || ask ? undefined : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            {!wide && coachPanel}
             </div>
           ) : (
           /* What just happened, right above the board */
@@ -707,7 +754,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {info?.goldfish && <TesterBar live={live} act={act} deckId={info.seats[0]?.deckId} tableId={info.id} />}
 
           {/* Board + log */}
-          <div className="grid min-h-0 gap-2 lg:grid-cols-[minmax(0,1fr)_260px]">
+          <div className={`grid min-h-0 gap-2 ${playing ? "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]" : "lg:grid-cols-[minmax(0,1fr)_260px]"}`}>
             <div
               className="relative grid min-h-0 gap-2"
               style={
@@ -738,6 +785,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     onCause={(c) => {
                       setHighlight(c);
                       setLogOpen(true);
+                      setSide("log");
                     }}
                   />
                 );
@@ -789,8 +837,29 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )}
             </div>
-            <aside className="hidden min-h-0 flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 lg:flex">
-              <GameLog log={log} highlight={highlight} onClear={() => setHighlight(null)} />
+            <aside className="hidden min-h-0 flex-col gap-2 lg:flex">
+              {playing && (
+                <div className="flex shrink-0 gap-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-1 text-sm" role="tablist" aria-label="Side panel">
+                  {(["coach", "log"] as const).map((t) => (
+                    <button
+                      key={t}
+                      role="tab"
+                      aria-selected={side === t}
+                      onClick={() => setSide(t)}
+                      className={`flex-1 rounded-md px-2 py-1 font-medium ${side === t ? (t === "coach" ? "bg-[var(--coach)] text-white" : "bg-[var(--accent)] text-[var(--on-accent)]") : "text-[var(--muted)] hover:text-[var(--ink)]"}`}
+                    >
+                      {t === "coach" ? "Coach" : `Game log`}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {playing && side === "coach" ? (
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">{coachPanel}</div>
+              ) : (
+                <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2">
+                  <GameLog log={log} highlight={highlight} onClear={() => setHighlight(null)} />
+                </div>
+              )}
             </aside>
           </div>
 
@@ -825,6 +894,19 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       </PlayCtx.Provider>
     </CardPreviewProvider>
   );
+}
+
+/** True on screens wide enough for the side column (Tailwind's lg). */
+function useWide(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(min-width: 1024px)");
+    const on = () => setWide(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return wide;
 }
 
 function Dot({ seat }: { seat: number }) {

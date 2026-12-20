@@ -158,9 +158,8 @@ export default function SandboxPage() {
       const uid = take(name, from);
       if (uid) steps.push({ t: "move", uid, to: "battlefield" });
     };
-    for (const l of advice.lands) if (!l.afterCasts) play(l.name, ["hand"]);
-    for (const c of advice.casts) play(c.name, c.fromCommand ? ["command"] : ["hand"]);
-    for (const l of advice.lands) if (l.afterCasts) play(l.name, ["hand"]);
+    // In the Coach's order (a landfall spell before the land it should see enter).
+    for (const st of adviceSteps(advice)) play(st.name, st.fromCommand ? ["command"] : ["hand"]);
     let next = steps.reduce((s, a) => sandboxReducer(s, a), state);
     // Tap the mana the plays use.
     const tapped = new Set<number>();
