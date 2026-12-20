@@ -720,25 +720,68 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (gameOver && playing && state) setReview(reviewGame(recorder.record(info?.winner == null ? null : info.winner === "You", plan)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOver, playing, plan, info?.winner, state]);
-  // Space or Enter presses OK (unless you're typing or a question is open).
+  // Keyboard shortcuts while you play (press ? for the list).
+  const [keysOpen, setKeysOpen] = useState(false);
   useEffect(() => {
     if (!playing) return;
     const onKey = (e: KeyboardEvent) => {
-      if (ask || (e.target as HTMLElement)?.closest("input, textarea, select, button")) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && prompt?.undo?.can) {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select, [contenteditable]") || e.altKey) return;
+      if (e.key === "Escape") {
+        setKeysOpen(false);
+        setPassCheck(null);
+        return;
+      }
+      if (e.key === "?") {
+        setKeysOpen((o) => !o);
+        return;
+      }
+      if (ask) return;
+      const k = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (k === "z" && (mod || !e.shiftKey) && prompt?.undo?.can) {
         e.preventDefault();
         act({ kind: "undo" });
         return;
       }
-      if ((e.key === " " || e.key === "Enter") && prompt?.ok.enabled) {
-        e.preventDefault();
-        passActRef.current({ kind: "ok" });
+      if (mod) return;
+      // Space and Enter press the main button, unless a button has focus (then the browser presses that one).
+      if ((e.key === " " || e.key === "Enter") && !el?.closest("button")) {
+        if (prompt?.ok.enabled) {
+          e.preventDefault();
+          passActRef.current({ kind: "ok" });
+        }
+        return;
       }
+      const me = state?.players.find((p) => p.id === info?.you);
+      const priority = !!prompt?.message.startsWith("Priority: You");
+      const yesNo = prompt?.ok.label === "Yes" && prompt.cancel.label === "No";
+      const keep = !!prompt && /keep your hand/i.test(prompt.message);
+      if (k === "e" && priority && state?.activePlayer === info?.you && prompt?.cancel.enabled) passActRef.current({ kind: "endturn" });
+      else if (k === "y" && yesNo && prompt.ok.enabled) act({ kind: "ok" });
+      else if (k === "n" && yesNo && prompt.cancel.enabled) act({ kind: "cancel" });
+      else if (k === "k" && keep && prompt.ok.enabled) act({ kind: "ok" });
+      else if (k === "m" && keep && prompt.cancel.enabled) act({ kind: "cancel" });
+      else if (k === "l" && me && prompt) {
+        // The land the Coach suggests, else any land you can play.
+        const lands = [...me.hand, ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => c.land && prompt.actionable.includes(c.id));
+        const pick = (advice && adviceSteps(advice).find((st) => st.land && lands.some((c) => c.name === st.name))?.name) ?? undefined;
+        const c = lands.find((x) => x.name === pick) ?? lands[0];
+        if (c) act({ kind: "card", id: c.id });
+      } else if (k === "c" && prompt && play?.coach?.size) {
+        // The Coach's next numbered card.
+        const next = [...play.coach.entries()].sort((a, b) => a[1] - b[1]).find(([cid]) => prompt.actionable.includes(cid) || prompt.selectable.includes(cid));
+        if (next) act({ kind: "card", id: next[0] });
+      } else if (k === "g" || k === "x") window.dispatchEvent(new CustomEvent("ct-pile", { detail: k === "g" ? "graveyard" : "exile" }));
+      else if (k === "t") setSide((x) => (x === "coach" ? "log" : "coach"));
+      else if (k === "h") setHints(!hints);
+      else return;
+      e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, ask]);
+  }, [playing, prompt, ask, state, advice, play, hints, info?.you]);
 
   passActRef.current = passAct;
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
@@ -872,6 +915,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <span className="text-sm text-[var(--muted)]">{info?.message ?? "Connecting…"}</span>
             )}
             <div className="ml-auto flex items-center gap-2 text-sm">
+              {playing && (
+                <button onClick={() => setKeysOpen((o) => !o)} className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" title="Keyboard shortcuts (?)">
+                  ⌨ Keys
+                </button>
+              )}
               <button onClick={toggleFull} className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" title="Full screen (F)">
                 {full ? "Exit full screen" : "⛶ Full screen"}
               </button>
@@ -1058,6 +1106,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           </div>
         </div>
         {ask && <AskDialog ask={ask} act={act} coach={hints ? coach : undefined} />}
+        {keysOpen && <KeysHelp onClose={() => setKeysOpen(false)} />}
         {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
         {notices.length > 0 && (
           <div className="fixed right-4 top-24 z-[60] w-[min(360px,calc(100vw-2rem))] space-y-1.5">
@@ -1147,6 +1196,15 @@ function Seat({
       setPile("graveyard");
     }
   }, [you, play?.delirium]);
+  useEffect(() => {
+    if (!you) return;
+    const on = (e: Event) => {
+      const kind = (e as CustomEvent<"graveyard" | "exile">).detail;
+      setPile((x) => (x === kind ? null : kind));
+    };
+    window.addEventListener("ct-pile", on);
+    return () => window.removeEventListener("ct-pile", on);
+  }, [you]);
   const gyTypes = p.graveyardTypes ?? [];
   const [pileCards, setPileCards] = useState(false);
   const bf = p.battlefield;
@@ -1532,6 +1590,44 @@ const MANA: Array<{ k: "W" | "U" | "B" | "R" | "G" | "C"; bg: string; fg: string
   { k: "C", bg: "#d9d6d0", fg: "#3b3935" },
 ];
 
+const SHORTCUTS: Array<[string, string]> = [
+  ["Space / Enter", "The main button: Next, Pass, Let it resolve, Attack, Block…"],
+  ["E", "End my turn"],
+  ["L", "Play a land (the one the Coach suggests)"],
+  ["C", "Play the Coach's next numbered card"],
+  ["Z  or  Ctrl+Z", "Undo"],
+  ["Y / N", "Answer Yes or No (pay 2 life, mill a card…)"],
+  ["K / M", "Keep or mulligan your opening hand"],
+  ["G / X", "Show or hide your graveyard / exile"],
+  ["T", "Switch the side panel: Coach or Game log"],
+  ["H", "Coach on or off"],
+  ["F", "Full screen"],
+  ["?", "This list (Esc closes it)"],
+];
+
+/** The keyboard shortcuts, as a small sheet you can open with ? or the Keys button. */
+function KeysHelp({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div role="dialog" aria-label="Keyboard shortcuts" className="w-[min(440px,100%)] rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-semibold">Keyboard shortcuts</h2>
+          <button onClick={onClose} className="text-sm text-[var(--muted)] hover:text-[var(--ink)]" aria-label="Close">✕</button>
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+          {SHORTCUTS.map(([k, what]) => (
+            <div key={k} className="contents">
+              <dt><kbd className="whitespace-nowrap rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 font-mono text-xs">{k}</kbd></dt>
+              <dd className="text-[var(--muted)]">{what}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-[var(--muted)]">Keys do nothing while you type in a box or a question is open. Each one only works when that action is possible.</p>
+      </div>
+    </div>
+  );
+}
+
 /** Your mana at a glance: one pip per mana maker, in its colors; tapped or summoning-sick ones are faded. */
 function ManaBar({ sources }: { sources: ManaSource[] }) {
   const fill = (colors: string[]) => {
@@ -1580,7 +1676,7 @@ function HandDock({ cards, span }: { cards: TableCard[]; span: number }) {
     <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1" style={{ gridColumn: `span ${span} / span ${span}` }}>
       <div className="flex items-baseline gap-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
         Your hand ({cards.length})
-        <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Faded: not now (the reason is on the card). Click to play.</span>
+        <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Faded: not now (the reason is on the card). Click to play, or press L for a land, C for the Coach's pick.</span>
       </div>
       {cards.length ? (
         <div className="flex items-end gap-2 overflow-x-auto pb-1.5 pt-1.5">
@@ -1724,7 +1820,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
                 onClick={() => act({ kind: "undo" })}
                 disabled={!prompt.undo.can}
                 className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm disabled:opacity-40"
-                title={prompt.undo.can ? "Take back your last action (Ctrl+Z)" : `Can't undo now${prompt.undo.why ? `: ${undoWhy(prompt.undo.why)}` : ""}. Forge can't go back past a draw, a mill, a shuffle or other random result, the start of a phase, or an opponent's action.`}
+                title={prompt.undo.can ? "Take back your last action (Z)" : `Can't undo now${prompt.undo.why ? `: ${undoWhy(prompt.undo.why)}` : ""}. Forge can't go back past a draw, a mill, a shuffle or other random result, the start of a phase, or an opponent's action.`}
               >
                 ↶ Undo
               </button>
@@ -1734,7 +1830,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
                 onClick={() => act({ kind: priority ? "endturn" : "cancel" })}
                 className={`rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm ${glow("cancel").className}`}
                 style={glow("cancel").style}
-                title={(priority ? "Pass until your turn ends" : `Forge: ${prompt.cancel.label}`) + glow("cancel").coach}
+                title={(priority ? "Pass until your turn ends (E)" : /keep your hand/i.test(prompt.message) ? "Mulligan (M)" : prompt.cancel.label === "No" ? "No (N)" : `Forge: ${prompt.cancel.label}`) + glow("cancel").coach}
               >
                 {ex.cancel}
               </button>

@@ -246,6 +246,10 @@ on** checkbox (remembered in this browser).
   the reason is clear, so one Forge hasn't caught up on yet isn't marked. Tags in the corner mark Landfall cards (and
   every land in hand while you control a landfall permanent, with what it triggers on hover) and Delirium cards
   ("Delirium 2/4", green when on).
+- **Keyboard shortcuts** (press `?` or the Keys button for the list): Space/Enter the main button, E end my turn,
+  L play a land (the Coach's pick), C play the Coach's next numbered card, Z undo, Y/N answer yes/no questions,
+  K/M keep or mulligan, G/X your graveyard/exile, T Coach or Game log, H Coach on/off, F full screen. Keys are ignored
+  while you type or a question dialog is open, and End my turn by key still gets the unspent-mana check.
 - **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
   you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
   an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.
