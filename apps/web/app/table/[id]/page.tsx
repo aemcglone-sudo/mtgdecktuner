@@ -8,7 +8,7 @@ import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, recommendPlays, reviewGame } from "@commander-tuner/core";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -546,6 +546,41 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advice, state?.turn]);
+  // The mana bar: every mana maker you control, and how much of it can still tap.
+  const mana = useMemo(() => {
+    if (!playing || !state || !adviceMap || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
+    const sources = manaSources(mine.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })), adviceMap, deckData?.identity ?? []);
+    const sum = (xs: ManaSource[]) => xs.reduce((n, x) => n + x.amount, 0);
+    return { sources, ready: sum(sources.filter((x) => x.ready)), total: sum(sources) };
+  }, [playing, state, adviceMap, info?.you, deckData?.identity]);
+  // Before you pass the turn with mana unspent and something still castable, the Coach asks once.
+  const unspent = useMemo(() => {
+    if (!hints || !mana?.ready || !state || !prompt || info?.you == null || state.activePlayer !== info.you || state.stack.length) return undefined;
+    if (!prompt.message.startsWith("Priority: You")) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const held = new Set((advice?.hold ?? []).map((h) => h.name));
+    const names = [...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name)).map((c) => c.name);
+    const castable = [...new Set(names)];
+    if (!castable.length) return undefined;
+    const main2 = /main.*(2|post)|postcombat|end of turn|^end/i.test(state.phase ?? "");
+    return { main2, text: `You still have ${mana.ready} mana unused and can cast ${castable.slice(0, 3).join(", ")}${castable.length > 3 ? ` and ${castable.length - 3} more` : ""}. It empties at the end of the turn.` };
+  }, [hints, mana, state, prompt, info?.you, advice]);
+  const [passCheck, setPassCheck] = useState<{ action: TableAction; text: string } | null>(null);
+  useEffect(() => setPassCheck(null), [prompt]);
+  // End my turn, or Next from your second main phase, goes through the check first.
+  const passAct = (a: TableAction) => {
+    if (unspent && !passCheck && (a.kind === "endturn" || (a.kind === "ok" && unspent.main2))) {
+      setPassCheck({ action: a, text: unspent.text });
+      return;
+    }
+    setPassCheck(null);
+    act(a);
+  };
+  const passActRef = useRef(passAct);
   const attackedOn = useRef<number | null>(null);
   const landsAtStart = useRef<{ turn: number; n: number } | null>(null);
   const checklist = useMemo<{ title: string; items: CheckItem[] } | undefined>(() => {
@@ -557,8 +592,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const ATTACK = PHASES.findIndex((ph) => ph.label === "Attack");
     const MAIN2 = PHASES.findIndex((ph) => ph.label === "End combat");
     // Untapped mana: lands, plus rocks and dorks (not summoning sick) that make mana.
-    const makesMana = (c: TableCard) => c.land || ((adviceMap?.get(c.name)?.producedMana.length ?? 0) > 0 && !(c.creature && c.sick));
-    const open = mine.filter((c) => !c.tapped && makesMana(c)).length;
+    const open = (mana?.ready ?? 0);
     const instants = (advice?.hold ?? []).map((h) => h.name);
 
     if (state.activePlayer !== me.id) {
@@ -634,7 +668,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     );
     return { title: "Your turn", items };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, state, prompt, info?.you, info?.status, turnPlan, advice, adviceMap]);
+  }, [playing, state, prompt, info?.you, info?.status, turnPlan, advice, mana]);
   // Record each decision for the after-game review: what the Coach said and what you did (even with the Coach off).
   const recorder = useGameRecorder({ tableId: id, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.millEarly ? undefined : coach?.mill, shock, attack: combat?.attack, block: combat?.block });
   onActRef.current = playing ? recorder.onAct : undefined;
@@ -657,7 +691,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       }
       if ((e.key === " " || e.key === "Enter") && prompt?.ok.enabled) {
         e.preventDefault();
-        act({ kind: "ok" });
+        passActRef.current({ kind: "ok" });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -665,6 +699,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, prompt, ask]);
 
+  passActRef.current = passAct;
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
@@ -836,7 +871,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
             <div className="space-y-1">
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={act} recent={recent[0]} coachPick={!hints || ask ? undefined : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPick={!hints || ask ? undefined : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
             {!wide && coachPanel}
             </div>
           ) : (
@@ -1439,6 +1474,35 @@ const MANA: Array<{ k: "W" | "U" | "B" | "R" | "G" | "C"; bg: string; fg: string
   { k: "C", bg: "#d9d6d0", fg: "#3b3935" },
 ];
 
+/** Your mana at a glance: one pip per mana maker, in its colors; tapped or summoning-sick ones are faded. */
+function ManaBar({ sources }: { sources: ManaSource[] }) {
+  const fill = (colors: string[]) => {
+    const cs = (colors.length ? colors : ["C"]).map((k) => MANA.find((m) => m.k === k)?.bg ?? "#ccc");
+    return cs.length === 1 ? cs[0] : `conic-gradient(${cs.map((c, i) => `${c} ${(i * 360) / cs.length}deg ${((i + 1) * 360) / cs.length}deg`).join(", ")})`;
+  };
+  const sorted = [...sources].sort((a, b) => Number(b.ready) - Number(a.ready));
+  const ready = sources.filter((x) => x.ready).reduce((n, x) => n + x.amount, 0);
+  const total = sources.reduce((n, x) => n + x.amount, 0);
+  const colors = ["W", "U", "B", "R", "G"].filter((k) => sources.some((x) => x.ready && x.colors.includes(k as Color)));
+  return (
+    <span className="flex items-center gap-1.5" aria-label={`Mana: ${ready} of ${total} untapped${colors.length ? `, can make ${colors.join(" ")}` : ""}`}>
+      <span className="text-[11px] text-[var(--muted)]">Mana <span className="font-semibold tabular-nums text-[var(--ink)]">{ready}</span>/{total}</span>
+      <span className="flex max-w-64 flex-wrap items-center gap-0.5">
+        {sorted.map((x, i) => (
+          <span
+            key={`${x.name}-${i}`}
+            className="relative inline-flex h-4 w-4 items-center justify-center rounded-full border text-[9px] font-bold"
+            style={{ background: fill(x.colors), borderColor: x.ready ? "var(--ink)" : "var(--line)", opacity: x.ready ? 1 : 0.3, color: "#222" }}
+            title={`${x.name}: ${x.colors.length ? x.colors.map((c) => `{${c}}`).join(" or ") : "{C}"}${x.amount > 1 ? ` ×${x.amount}` : ""}${x.ready ? "" : x.sick ? " (summoning sick)" : " (tapped)"}`}
+          >
+            {x.amount > 1 ? x.amount : ""}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 /** Forge's reason for no undo, in plain words. */
 function undoWhy(why: string): string {
   const w = why.replace(/\.$/, "");
@@ -1543,7 +1607,7 @@ function DeliriumMeter({ types }: { types: string[] }) {
   );
 }
 
-function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel" }) {
+function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick, mana, passCheck, onPassAnyway, onKeepPlaying }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
   const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
@@ -1581,6 +1645,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
           <div data-prompt="" data-mine={yourMove ? "" : undefined} className={`text-base leading-snug ${yourMove ? "font-semibold" : "text-[var(--muted)]"}`}>{title}</div>
           {ex?.hint ? <div className="text-xs text-[var(--muted)]">{ex.hint}</div> : recent ? <div className="truncate text-xs text-[var(--muted)]"><LogText line={recent} /></div> : null}
         </div>
+        {mana && mana.length > 0 && !finished && <ManaBar sources={mana} />}
         {pool.length > 0 && (
           <span className="flex items-center gap-1" title="Your floating mana: click one to spend it">
             <span className="text-[11px] text-[var(--muted)]">Mana</span>
@@ -1631,6 +1696,13 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
           <Link href="/play" className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]">Play again</Link>
         )}
       </div>
+      {passCheck && yourMove && (
+        <div role="alertdialog" aria-label="Unspent mana" className="mt-2 flex flex-wrap items-center gap-2 rounded-md border-2 px-2.5 py-1.5 text-sm" style={{ borderColor: "var(--warn)", background: "var(--coach-soft)" }}>
+          <span className="min-w-0 flex-1"><span className="font-semibold">Coach: </span>{passCheck}</span>
+          <button onClick={onKeepPlaying} className="rounded-md bg-[var(--accent)] px-3 py-1 text-sm font-semibold text-[var(--on-accent)]" autoFocus>Keep playing</button>
+          <button onClick={onPassAnyway} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-sm">Pass anyway</button>
+        </div>
+      )}
       {tray.length > 0 && yourMove && (
         <div className="mt-1.5">
           <div className="mb-0.5 text-[11px] text-[var(--muted)]">Click one to choose it:</div>

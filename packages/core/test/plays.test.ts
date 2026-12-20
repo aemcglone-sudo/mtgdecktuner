@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, parseCost, planOpening, recommendPlays } from "../src";
+import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, manaSources, parseCost, planOpening, recommendPlays } from "../src";
 
 const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
   name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
@@ -173,5 +173,23 @@ describe("play advice", () => {
     expect(t2.headline).toMatch(/Sabotender/);
     const low = adviseShock("Steam Vents", { turn: 2, hand: ["Steam Vents", "Sabotender"], battlefield: [{ name: "Forest" }], command: [], landPlayed: false, life: 4 }, cards, ["U", "R", "G"]);
     expect(low.close).toBe(true);
+  });
+});
+
+describe("manaSources", () => {
+  it("lists each mana maker with its colors and whether it can tap now", () => {
+    const s = manaSources(
+      [{ name: "Forest" }, { name: "Steam Vents", tapped: true }, { name: "Sol Ring" }, { name: "Llanowar Elves", sick: true }, { name: "Arcane Signet" }, { name: "Rhystic Study" }],
+      cards,
+      ["G", "U"],
+    );
+    expect(s.map((x) => [x.name, x.colors.join(""), x.amount, x.ready])).toEqual([
+      ["Forest", "G", 1, true],
+      ["Steam Vents", "UR", 1, false],
+      ["Sol Ring", "", 2, true],
+      ["Llanowar Elves", "G", 1, false],
+      ["Arcane Signet", "GU", 1, true],
+    ]);
+    expect(s.find((x) => x.name === "Llanowar Elves")?.sick).toBe(true);
   });
 });

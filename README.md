@@ -236,6 +236,11 @@ on** checkbox (remembered in this browser).
   Each line ticks itself off from the board as you play; after combat, a missed land drop, an uncast suggestion or
   unused mana turns amber. Mana kept open is fine when you're holding up an instant, and it says so. On an
   opponent's turn it lists what you can respond with and tells you when they attack you.
+- **Mana bar**: next to the prompt buttons, one pip per mana maker you control (lands, rocks, dorks) in its colors,
+  with "Mana 3/5" untapped of total; tapped and summoning-sick ones are faded, and hovering a pip names the card.
+  If you press End my turn (or Next from your second main phase) with mana unused and a spell still castable, the
+  Coach asks first ("You still have 3 mana unused and can cast …") with Keep playing / Pass anyway. Instants the
+  Coach says to hold up don't count. The warning follows the Coach on/off switch.
 - **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
   you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
   an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.

@@ -212,27 +212,46 @@ const fmtColors = (cost: Cost) =>
     .map(([c, n]) => `{${c}}`.repeat(n ?? 0))
     .join("") + cost.hybrid.map((h) => `{${h.join("/")}}`).join("");
 
+/** One permanent that makes mana: its colors, how much per tap, and whether it can tap now. */
+export interface ManaSource {
+  name: string;
+  colors: Color[];
+  amount: number;
+  /** Untapped and not a summoning-sick creature. */
+  ready: boolean;
+  tapped: boolean;
+  /** A creature that came in this turn (can't tap for mana yet). */
+  sick: boolean;
+}
+
+/** Every mana maker you control (lands, rocks, dorks), tapped or not, in battlefield order. */
+export function manaSources(battlefield: AdviceInput["battlefield"], cards: Map<string, AdviceCard>, identity: Color[] = []): ManaSource[] {
+  const out: ManaSource[] = [];
+  for (const p of battlefield) {
+    const c = cards.get(p.name);
+    if (!c) continue;
+    let src: Source | undefined;
+    let sick = false;
+    if (isLand(c)) {
+      if (isFetch(c)) src = { colors: identity, amount: 1 };
+      else if (c.producedMana.length) src = { colors: colorsOf(c, identity), amount: manaAmount(c) };
+    } else if (c.producedMana.length) {
+      src = { colors: colorsOf(c, identity), amount: manaAmount(c) };
+      sick = !!p.sick && /\bCreature\b/.test(c.typeLine);
+    }
+    if (src) out.push({ name: p.name, ...src, tapped: !!p.tapped, sick, ready: !p.tapped && !sick });
+  }
+  return out;
+}
+
 export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard>, identity: Color[] = []): Advice {
   const card = (n: string) => cards.get(n);
   const allowed = input.playable ? new Set(input.playable) : undefined;
   const ok = (n: string) => !allowed || allowed.has(n);
 
   // Mana this turn: untapped lands, rocks and non-sick creatures that make mana, plus the pool.
-  const base: Source[] = [];
-  const named: Array<Source & { name?: string }> = [];
-  for (const p of input.battlefield) {
-    const c = card(p.name);
-    if (!c || p.tapped) continue;
-    let src: Source | undefined;
-    if (isLand(c)) {
-      if (isFetch(c)) src = { colors: identity, amount: 1 };
-      else if (c.producedMana.length) src = { colors: colorsOf(c, identity), amount: manaAmount(c) };
-    } else if (c.producedMana.length && !(p.sick && /\bCreature\b/.test(c.typeLine))) src = { colors: colorsOf(c, identity), amount: manaAmount(c) };
-    if (src) {
-      base.push(src);
-      named.push({ ...src, name: p.name });
-    }
-  }
+  const named: Array<Source & { name?: string }> = manaSources(input.battlefield, cards, identity).filter((x) => x.ready);
+  const base: Source[] = named.map(({ colors, amount }) => ({ colors, amount }));
   for (const [k, v] of Object.entries(input.pool ?? {}))
     if (v > 0) {
       base.push({ colors: k === "C" ? [] : [k as Color], amount: v });
