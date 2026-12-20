@@ -6,6 +6,7 @@ import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableSta
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
+import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
 import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, recommendPlays, reviewGame } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -530,6 +531,110 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, prompt, deckData, hints, advice, combat, state, info?.you]);
+  // The turn checklist: what the Coach suggested at the start of your turn, then each item ticks off from the board.
+  const [turnPlan, setTurnPlan] = useState<{ turn: number; land?: string; casts: string[] } | null>(null);
+  useEffect(() => {
+    if (!advice || !state || state.activePlayer !== info?.you) return;
+    const steps = adviceSteps(advice);
+    if (!steps.length) return;
+    const casts = steps.filter((x) => !x.land).map((x) => x.name);
+    // The first suggestion of the turn, then any play the Coach adds as the turn goes (a land drop can open up a spell).
+    if (turnPlan?.turn !== state.turn) setTurnPlan({ turn: state.turn, land: steps.find((x) => x.land)?.name, casts });
+    else {
+      const extra = casts.filter((n) => !turnPlan.casts.includes(n));
+      if (extra.length) setTurnPlan({ ...turnPlan, casts: [...turnPlan.casts, ...extra] });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advice, state?.turn]);
+  const attackedOn = useRef<number | null>(null);
+  const landsAtStart = useRef<{ turn: number; n: number } | null>(null);
+  const checklist = useMemo<{ title: string; items: CheckItem[] } | undefined>(() => {
+    if (!playing || !state || info?.you == null || state.turn < 1 || info.status !== "running") return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
+    const idx = PHASES.findIndex((ph) => ph.key.test(state.phase ?? ""));
+    const ATTACK = PHASES.findIndex((ph) => ph.label === "Attack");
+    const MAIN2 = PHASES.findIndex((ph) => ph.label === "End combat");
+    // Untapped mana: lands, plus rocks and dorks (not summoning sick) that make mana.
+    const makesMana = (c: TableCard) => c.land || ((adviceMap?.get(c.name)?.producedMana.length ?? 0) > 0 && !(c.creature && c.sick));
+    const open = mine.filter((c) => !c.tapped && makesMana(c)).length;
+    const instants = (advice?.hold ?? []).map((h) => h.name);
+
+    if (state.activePlayer !== me.id) {
+      // Their turn: what you can still do.
+      const items: CheckItem[] = [];
+      const castable = me.hand.filter((c) => prompt?.actionable.includes(c.id) && !c.land).map((c) => c.name);
+      items.push(
+        castable.length
+          ? { key: "instant", label: `You can respond with ${castable.join(", ")}`, detail: `${open} mana open`, status: "todo" }
+          : { key: "instant", label: "Nothing to cast on their turn", detail: open ? `${open} mana open` : undefined, status: "skip" },
+      );
+      const attacked = state.players.some((p) => p.id !== me.id && p.battlefield.some((c) => c.attacking && (c.attackingPlayer == null || c.attackingPlayer === me.id)));
+      items.push(attacked ? { key: "block", label: "They're attacking you: choose blocks", detail: "the Coach pairs them up", status: "now" } : { key: "block", label: "Blocks", detail: "if they attack you, the Coach will say how to block", status: "skip" });
+      return { title: `${seatName(state.activePlayer ?? 0)}'s turn`, items };
+    }
+
+    const items: CheckItem[] = [];
+    // 1. Land drop(s).
+    const drops = Math.max(1, me.maxLandPlays ?? 1);
+    // Lands you control now against the start of your turn, in case Forge's own count lags behind.
+    const landsNow = mine.filter((c) => c.land).length;
+    if (landsAtStart.current?.turn !== state.turn) landsAtStart.current = { turn: state.turn, n: landsNow - (me.landsPlayed ?? 0) };
+    const played = Math.max(me.landsPlayed ?? 0, landsNow - landsAtStart.current.n);
+    const landInHand = me.hand.some((c) => c.land) || !!(me.libraryTop?.land && prompt?.actionable.includes(me.libraryTop.id));
+    const which = turnPlan?.turn === state.turn && turnPlan.land ? turnPlan.land : undefined;
+    items.push(
+      played >= drops
+        ? { key: "land", label: drops > 1 ? `Land drops made (${played} of ${drops})` : "Land drop made", status: "done" }
+        : landInHand
+          ? { key: "land", label: drops > 1 ? `Play a land (${played} of ${drops} so far)` : "Play a land", detail: which, status: idx >= MAIN2 && played === 0 ? "warn" : "todo" }
+          : { key: "land", label: played ? `Land drops: ${played} of ${drops}` : "No land to play", detail: played ? "no more lands in hand" : "none in hand", status: "skip" },
+    );
+    // 2. The Coach's plays for this turn, ticked off as each one leaves your hand.
+    const plan = turnPlan?.turn === state.turn ? turnPlan.casts : [];
+    if (plan.length) {
+      const inHand = [...me.hand.map((c) => c.name), ...me.command.map((c) => c.name), ...(me.libraryTop ? [me.libraryTop.name] : [])];
+      const left = [...inHand];
+      for (const n of plan) {
+        const k = left.indexOf(n);
+        if (k >= 0) left.splice(k, 1);
+        items.push({ key: `cast-${n}`, label: k >= 0 ? `Cast ${n}` : `Cast ${n}`, status: k >= 0 ? (idx >= MAIN2 ? "warn" : "todo") : "done" });
+      }
+    } else {
+      items.push({ key: "cast", label: "Spells", detail: "nothing worth casting yet: the Coach says when", status: "skip" });
+    }
+    // 3. Attack.
+    if (mine.some((c) => c.attacking)) attackedOn.current = state.turn;
+    const attacked = attackedOn.current === state.turn;
+    const ready = mine.some((c) => c.creature && (c.attacking || (!c.tapped && (!c.sick || c.keywords?.includes("Haste")) && !c.keywords?.includes("Defender"))));
+    items.push(
+      attacked
+        ? { key: "attack", label: "Attacked", status: "done" }
+        : idx > ATTACK && idx >= 0
+          ? { key: "attack", label: ready ? "No attack this turn" : "Attack", detail: ready ? undefined : "no creatures ready", status: "skip" }
+          : prompt && /to attack/i.test(prompt.message)
+            ? { key: "attack", label: "Declare attackers now", detail: "the numbered creatures", status: "now" }
+            : ready
+              ? { key: "attack", label: "Attack", detail: "the Coach says who and with what in combat", status: "todo" }
+              : { key: "attack", label: "Attack", detail: "no creatures ready", status: "skip" },
+    );
+    // 4. Mana: spend it, or keep it open on purpose.
+    const late = idx >= MAIN2;
+    const spendable = [...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id));
+    const planLeft = items.some((i) => i.key.startsWith("cast-") && i.status !== "done");
+    items.push(
+      open === 0
+        ? { key: "mana", label: "No mana left open", status: "done" }
+        : !spendable && !planLeft && !instants.length
+          ? { key: "mana", label: `${open} mana open`, detail: "nothing in hand to spend it on", status: "skip" }
+        : instants.length
+          ? { key: "mana", label: `${open} mana open`, detail: `fine if you're holding up ${instants.join(", ")}`, status: late ? "skip" : "todo" }
+          : { key: "mana", label: `${open} mana unused`, detail: late ? "it empties at end of turn" : "spend it if a play fits", status: late ? "warn" : "todo" },
+    );
+    return { title: "Your turn", items };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, state, prompt, info?.you, info?.status, turnPlan, advice, adviceMap]);
   // Record each decision for the after-game review: what the Coach said and what you did (even with the Coach off).
   const recorder = useGameRecorder({ tableId: id, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.millEarly ? undefined : coach?.mill, shock, attack: combat?.attack, block: combat?.block });
   onActRef.current = playing ? recorder.onAct : undefined;
@@ -623,6 +728,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               hints ? (
                 <CoachFrame className={wide ? "" : "max-h-[34vh] overflow-y-auto"} right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
                   <div className="min-w-0 text-sm">
+                    {checklist && <TurnChecklist title={checklist.title} items={checklist.items} />}
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
                     {ask && coach ? (

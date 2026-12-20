@@ -231,6 +231,11 @@ on** checkbox (remembered in this browser).
   graveyard or bottom, with the same reasons per card. **Set it up** arranges the list that way; you still press Done.
 - **Where it sits**: on wide screens the Coach has the right-hand column, with the game log one tab away (**Coach |
   Game log**); clicking a life change's cause switches to the log. On smaller screens it sits under the prompt.
+- **Turn checklist**: the top of the Coach box lists your turn: land drop (with the land to play, and "2 of 3" with
+  extra land plays), each spell the Coach suggests (including ones a land drop opens up), attack, and mana left open.
+  Each line ticks itself off from the board as you play; after combat, a missed land drop, an uncast suggestion or
+  unused mana turns amber. Mana kept open is fine when you're holding up an instant, and it says so. On an
+  opponent's turn it lists what you can respond with and tells you when they attack you.
 - **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
   you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
   an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.
