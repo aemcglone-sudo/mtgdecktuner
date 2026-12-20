@@ -355,6 +355,20 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const t = me?.libraryTop;
     return t && !prompt?.actionable.includes(t.id) ? t.name : undefined;
   }, [state, prompt, info?.you]);
+  // Delirium decks that play off the top (Muad'Dib and the like): how far you are from turning it on.
+  const deliriumNote = useMemo(() => {
+    if (!deckData || !state || info?.you == null) return undefined;
+    const text = (e: ResolvedEntry) => [e.card?.oracleText ?? "", ...(e.card?.faces.map((f) => f.oracleText ?? "") ?? [])].join("\n");
+    const topPlay = deckData.entries.find((e) => /delirium[^\n]*(play|cast)[^\n]*top card of your library/i.test(text(e)));
+    if (!topPlay) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const types = me.graveyardTypes ?? [];
+    const who = topPlay.card!.name.split(",")[0];
+    if (types.length >= 4) return { on: true, text: `Delirium is on (${types.join(", ")}): ${who} lets you play the top card of your library.` };
+    const need = 4 - types.length;
+    return { on: false, text: `Delirium ${types.length}/4${types.length ? ` (${types.join(", ")})` : ""}: ${need} more card type${need === 1 ? "" : "s"} in your graveyard and ${who} lets you play the top card of your library.` };
+  }, [deckData, state, info?.you]);
   // Keep or mulligan, when Forge asks. Each new seven seen at that question is one more mulligan.
   const hands = useRef<string[]>([]);
   const keepAdvice = useMemo(() => {
@@ -637,6 +651,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 <CoachFrame className="max-h-[34vh] overflow-y-auto" right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
                   <div className="min-w-0 text-sm">
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
+                    {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
                     {ask && coach ? (
                       <span>Advice for this question is in the dialog.</span>
                     ) : combat?.attack ? (
@@ -860,6 +875,16 @@ function Seat({
   const [showLife, setShowLife] = useState(false);
   const lifeDelta = pop?.delta ?? 0;
   const [pile, setPile] = useState<"graveyard" | "exile" | null>(null);
+  // Delirium decks: keep your graveyard open, since what's in it decides what you can do.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (you && play?.delirium && !autoOpened.current) {
+      autoOpened.current = true;
+      setPile("graveyard");
+    }
+  }, [you, play?.delirium]);
+  const gyTypes = p.graveyardTypes ?? [];
+  const [pileCards, setPileCards] = useState(false);
   const bf = p.battlefield;
   const attached = new Map<number, TableCard[]>();
   for (const c of bf) if (c.attachedTo !== undefined) attached.set(c.attachedTo, [...(attached.get(c.attachedTo) ?? []), c]);
@@ -950,17 +975,23 @@ function Seat({
         ) : you ? null : (
           <button className="hover:underline" onClick={() => setShowHand(!showHand)}>Hand {p.hand.length} {showHand ? "▾" : "▸"}</button>
         )}
-        <button className="hover:underline" onClick={() => setPile(pile === "graveyard" ? null : "graveyard")} title={p.graveyardTypes?.length ? `Card types: ${p.graveyardTypes.join(", ")}` : undefined}>Graveyard {p.graveyard.length}</button>
-        {you && play?.delirium && (
-          <span
-            className="font-semibold"
-            style={{ color: (p.graveyardTypes?.length ?? 0) >= 4 ? "var(--ok)" : undefined }}
-            title={`Delirium: four or more card types among cards in your graveyard. Now: ${p.graveyardTypes?.length ? p.graveyardTypes.join(", ") : "none"}.`}
-          >
-            Delirium {(p.graveyardTypes?.length ?? 0) >= 4 ? "on" : `${p.graveyardTypes?.length ?? 0}/4 types`}
-          </span>
-        )}
-        <button className="hover:underline" onClick={() => setPile(pile === "exile" ? null : "exile")}>Exile {p.exile.length}</button>
+        <button
+          className="rounded border border-[var(--line)] px-1.5 hover:border-[var(--ink)] hover:text-[var(--ink)]"
+          onClick={() => setPile(pile === "graveyard" ? null : "graveyard")}
+          aria-expanded={pile === "graveyard"}
+          title="Show the cards in this graveyard"
+        >
+          Graveyard {p.graveyard.length} {pile === "graveyard" ? "▾" : "▸"}
+        </button>
+        {you && play?.delirium && <DeliriumMeter types={gyTypes} />}
+        <button
+          className="rounded border border-[var(--line)] px-1.5 hover:border-[var(--ink)] hover:text-[var(--ink)]"
+          onClick={() => setPile(pile === "exile" ? null : "exile")}
+          aria-expanded={pile === "exile"}
+          title="Show the exiled cards"
+        >
+          Exile {p.exile.length} {pile === "exile" ? "▾" : "▸"}
+        </button>
         {p.commanders.map((c) => c.casts > 0 && <span key={c.name} title="Commander tax: {2} per previous cast">{c.name.split(",")[0]} cast {c.casts}×</span>)}
         {p.commanderDamage.map((d) => (
           <span key={d.from + d.fromPlayer} className="flex items-center gap-1" title={`Commander damage from ${d.from} (${seatName(d.fromPlayer)}); 21 loses`}>
@@ -1000,7 +1031,30 @@ function Seat({
         {(showHand || pile) && (
           <div className="rounded bg-[var(--bg)] p-1.5">
             {showHand && <Zone label={`Hand (${p.hand.length})`}><CardRow cards={p.hand} size="sm" empty="Empty" /></Zone>}
-            {pile && <Zone label={pile === "graveyard" ? "Graveyard (newest first)" : "Exile"}><CardRow cards={[...p[pile]].reverse()} size="sm" empty="Empty" /></Zone>}
+            {pile && (
+              <Zone
+                label={
+                  <span className="flex items-baseline gap-2">
+                    {pile === "graveyard" ? `Graveyard (newest first)${gyTypes.length ? ` · types: ${gyTypes.join(", ")}` : ""}` : "Exile"}
+                    {p[pile].length > 0 && (
+                      <button onClick={() => setPileCards(!pileCards)} className="font-normal normal-case text-[var(--accent)] hover:underline">{pileCards ? "Names only" : "Show cards"}</button>
+                    )}
+                  </span>
+                }
+              >
+                {pileCards ? (
+                  <CardRow cards={[...p[pile]].reverse()} size="sm" empty="Empty" />
+                ) : (
+                  // One compact line, so an open graveyard doesn't push your battlefield out of view.
+                  <div className="flex flex-wrap gap-1">
+                    {[...[...p[pile]].reverse().reduce((m, c) => m.set(c.name, [...(m.get(c.name) ?? []), c]), new Map<string, TableCard[]>())].map(([nm, cs]) => (
+                      <LandChip key={nm} name={nm} total={cs.length} tapped={0} ids={cs.map((c) => c.id)} />
+                    ))}
+                    {!p[pile].length && <span className="text-xs text-[var(--muted)]">Empty</span>}
+                  </div>
+                )}
+              </Zone>
+            )}
           </div>
         )}
         <div className="flex flex-wrap gap-x-4">
@@ -1276,6 +1330,31 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
 }
 
 /** What Forge is asking you now, in plain words, with what's on the stack, your floating mana and the buttons. */
+/** Card types that count toward delirium. */
+const DELIRIUM_TYPES = ["Artifact", "Battle", "Creature", "Enchantment", "Instant", "Kindred", "Land", "Planeswalker", "Sorcery"];
+
+/** Delirium at a glance: how many types are in your graveyard (of 4 needed), and which. */
+function DeliriumMeter({ types }: { types: string[] }) {
+  const on = types.length >= 4;
+  const have = DELIRIUM_TYPES.filter((t) => types.includes(t));
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded border px-1.5 font-semibold"
+      style={{ borderColor: on ? "var(--ok)" : "var(--line)", color: on ? "var(--ok)" : "var(--ink)" }}
+      title={`Delirium: four or more card types among the cards in your graveyard. ${have.length ? `You have ${have.join(", ")}.` : "Your graveyard has none yet."} Still missing: ${DELIRIUM_TYPES.filter((t) => !types.includes(t)).join(", ")}.`}
+      aria-label={`Delirium ${on ? "on" : `${types.length} of 4 types`}`}
+    >
+      Delirium {on ? "ON" : `${types.length}/4`}
+      <span className="inline-flex gap-0.5" aria-hidden>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="h-1.5 w-1.5 rounded-full" style={{ background: i < types.length ? (on ? "var(--ok)" : "var(--coach)") : "var(--line)" }} />
+        ))}
+      </span>
+      {have.length > 0 && <span className="font-normal text-[var(--muted)]">{have.join(" · ")}</span>}
+    </span>
+  );
+}
+
 function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel" }) {
   const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.

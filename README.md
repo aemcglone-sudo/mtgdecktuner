@@ -277,8 +277,11 @@ Forge plays each card's rules; the table shows what they let you see and do:
   Future Sight; Courser of Kruphix…), it appears face up on your side under **Top of library**. When you may also
   play it (Muad'Dib with delirium), it gets the green ring and the zone reads **Top of library: playable**: click it
   like a card in hand.
-- **Delirium**: if your deck has delirium cards, your seat shows **Delirium 2/4 types** (hover for the types in your
-  graveyard), turning to **Delirium on** at four card types. Hover **Graveyard** for its types in any game.
+- **Delirium**: if your deck has delirium cards, your seat shows **Delirium 2/4** with four dots and the card types
+  already in your graveyard (hover for the ones still missing), turning green as **Delirium ON** at four types. Your
+  graveyard stays open as one line of card names (hover one for the card, **Show cards** for the pictures). When a
+  card lets you play off the top with delirium (Muad'Dib), the Coach says how many more types you need, or that it's on.
+- **Graveyard** and **Exile** are buttons on every seat: click to see the cards, with the graveyard's card types.
 - **Hints** count a playable top card as one more card in hand ("Play Forest from the top of your library") and,
   when you can see it but not play it, show it above the suggestion.
 - Optional triggers such as Muad'Dib's landfall "you may mill a card" come up as a yes/no question.
