@@ -47,3 +47,4 @@ export * from "./advice/gamePlan";
 export * from "./advice/combat";
 export * from "./advice/review";
 export * from "./advice/shock";
+export * from "./advice/sylvan";

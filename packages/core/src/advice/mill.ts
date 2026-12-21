@@ -71,7 +71,7 @@ interface CardVerdict {
 }
 
 /** Is this one card better on top of your library (drawn next) or gone? */
-function judgeCard(name: string, input: Omit<MillInput, "cards" | "count">, cards: Map<string, AdviceCard>, toGrave: boolean, delirium: boolean, gy: Set<string>): CardVerdict {
+export function judgeCard(name: string, input: Omit<MillInput, "cards" | "count">, cards: Map<string, AdviceCard>, toGrave: boolean, delirium: boolean, gy: Set<string>): CardVerdict {
   const c = cards.get(name);
   const reasons: CardVerdict["reasons"] = [];
   let score = 0;

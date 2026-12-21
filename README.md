@@ -255,6 +255,11 @@ on** checkbox (remembered in this browser).
   stop; the rest pass on their own. Your choice is remembered in this browser. **Smart pass** (on by default) also
   passes a standard stop when you can't do anything there, the way Arena does, and says so briefly ("Passed Main 2:
   nothing to do"). Your first main phase, your own spells on the stack and stops you added yourself always hold.
+- **Sylvan Library**: the Coach walks you through Forge's four questions, with a step bar: draw two more (Yes,
+  almost always), which two of the three cards to choose (numbered on your hand: the one you don't choose is yours
+  free), whether to pay 4 life (asked once per chosen card; Yes only for a card you need soon, while your life stays
+  above a safe cushion based on what your opponents have on board), and which card to put back (if two go back, the
+  better one goes last so it's your next draw). The prompt bar also says each question in plain words.
 - **Shocklands** ("Do you want to pay 2 life?"): pay only if the untapped land lets you cast something this turn that
   you couldn't with it tapped (turn 1 with nothing to cast: don't pay). At 5 life or less it's a close call, and with
   an instant to hold up it says so. The Yes or No button glows; the game review counts life paid for nothing.

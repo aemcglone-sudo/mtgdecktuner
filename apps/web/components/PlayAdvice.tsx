@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Advice, type AdviceCard, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type KeepAdvice, type MillAdvice, type ResolvedEntry, type ShockAdvice, castableCost } from "@commander-tuner/core";
+import { type Advice, type AdviceCard, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type KeepAdvice, type MillAdvice, type ResolvedEntry, type ShockAdvice, type SylvanAdvice, castableCost } from "@commander-tuner/core";
 
 /** The deck's cards as the play advisor reads them (cost, types, text, mana, roles). Keyed by full name and front face. */
 export function adviceCards(entries: ResolvedEntry[], audit?: AuditReport): Map<string, AdviceCard> {
@@ -219,6 +219,83 @@ export function ShockBox({ land, advice }: { land: string; advice: ShockAdvice }
       <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--muted)]">
         {advice.reasons.map((r, i) => <li key={i}>{r}</li>)}
       </ul>
+    </div>
+  );
+}
+
+/** One Sylvan Library step, as Forge asks it. */
+export type SylvanStep =
+  | { step: "draw"; draw: { draw: boolean; headline: string; reasons: Array<{ tone: string; text: string }> } }
+  | { step: "choose" | "order" | "pay" | "back"; advice?: SylvanAdvice; n?: number; pay?: boolean; pick?: string };
+
+/** Sylvan Library, walked through Forge's questions: draw two, choose two, pay 4 life or put back, and in what order. */
+export function SylvanBox({ s }: { s: SylvanStep }) {
+  const a = s.step === "draw" ? undefined : s.advice;
+  const n = s.step === "draw" ? 0 : (s.n ?? 0);
+  const steps = [
+    ["draw", "Draw 2 more?"],
+    ["choose", "Choose 2 to pay for or put back"],
+    ["pay", "Pay 4 life? (asked once per card)"],
+    ["back", "Put back on top"],
+  ] as const;
+  const at = s.step === "order" ? 1 : steps.findIndex(([k]) => k === s.step);
+  const now =
+    s.step === "draw"
+      ? s.draw.headline
+      : !a
+        ? "Sylvan Library: follow Forge's questions below."
+        : s.step === "choose"
+          ? a.choose.includes(a.keep)
+            ? `Select ${a.choose.map((x) => (x === a.keep ? `one ${x}` : x)).join(" and ")} (the numbered cards). That keeps the other ${a.keep} for free.`
+            : `Select ${a.choose.join(" and ")} (the numbered cards). That keeps ${a.keep} for free.`
+          : s.step === "order"
+            ? `Any order works: Forge asks about paying next, then which card goes back.`
+            : s.step === "pay"
+              ? s.pay
+                ? `Yes: pay 4 life${a.pay.length === 2 ? (n === 0 ? " (1 of 2)" : " (2 of 2)") : ""} to keep ${a.pay[n] ?? a.pay[0]}.`
+                : a.pay.length
+                  ? `No: you've paid for ${a.pay.join(" and ")}; ${a.back.join(" and ")} goes back.`
+                  : `No: put it back instead of paying 4 life.`
+              : s.pick
+                ? `Put back ${s.pick} (numbered)${a.back.length === 2 && s.pick === a.back[0] ? `; ${a.back[1] === a.back[0] ? "the other one" : a.back[1]} goes back after it and ends up on top as your next draw` : ""}.`
+                : "Put back the card you need least.";
+  const yesNo = s.step === "draw" ? s.draw.draw : s.step === "pay" && a ? !!s.pay : undefined;
+  return (
+    <div className="space-y-1.5 text-sm" aria-label="Sylvan Library advice">
+      <ol className="flex flex-wrap gap-1 text-[11px]">
+        {steps.map(([k, label], i) => (
+          <li key={k} className={`rounded px-1.5 py-0.5 ${i === at ? "bg-[var(--coach)] font-semibold text-white" : i < at ? "text-[var(--muted)] line-through" : "text-[var(--muted)]"}`}>
+            {i + 1}. {label}
+          </li>
+        ))}
+      </ol>
+      <p className="font-semibold">
+        {now}
+        {yesNo !== undefined && <span className="font-normal text-[var(--muted)]"> The {yesNo ? "Yes" : "No"} button is glowing.</span>}
+      </p>
+      {a && (
+        <>
+          <p className="text-xs"><span className="font-semibold">Plan:</span> {a.headline}</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--muted)]">
+            {a.reasons.map((r, i) => <li key={i} style={{ color: r.tone === "bad" ? "var(--bad)" : undefined }}>{r.text}</li>)}
+          </ul>
+          <details className="text-xs">
+            <summary className="cursor-pointer text-[var(--muted)]">Why each card</summary>
+            {Object.entries(a.why).map(([name, rs]) => (
+              <div key={name} className="mt-1">
+                <span className="font-semibold">{name}</span>{" "}
+                <span className="text-[var(--muted)]">→ {name === a.keep ? "keep (free)" : a.pay.includes(name) ? "pay 4 life" : "put back"}</span>
+                <ul className="list-disc pl-5 text-[var(--muted)]">{rs.map((r, i) => <li key={i}>{r.text}</li>)}</ul>
+              </div>
+            ))}
+          </details>
+        </>
+      )}
+      {s.step === "draw" && (
+        <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--muted)]">
+          {s.draw.reasons.map((r, i) => <li key={i}>{r.text}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

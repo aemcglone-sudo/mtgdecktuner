@@ -7,8 +7,8 @@ import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
-import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, castBlocker, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
+import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, SylvanBox, type SylvanStep, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -398,6 +398,54 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const t = me?.libraryTop;
     return t && !prompt?.actionable.includes(t.id) ? t.name : undefined;
   }, [state, prompt, info?.you]);
+  // Sylvan Library, through Forge's questions. The plan is made when Forge shows the three cards drawn this turn,
+  // and kept for the questions after (pay 4 life, which card goes back).
+  const sylvanPlan = useRef<{ turn: number; advice: SylvanAdvice } | null>(null);
+  const sylvanPays = useRef<{ turn: number; seqs: number[] }>({ turn: -1, seqs: [] });
+  const sylvan = useMemo<SylvanStep | undefined>(() => {
+    if (!adviceMap || !deckData || !state || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const onStack = state.stack.some((x) => x.player === me.id && x.card === "Sylvan Library");
+    const msg = prompt?.message ?? "";
+    const fromSylvan = /^Sylvan Library/.test(msg) || prompt?.cardName === "Sylvan Library";
+    const plan = sylvanPlan.current?.turn === state.turn ? sylvanPlan.current.advice : undefined;
+    if (ask?.kind === "order" && /card order/i.test(ask.title) && onStack) return { step: "order", advice: plan };
+    if (ask || !prompt) return undefined;
+    if (onStack && /^Draw 2 Card\(s\)\?/i.test(msg)) return { step: "draw", draw: adviseSylvanDraw({ library: me.library, life: me.life }) };
+    if (fromSylvan && /choose a card/i.test(msg) && (prompt.min ?? 0) === 2 && prompt.cards?.length) {
+      const opp = state.players.filter((p) => p.id !== me.id && !p.lost);
+      const threat = opp.reduce((n, p) => n + p.battlefield.filter((c) => c.creature).reduce((k, c) => k + Math.max(0, c.power ?? 0), 0), 0);
+      const advice = adviseSylvan(
+        {
+          drawn: prompt.cards.map((c) => c.name),
+          life: me.life,
+          threat,
+          library: me.library,
+          graveyardTypes: me.graveyardTypes ?? [],
+          hand: me.hand.map((c) => c.name),
+          battlefield: me.battlefield.filter((c) => c.controller == null || c.controller === me.id).map((c) => c.name),
+          deck: deckData.entries.filter((e) => e.card).map((e) => e.card!.name),
+          turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
+        },
+        adviceMap,
+      );
+      sylvanPlan.current = { turn: state.turn, advice };
+      return { step: "choose", advice };
+    }
+    if (onStack && /pay 4 life/i.test(msg)) {
+      const seen = sylvanPays.current.turn === state.turn ? sylvanPays.current : (sylvanPays.current = { turn: state.turn, seqs: [] });
+      if (!seen.seqs.includes(prompt.seq)) seen.seqs.push(prompt.seq);
+      const n = seen.seqs.indexOf(prompt.seq);
+      return { step: "pay", advice: plan, n, pay: plan ? n < plan.pay.length : false };
+    }
+    if (fromSylvan && /select a card from your hand/i.test(msg)) {
+      const names = (prompt.cards ?? []).map((c) => c.name);
+      const pick = plan?.back.find((n) => names.includes(n)) ?? (plan ? names.find((n) => !plan.pay.includes(n) && n !== plan.keep) : undefined);
+      return { step: "back", advice: plan, pick, n: plan ? plan.back.length - plan.back.filter((n) => names.includes(n)).length : 0 };
+    }
+    return undefined;
+  }, [adviceMap, deckData, state, prompt, ask, info?.you]);
   // Shocklands: "Do you want to pay 2 life?" as the land enters.
   const shock = useMemo(() => {
     if (!adviceMap || !deckData || !state || !prompt || info?.you == null || !/pay 2 life/i.test(prompt.message) || !/^yes$/i.test(prompt.ok.label)) return undefined;
@@ -604,6 +652,18 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         }
       });
     }
+    // Sylvan Library: number the two cards to choose, or the one to put back.
+    if (hints && sylvan && prompt?.cards?.length && (sylvan.step === "choose" || sylvan.step === "back") && sylvan.advice) {
+      const want = sylvan.step === "choose" ? sylvan.advice.choose : sylvan.pick ? [sylvan.pick] : [];
+      const used = new Set<number>();
+      want.forEach((n, i) => {
+        const c = prompt.cards!.find((x) => x.name === n && !used.has(x.id) && !prompt.chosen.includes(x.id));
+        if (c) {
+          used.add(c.id);
+          coach.set(c.id, i + 1);
+        }
+      });
+    }
     // In combat the coach numbers attackers, or pairs each blocker with its attacker under one number.
     let coachPlayer: number | undefined;
     if (hints && combat?.attack) {
@@ -617,7 +677,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer, hand: handNotes };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you, handNotes]);
+  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you, handNotes, sylvan]);
   // The turn checklist: what the Coach suggested at the start of your turn, then each item ticks off from the board.
   const [turnPlan, setTurnPlan] = useState<{ turn: number; land?: string; casts: string[] } | null>(null);
   useEffect(() => {
@@ -930,7 +990,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               hints ? (
                 <CoachFrame className={wide ? "" : "max-h-[34vh] overflow-y-auto"} right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
                   <div className="min-w-0 text-sm">
-                    {checklist && <TurnChecklist title={checklist.title} items={checklist.items} />}
+                    {checklist && !sylvan && <TurnChecklist title={checklist.title} items={checklist.items} />}
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
                     {ask && coach ? (
@@ -939,6 +999,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                       <AttackBox advice={combat.attack} />
                     ) : combat?.block ? (
                       <BlockBox advice={combat.block} />
+                    ) : sylvan ? (
+                      <SylvanBox s={sylvan} />
                     ) : shock ? (
                       <ShockBox land={shock.land} advice={shock.advice} />
                     ) : coach?.mill ? (
@@ -1052,7 +1114,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
             <div className="space-y-1">
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPick={!hints || ask ? undefined : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
             {!wide && coachPanel}
             </div>
           ) : (
@@ -1853,6 +1915,14 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
     };
   }
   const text = lines.join(" · ");
+  // Sylvan Library's questions, in plain words.
+  const sylvan = state?.stack.some((x) => x.card === "Sylvan Library" && x.player === youId) || /^Sylvan Library/.test(prompt.message);
+  if (sylvan) {
+    if (/^Draw 2 Card/i.test(text)) return { title: "Sylvan Library: draw two more cards?", hint: "You'll then keep one of the three for free; the other two cost 4 life each or go back on top.", ok: "Yes, draw 2", cancel: "No" };
+    if (/choose a card/i.test(text)) return { title: "Sylvan Library: choose 2 of the 3 cards you drew", hint: "Click two cards in your hand. Each one you choose costs 4 life or goes back on top; the one you don't choose is yours for free.", ok: prompt.ok.label, cancel: prompt.cancel.label };
+    if (/pay 4 life/i.test(text)) return { title: "Sylvan Library: pay 4 life to keep a card?", hint: "Asked once for each chosen card. No puts one back on top instead; you pick which one next.", ok: "Yes, pay 4 life", cancel: "No, put one back" };
+    if (/select a card from your hand/i.test(text)) return { title: "Sylvan Library: choose a card to put back on top", hint: "If two go back, the second one you pick ends up on top: your next draw.", ok: prompt.ok.label, cancel: prompt.cancel.label };
+  }
   if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (click an opponent's name first to pick who). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
   if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Click an attacking creature (red ring), then one of your creatures to block it. Press Block when done, or with none chosen to take the damage.", ok: "Block", cancel: prompt.cancel.label };
   if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
