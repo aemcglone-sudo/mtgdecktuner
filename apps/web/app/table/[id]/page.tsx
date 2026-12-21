@@ -1931,6 +1931,34 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
   return { title: lines.at(-1) ?? text, hint: lines.slice(0, -1).join(" · "), ok: prompt.ok.label, cancel: prompt.cancel.label };
 }
 
+/** Text with card names you can hover for a preview of the card (dotted underline). */
+function HoverNames({ text, names }: { text: string; names: string[] }) {
+  const preview = useCardPreview();
+  const known = [...new Set(names)].filter((n) => preview?.images.has(n)).sort((a, b) => b.length - a.length);
+  if (!preview || !known.length) return <>{text}</>;
+  const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(${known.map(esc).join("|")})`, "g");
+  return (
+    <>
+      {text.split(re).map((part, i) =>
+        known.includes(part) ? (
+          <span
+            key={i}
+            className="cursor-help underline decoration-dotted underline-offset-4"
+            onMouseEnter={(e) => preview.show(part, e.clientX, e.clientY, e.currentTarget as Element)}
+            onMouseMove={(e) => preview.move(e.clientX, e.clientY)}
+            onMouseLeave={preview.hide}
+          >
+            {part}
+          </span>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 /** What Forge is asking you now, in plain words, with what's on the stack, your floating mana and the buttons. */
 /** Card types that count toward delirium. */
 const DELIRIUM_TYPES = ["Artifact", "Battle", "Creature", "Enchantment", "Instant", "Kindred", "Land", "Planeswalker", "Sorcery"];
@@ -1970,6 +1998,8 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
   const title = finished ?? (!live ? "Game over." : ex ? ex.title : who ? `${who} is thinking…` : "Waiting for the other players…");
   const pool = Object.entries(you?.manaPool ?? {});
   const stack = state?.stack ?? [];
+  // Card names the prompt can mention: what's on the stack, the card Forge is asking about, and the cards offered.
+  const promptNames = [...stack.map((x) => x.card), prompt?.cardName, ...(prompt?.cards ?? []).map((c) => c.name)].filter((n): n is string => !!n);
   // A normal "you have priority" prompt: there Forge's Cancel means "undo, else end the turn", so the buttons say which.
   const priority = !!prompt && prompt.message.startsWith("Priority: You");
   return (
@@ -1992,8 +2022,8 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <div data-prompt="" data-mine={yourMove ? "" : undefined} className={`text-base leading-snug ${yourMove ? "font-semibold" : "text-[var(--muted)]"}`}>{title}</div>
-          {ex?.hint ? <div className="text-xs text-[var(--muted)]">{ex.hint}</div> : recent ? <div className="truncate text-xs text-[var(--muted)]"><LogText line={recent} /></div> : null}
+          <div data-prompt="" data-mine={yourMove ? "" : undefined} className={`text-base leading-snug ${yourMove ? "font-semibold" : "text-[var(--muted)]"}`}><HoverNames text={title} names={promptNames} /></div>
+          {ex?.hint ? <div className="text-xs text-[var(--muted)]"><HoverNames text={ex.hint} names={promptNames} /></div> : recent ? <div className="truncate text-xs text-[var(--muted)]"><LogText line={recent} /></div> : null}
         </div>
         {mana && mana.length > 0 && !finished && <ManaBar sources={mana} />}
         {pool.length > 0 && (
