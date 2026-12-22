@@ -34,6 +34,8 @@ export interface TableState {
     name: string;
     life: number;
     poison: number;
+    /** Other counters on the player (rad, energy, experience, tickets), by Forge's name for them. */
+    counters?: Record<string, number>;
     lost: boolean;
     library: number;
     hand: TableCard[];

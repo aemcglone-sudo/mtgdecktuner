@@ -245,6 +245,10 @@ public final class Spectate {
             m.put("name", p.getName());
             m.put("life", p.getLife());
             m.put("poison", p.getPoisonCounters());
+            // Other counters on the player: rad, energy, experience, tickets…
+            Map<String, Object> pc = new LinkedHashMap<>();
+            for (var e : p.getCounters().entrySet()) if (e.getCount() > 0 && !"POISON".equalsIgnoreCase(String.valueOf(e.getElement()))) pc.put(String.valueOf(e.getElement()), e.getCount());
+            if (!pc.isEmpty()) m.put("counters", pc);
             m.put("lost", p.hasLost());
             m.put("library", p.getCardsIn(ZoneType.Library).size());
             boolean seen = viewer == null || viewer == p.getId();

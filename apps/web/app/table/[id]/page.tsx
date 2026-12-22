@@ -504,6 +504,38 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     );
     return { land, advice };
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  // Rad counters: what the next rad trigger will do to you, then what it did.
+  const radStart = useRef<{ turn: number; rad: number; life: number; gy: number; done?: string } | null>(null);
+  const radNote = useMemo(() => {
+    if (!state || info?.you == null) return undefined;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return undefined;
+    const rad = radCount(me);
+    const mine = state.activePlayer === me.id;
+    const phase = state.phase ?? "";
+    const beforeMain = mine && /untap|upkeep|draw/i.test(phase);
+    // Remember your rad, life and graveyard when your turn starts, to report what the trigger did.
+    if (mine && (radStart.current?.turn !== state.turn)) radStart.current = { turn: state.turn, rad, life: me.life, gy: me.graveyard.length };
+    const start = mine && radStart.current?.turn === state.turn ? radStart.current : undefined;
+    if (start && start.rad > 0 && !beforeMain && !start.done && (rad !== start.rad || me.graveyard.length > start.gy) && !state.stack.some((x) => /rad counter/i.test(x.text))) {
+      const milled = Math.min(start.rad, me.graveyard.length - start.gy);
+      const lost = start.rad - rad;
+      start.done = `Rad trigger: you milled ${milled} card${milled === 1 ? "" : "s"}, lost ${lost} life and removed ${lost} rad counter${lost === 1 ? "" : "s"}${rad ? ` (${rad} left)` : ""}.`;
+    }
+    if (start?.done) return { on: false, text: start.done };
+    if (!rad) return undefined;
+    // Share of nonland cards in your deck: each one milled costs 1 life.
+    let total = 0;
+    let nonland = 0;
+    for (const e of deckData?.entries ?? []) {
+      total += e.quantity;
+      if (!/\bLand\b/.test(e.card?.typeLine ?? "")) nonland += e.quantity;
+    }
+    const share = total ? nonland / total : 0.6;
+    const loss = Math.round(rad * share);
+    const when = beforeMain || state.stack.some((x) => /rad counter/i.test(x.text)) ? "at your main phase this turn" : "at the start of your next main phase";
+    return { on: true, text: `☢ Rad ${rad}: ${when} you mill ${rad} and lose 1 life for each nonland card milled (about ${loss}; ${Math.round(share * 100)}% of your deck isn't land), removing that many counters. Milled cards feed your graveyard.` };
+  }, [state, info?.you, deckData]);
   // Delirium decks that play off the top (Muad'Dib and the like): how far you are from turning it on.
   const deliriumNote = useMemo(() => {
     if (!deckData || !state || info?.you == null) return undefined;
@@ -719,6 +751,25 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         coach.set(b.blocker.id, i + 1);
         coach.set(b.attacker.id, i + 1);
       });
+    }
+    // Targets for rad and +1/+1 counter effects (Wise Mothman and the like).
+    if (hints && me && state && prompt && !combat?.attack && !combat?.block) {
+      const about = [...state.stack.map((x) => x.text), prompt.message].join("\n");
+      // Rad counters on a target player: the opponent lowest on life, who is closest to dying to the life loss.
+      if (prompt.players.length && /rad counter/i.test(about)) {
+        const opp = state.players.filter((p) => prompt.players.includes(p.id) && p.id !== me.id && !p.lost).sort((a, b) => a.life - b.life)[0];
+        if (opp) coachPlayer = opp.id;
+      }
+      // +1/+1 counters on target creatures: your own, biggest fliers and attackers first.
+      const pickable = [...prompt.targets, ...prompt.selectable];
+      if (pickable.length && /\+1\/\+1 counter/i.test(about)) {
+        const mine = me.battlefield.filter((c) => c.creature && pickable.includes(c.id) && !prompt.chosen.includes(c.id));
+        const rank = (c: TableCard) => (c.keywords?.includes("Flying") ? 100 : 0) + (c.sick ? 0 : 10) + (c.power ?? 0);
+        // "up to X": Forge gives X as "[Amount: N]" in the ability's text.
+        const amount = Number(/\+1\/\+1 counter[^\n]*\[Amount: (\d+)\]/i.exec(about)?.[1] ?? NaN);
+        const n = Number.isFinite(amount) ? amount : prompt.max > 0 && prompt.max < 50 ? prompt.max : mine.length;
+        mine.sort((a, b) => rank(b) - rank(a)).slice(0, Math.max(1, n)).forEach((c, i) => coach.set(c.id, i + 1));
+      }
     }
     return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer, hand: handNotes };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1063,6 +1114,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   <div className="min-w-0 text-sm">
                     {checklist && !sylvan && !(focus && checklist.items.every((i) => i.status === "done" || i.status === "skip")) && <TurnChecklist title={checklist.title} items={checklist.items} compact={focus} />}
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
+                    {radNote && <div className="mb-0.5 text-xs" style={{ color: radNote.on ? "var(--warn)" : "var(--muted)" }}>{radNote.text}</div>}
                     {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
                     {ask && coach ? (
                       <span>Advice for this question is in the dialog.</span>
@@ -1373,6 +1425,19 @@ function useWide(): boolean {
   return wide;
 }
 
+/** Counters on players, how they look, and what they do. */
+const PLAYER_COUNTERS: Array<{ key: RegExp; icon: string; label: string; color?: string; help: string }> = [
+  { key: /^rad/i, icon: "☢", label: "rad", color: "var(--warn)", help: "At the start of their precombat main phase they mill that many cards, then lose 1 life and remove one rad counter for each nonland card milled." },
+  { key: /^energy/i, icon: "⚡", label: "energy", help: "Paid by cards that spend energy ({E})." },
+  { key: /^experience/i, icon: "★", label: "experience", help: "Counted by the cards that care about experience." },
+  { key: /^ticket/i, icon: "🎟", label: "ticket", help: "Spent on cards that cost tickets." },
+];
+
+/** Rad counters on a player. */
+function radCount(p: { counters?: Record<string, number> }): number {
+  return Object.entries(p.counters ?? {}).find(([k]) => /^rad/i.test(k))?.[1] ?? 0;
+}
+
 function Dot({ seat }: { seat: number }) {
   return <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: SEAT_COLORS[seat % 4] }} />;
 }
@@ -1561,6 +1626,14 @@ function Seat({
             {p.life}
           </button>
           {p.poison > 0 && <span className="text-xs text-[var(--ok)]" title="Poison counters">☠{p.poison}</span>}
+          {Object.entries(p.counters ?? {}).map(([k, v]) => {
+            const c = PLAYER_COUNTERS.find((x) => x.key.test(k)) ?? { icon: "●", label: k.toLowerCase(), help: "", color: undefined };
+            return (
+              <span key={k} className="rounded px-1 text-xs font-semibold tabular-nums" style={{ background: "var(--accent-soft)", color: c.color }} title={`${v} ${c.label} counter${v === 1 ? "" : "s"}. ${c.help}`}>
+                {c.icon}{v}
+              </span>
+            );
+          })}
         </span>
       </div>
       <div className="flex flex-wrap gap-x-2.5 px-2.5 pt-0.5 text-[11px] text-[var(--muted)]">

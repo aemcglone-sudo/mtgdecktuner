@@ -261,6 +261,11 @@ on** checkbox (remembered in this browser).
   what's left to do, and the hand and Coach drop their help text.
 - **Choosing a player**: when you attack with several opponents, or a spell or ability targets a player, buttons under
   the prompt list each player with their life; the one you're attacking is marked, and the Coach's pick glows.
+- **Rad, energy and other player counters**: each player's counters show next to their life (☢ rad, ⚡ energy, ★
+  experience, 🎟 tickets), with what they do in the tooltip. With rad counters on you, the Coach says what the next rad
+  trigger will do (mill N, lose about N × your deck's nonland share), then reports what it did. When an effect gives a
+  target player rad counters it glows the opponent lowest on life; for +1/+1 counters on "up to X target creatures"
+  (The Wise Mothman) it numbers your own creatures, fliers and ready attackers first.
 - **Retrace (and Six)**: graveyard cards you can cast with retrace show in a "Castable from graveyard" row, and the Coach
   plans them with your hand: it keeps your land drop first, then spends spare land cards as retrace fuel ("cast Grizzly
   Bears from your graveyard (discard Forest)"). It explains Forge's "optional costs" question (pick Retrace), numbers the
