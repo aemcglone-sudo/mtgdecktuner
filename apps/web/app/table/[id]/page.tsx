@@ -752,6 +752,24 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         coach.set(b.attacker.id, i + 1);
       });
     }
+    // Any other target: hurtful effects go on an opponent's best permanent, helpful ones on your own best creature.
+    if (hints && me && state && isTargeting(prompt) && !coach.size && coachPlayer === undefined) {
+      const about = [...state.stack.map((x) => x.text), prompt!.message].join("\n");
+      if (!/\+1\/\+1 counter/i.test(about)) {
+        const all = state.players.flatMap((p) => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.hand].map((c) => ({ c, owner: p.id })));
+        const pool = all.filter((x) => targetIds(prompt!).includes(x.c.id) && !prompt!.chosen.includes(x.c.id));
+        const hurt = harmful(about);
+        const side = pool.filter((x) => (hurt ? x.owner !== me.id : x.owner === me.id));
+        const worth = (c: TableCard) => (c.commander ? 50 : 0) + (c.creature ? 2 * (c.power ?? 0) + (c.toughness ?? 0) : 0) + (c.land ? -20 : 10) + (c.token ? -3 : 0);
+        const pick = side.sort((a, b) => worth(b.c) - worth(a.c))[0];
+        // A land or token isn't worth a removal spell more than the opponent's face; nothing else, go face.
+        if (pick && (!hurt || worth(pick.c) > 0 || !prompt!.players.length)) coach.set(pick.c.id, 1);
+        else if (hurt && prompt!.players.length) {
+          const opp = state.players.filter((p) => prompt!.players.includes(p.id) && p.id !== me.id && !p.lost).sort((a, b) => a.life - b.life)[0];
+          if (opp) coachPlayer = opp.id;
+        }
+      }
+    }
     // Targets for rad and +1/+1 counter effects (Wise Mothman and the like).
     if (hints && me && state && prompt && !combat?.attack && !combat?.block) {
       const about = [...state.stack.map((x) => x.text), prompt.message].join("\n");
@@ -947,6 +965,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       if (mod) return;
       // Space and Enter press the main button, unless a button has focus (then the browser presses that one).
       if ((e.key === " " || e.key === "Enter") && !el?.closest("button")) {
+        // Never skip a target by accident: with nothing chosen, press "No target" with the mouse.
+        if (isTargeting(prompt) && !prompt!.chosen.length) {
+          e.preventDefault();
+          return;
+        }
         if (prompt?.ok.enabled) {
           e.preventDefault();
           passActRef.current({ kind: "ok" });
@@ -1117,7 +1140,17 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {radNote && <div className="mb-0.5 text-xs" style={{ color: radNote.on ? "var(--warn)" : "var(--muted)" }}>{radNote.text}</div>}
                     {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
-                    {ask && coach ? (
+                    {isTargeting(prompt) ? (
+                      <span>
+                        {(() => {
+                          const pid = [...(play?.coach?.entries() ?? [])].find(([, n]) => n === 1)?.[0];
+                          const c = pid === undefined ? undefined : state?.players.flatMap((p) => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.hand].map((x) => ({ x, p }))).find((y) => y.x.id === pid);
+                          if (c) return <><b>Target {c.x.name}</b> ({c.p.id === info?.you ? "yours" : seatName(c.p.id)}): numbered 1 under “Targets”.</>;
+                          if (play?.coachPlayer != null) return <><b>Target {seatName(play.coachPlayer)}</b>: nothing of theirs is worth it more, and they're lowest on life. Their button glows.</>;
+                          return "Choose a target under “Targets”, or press No target if it's optional and nothing is worth it.";
+                        })()}
+                      </span>
+                    ) : ask && coach ? (
                       <span>Advice for this question is in the dialog.</span>
                     ) : combat?.attack ? (
                       <AttackBox advice={combat.attack} />
@@ -1424,6 +1457,17 @@ function useWide(): boolean {
     return () => q.removeEventListener("change", on);
   }, []);
   return wide;
+}
+
+/** A prompt asking you to choose targets for a spell or ability (Forge: "Select targets…", "target permanent…"). */
+function isTargeting(prompt: TablePrompt | null | undefined): boolean {
+  return !!prompt && (prompt.targets.length > 0 || prompt.selectable.length > 0 || prompt.players.length > 0) && /target/i.test(prompt.message) && !/to (attack|block)/i.test(prompt.message);
+}
+
+/** Does this ability hurt what it targets (exile, destroy, damage, bounce, tap, shrink, steal)? Else it helps. */
+function harmful(text: string): boolean {
+  if (/\+1\/\+1 counter|untap target|gains? (hexproof|indestructible|protection)|target creature (you control )?gets \+/i.test(text)) return false;
+  return /exile|destroy|damage|return[^.]*to (its|their) owner|tap target|gets -|-\d\/-\d|counter target|sacrifice|gain control|mill|discard|loses? \d+ life|rad counter/i.test(text);
 }
 
 /** Counters on players, how they look, and what they do. */
@@ -2114,6 +2158,17 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
     if (/pay 4 life/i.test(text)) return { title: "Sylvan Library: pay 4 life to keep a card?", hint: "Asked once for each chosen card. No puts one back on top instead; you pick which one next.", ok: "Yes, pay 4 life", cancel: "No, put one back" };
     if (/select a card from your hand/i.test(text)) return { title: "Sylvan Library: choose a card to put back on top", hint: "If two go back, the second one you pick ends up on top: your next draw.", ok: prompt.ok.label, cancel: prompt.cancel.label };
   }
+  if (isTargeting(prompt)) {
+    const src = prompt.cardName ?? lines.find((l) => / - /.test(l))?.split(" - ")[0];
+    const ability = lines.find((l) => /target/i.test(l) && / - /.test(l))?.split(" - ").slice(1).join(" - ") ?? lines.filter((l) => /target/i.test(l)).join(" ");
+    const optional = prompt.min === 0;
+    return {
+      title: `Choose a target${src ? ` for ${src}` : ""}${optional ? " (optional)" : ""}`,
+      hint: `${ability ? `${ability} ` : ""}Click a card under “Targets”, or on the board${prompt.players.length ? ", or a player" : ""}.${optional ? " “No target” skips it." : ""}`,
+      ok: prompt.chosen.length ? "Done" : optional ? "No target" : prompt.ok.label,
+      cancel: prompt.cancel.label,
+    };
+  }
   if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (with several opponents, pick who under “Attack which player?”). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
   if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Pick an attacker under “Block which attacker?”, then click your creature to block it. Press Block when done, or with no blocks to take the damage.", ok: "Block", cancel: prompt.cancel.label };
   if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
@@ -2147,6 +2202,46 @@ function HoverNames({ text, names }: { text: string; names: string[] }) {
         ),
       )}
     </>
+  );
+}
+
+/** The cards a targeting prompt lets you pick (Forge sends them as targets or as selectable cards). */
+function targetIds(prompt: TablePrompt): number[] {
+  return [...new Set([...prompt.targets, ...prompt.selectable])];
+}
+
+/** Every card you may target, wherever it is (folded boards, graveyards), by owner; the Coach's pick is numbered. */
+function TargetPicker({ prompt, state, you, seatName }: { prompt: TablePrompt; state: TableState | null; you?: Player; seatName: (id: number) => string }) {
+  const play = useContext(PlayCtx);
+  if (!state) return null;
+  const groups = state.players
+    .map((p) => ({ p, cards: [...p.battlefield, ...p.graveyard, ...p.exile, ...p.hand].filter((c, i, xs) => targetIds(prompt).includes(c.id) && xs.findIndex((x) => x.id === c.id) === i) }))
+    .filter((g) => g.cards.length);
+  if (!groups.length) return null;
+  const pickId = [...(play?.coach?.entries() ?? [])].find(([id, n]) => n === 1 && targetIds(prompt).includes(id))?.[0];
+  const pick = pickId === undefined ? undefined : groups.flatMap((g) => g.cards.map((c) => ({ c, owner: g.p.id }))).find((x) => x.c.id === pickId);
+  return (
+    <div className="mt-2 rounded-md border border-[var(--accent)]/40 bg-[var(--panel)] px-2.5 py-1.5" aria-label="Targets">
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-3 text-sm">
+        <span className="font-semibold">Targets</span>
+        {pick && (
+          <span className="text-xs">
+            <span className="font-semibold text-[var(--coach)]">Coach:</span> {pick.owner === you?.id ? "your" : `${seatName(pick.owner)}'s`} {pick.c.name} (numbered 1){pick.owner === you?.id ? "" : ", their most valuable target"}.
+          </span>
+        )}
+        {prompt.chosen.length > 0 && <span className="text-xs text-[var(--ok)]">Chosen: {prompt.chosen.length}. Press Done.</span>}
+      </div>
+      <div className="flex gap-4 overflow-x-auto pb-1">
+        {groups.map(({ p, cards }) => (
+          <div key={p.id} className="shrink-0">
+            <div className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold"><Dot seat={p.id} /> {p.id === you?.id ? "Yours" : seatName(p.id)}</div>
+            <div className="flex gap-1.5">
+              {cards.map((c) => <CardTile key={c.id} card={c} size="sm" fly={false} />)}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -2379,6 +2474,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
           <button onClick={onPassAnyway} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-sm">Pass anyway</button>
         </div>
       )}
+      {yourMove && prompt && isTargeting(prompt) && targetIds(prompt).length > 0 && <TargetPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
       {yourMove && prompt && /to block/i.test(prompt.message) && <BlockPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
       {yourMove && prompt && <PlayerPicker prompt={prompt} state={state} you={you} seatName={seatName} act={act} coachPlayer={coachPlayer} />}
       {tray.length > 0 && yourMove && (

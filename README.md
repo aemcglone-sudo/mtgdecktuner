@@ -259,6 +259,11 @@ on** checkbox (remembered in this browser).
   one line (creatures, total power, the biggest threats, lands) and opens on its own on their turn, when they attack
   you, or when you're picking one of their cards; click "Show board" to open one yourself. The turn checklist shows only
   what's left to do, and the hand and Coach drop their help text.
+- **Targets**: any spell or trigger that asks for a target (an enters or cast trigger like Ugin, Eye of the Storms'
+  exile, removal, burn) gets a plain title ("Choose a target for Ugin… (optional)"), its ability text, and a "Targets"
+  panel with every card you may pick, by owner, even on folded boards. The Coach numbers its pick (an opponent's most
+  valuable permanent for removal, your own best creature for a boost, an opponent's face when nothing else is worth
+  it). Space and Enter never skip an optional target; "No target" does.
 - **Blocking**: when creatures attack you, "Block which attacker?" under the prompt lists each attacker (whose it is,
   and who blocks it so far) and your untapped creatures. Click an attacker, then your blocker; the board updates as you
   go, and the Coach's pairs share a number.
