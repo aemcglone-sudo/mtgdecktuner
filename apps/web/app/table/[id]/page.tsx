@@ -1140,7 +1140,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
             <div className="space-y-1">
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
             {!wide && coachPanel}
             </div>
           ) : (
@@ -1952,7 +1952,7 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
     if (/pay 4 life/i.test(text)) return { title: "Sylvan Library: pay 4 life to keep a card?", hint: "Asked once for each chosen card. No puts one back on top instead; you pick which one next.", ok: "Yes, pay 4 life", cancel: "No, put one back" };
     if (/select a card from your hand/i.test(text)) return { title: "Sylvan Library: choose a card to put back on top", hint: "If two go back, the second one you pick ends up on top: your next draw.", ok: prompt.ok.label, cancel: prompt.cancel.label };
   }
-  if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (click an opponent's name first to pick who). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
+  if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (with several opponents, pick who under “Attack which player?”). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
   if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Click an attacking creature (red ring), then one of your creatures to block it. Press Block when done, or with none chosen to take the damage.", ok: "Block", cancel: prompt.cancel.label };
   if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
   if (/who would you like to start/i.test(text)) return { title: "You won the coin toss: who goes first?", hint: "Click a player's name (yourself at the bottom, or an opponent).", ok: prompt.ok.label, cancel: prompt.cancel.label };
@@ -1988,6 +1988,52 @@ function HoverNames({ text, names }: { text: string; names: string[] }) {
   );
 }
 
+/**
+ * Choosing a player, in plain sight: a target for a spell or ability (damage, drain, "target player"), or who your
+ * creatures attack. Forge also takes a click on a player's name, but nothing there says so.
+ */
+function PlayerPicker({ prompt, state, you, seatName, act, coachPlayer }: { prompt: TablePrompt; state: TableState | null; you?: Player; seatName: (id: number) => string; act: (a: TableAction) => void; coachPlayer?: number }) {
+  const players = state?.players ?? [];
+  const opps = players.filter((p) => !p.lost && p.id !== you?.id);
+  const attack = /to attack/i.test(prompt.message);
+  const list = prompt.players.length ? players.filter((p) => prompt.players.includes(p.id)) : attack && opps.length > 1 ? opps : [];
+  if (!list.length) return null;
+  // Forge names the player you're declaring attackers against ("…to attack Krenko, Mob Boss").
+  const attackLine = prompt.message.split("\n").find((l) => /to attack/i.test(l)) ?? "";
+  const current = attack && !prompt.players.length ? list.find((p) => attackLine.includes(p.name) || attackLine.includes(seatName(p.id)))?.id : undefined;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-[var(--accent)]/40 bg-[var(--panel)] px-2.5 py-1.5" aria-label="Choose a player">
+      <span className="text-sm font-semibold">{attack && !prompt.players.length ? "Attack which player?" : "Choose a player:"}</span>
+      {list.map((p) => {
+        const name = p.id === you?.id ? "You" : seatName(p.id);
+        const on = current === p.id;
+        const coach = coachPlayer === p.id;
+        return (
+          <button
+            key={p.id}
+            onClick={() => act({ kind: "player", id: p.id })}
+            className={`flex items-center gap-1.5 rounded-md border-2 px-3 py-1 text-sm font-semibold ${on ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--line)] bg-[var(--bg)] hover:border-[var(--accent)]"} ${coach && !on ? "ct-coach-glow" : ""}`}
+            style={coach && !on ? { animation: "ctcoach 1.6s ease-in-out infinite" } : undefined}
+            title={attack ? `Send attackers at ${name}` : `Choose ${name}`}
+          >
+            <Dot seat={p.id} />
+            {name}
+            <span className={`tabular-nums font-normal ${on ? "" : "text-[var(--muted)]"}`}>{p.life} life</span>
+            {on && <span className="text-[10px] font-bold uppercase">attacking</span>}
+          </button>
+        );
+      })}
+      <span className="text-xs text-[var(--muted)]">
+        {attack && !prompt.players.length
+          ? "Pick a player, then click the creatures to send at them. Pick another player to split your attack."
+          : coachPlayer != null && list.some((p) => p.id === coachPlayer)
+            ? "The glowing one is the Coach's pick."
+            : "Or click a creature, if it can be the target."}
+      </span>
+    </div>
+  );
+}
+
 /** What Forge is asking you now, in plain words, with what's on the stack, your floating mana and the buttons. */
 /** Card types that count toward delirium. */
 const DELIRIUM_TYPES = ["Artifact", "Battle", "Creature", "Enchantment", "Instant", "Kindred", "Land", "Planeswalker", "Sorcery"];
@@ -2014,7 +2060,7 @@ function DeliriumMeter({ types }: { types: string[] }) {
   );
 }
 
-function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick, mana, passCheck, onPassAnyway, onKeepPlaying }: { prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
+function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick, coachPlayer, mana, passCheck, onPassAnyway, onKeepPlaying }: { coachPlayer?: number; prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
   const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
@@ -2112,6 +2158,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
           <button onClick={onPassAnyway} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-sm">Pass anyway</button>
         </div>
       )}
+      {yourMove && prompt && <PlayerPicker prompt={prompt} state={state} you={you} seatName={seatName} act={act} coachPlayer={coachPlayer} />}
       {tray.length > 0 && yourMove && (
         <div className="mt-1.5">
           <div className="mb-0.5 text-[11px] text-[var(--muted)]">Click one to choose it:</div>

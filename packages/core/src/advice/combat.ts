@@ -218,7 +218,7 @@ export function adviseAttack(input: AttackInput): AttackAdvice {
   }
   const lifelink = attack.filter((x) => kw(input.attackers.find((a) => a.id === x.id)!, "Lifelink"));
   if (lifelink.length) notes.push(`${lifelink.map((x) => short(x.name)).join(", ")} gain${lifelink.length === 1 ? "s" : ""} you life when ${lifelink.length === 1 ? "it deals" : "they deal"} damage.`);
-  if (living.length > 1 && attack.length) notes.push(`Click ${best.o.name}'s name first to attack them, then your attackers.`);
+  if (living.length > 1 && attack.length) notes.push(`Pick ${best.o.name} under "Attack which player?" (glowing), then click your attackers.`);
   notes.push("It can't see tricks in hand: an untapped opponent with open mana can still surprise you.");
 
   const dmg = damageThrough(input.attackers.filter((a) => attack.some((x) => x.id === a.id)), best.o.creatures.filter((c) => !c.tapped));
