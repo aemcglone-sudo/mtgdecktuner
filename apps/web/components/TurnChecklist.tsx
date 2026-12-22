@@ -18,13 +18,15 @@ const MARK: Record<CheckItem["status"], { icon: string; color: string; label: st
 };
 
 /** Your turn at a glance: land drop, the plays, attack, unused mana. Each line ticks itself off as you play. */
-export function TurnChecklist({ items, title }: { items: CheckItem[]; title: string }) {
-  const done = items.filter((i) => i.status === "done" || i.status === "skip").length;
+export function TurnChecklist({ items: all, title, compact }: { items: CheckItem[]; title: string; compact?: boolean }) {
+  const done = all.filter((i) => i.status === "done" || i.status === "skip").length;
+  // Compact (focus mode): only what's left to do.
+  const items = compact ? all.filter((i) => i.status !== "done" && i.status !== "skip") : all;
   return (
     <div className="mb-2 rounded-md border border-[var(--coach)]/40 bg-[var(--panel)] px-2.5 py-1.5" aria-label="Turn checklist">
       <div className="mb-0.5 flex items-baseline justify-between text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
         <span>{title}</span>
-        <span className="tabular-nums">{done}/{items.length}</span>
+        <span className="tabular-nums">{done}/{all.length}{compact && done ? " done" : ""}</span>
       </div>
       <ul className="space-y-0.5 text-sm">
         {items.map((i) => {

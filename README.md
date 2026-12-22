@@ -255,6 +255,12 @@ on** checkbox (remembered in this browser).
   stop; the rest pass on their own. Your choice is remembered in this browser. **Smart pass** (on by default) also
   passes a standard stop when you can't do anything there, the way Arena does, and says so briefly ("Passed Main 2:
   nothing to do"). Your first main phase, your own spells on the stack and stops you added yourself always hold.
+- **Focus mode** (the Focus box in the top bar, on by default): with two or more opponents, each opponent's board folds to
+  one line (creatures, total power, the biggest threats, lands) and opens on its own on their turn, when they attack
+  you, or when you're picking one of their cards; click "Show board" to open one yourself. The turn checklist shows only
+  what's left to do, and the hand and Coach drop their help text.
+- **Choosing a player**: when you attack with several opponents, or a spell or ability targets a player, buttons under
+  the prompt list each player with their life; the one you're attacking is marked, and the Coach's pick glows.
 - **Retrace (and Six)**: graveyard cards you can cast with retrace show in a "Castable from graveyard" row, and the Coach
   plans them with your hand: it keeps your land drop first, then spends spare land cards as retrace fuel ("cast Grizzly
   Bears from your graveyard (discard Forest)"). It explains Forge's "optional costs" question (pick Retrace), numbers the

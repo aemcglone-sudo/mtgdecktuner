@@ -35,6 +35,29 @@ const PHASES: Array<{ key: RegExp; label: string; type?: string }> = [
 /** Where Forge stops for you to act, per side (the same defaults as the bridge). */
 type Stops = { mine: string[]; theirs: string[] };
 const DEFAULT_STOPS: Stops = { mine: ["MAIN1", "MAIN2"], theirs: ["COMBAT_DECLARE_ATTACKERS", "END_OF_TURN"] };
+/** Focus mode (on unless turned off): opponents' boards fold to one line until they matter; less text around. */
+function useFocus(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("ct-focus") === "off") setOn(false);
+    } catch {
+      /* default */
+    }
+  }, []);
+  return [
+    on,
+    (v: boolean) => {
+      setOn(v);
+      try {
+        localStorage.setItem("ct-focus", v ? "on" : "off");
+      } catch {
+        /* this session only */
+      }
+    },
+  ];
+}
+
 function useStops(): [Stops, (s: Stops) => void, boolean, (on: boolean) => void] {
   const [stops, setStops] = useState<Stops>(DEFAULT_STOPS);
   const [smart, setSmart] = useState(true);
@@ -350,6 +373,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const playing = info?.mode === "play";
   // Play advice for your main phase, from your deck's card data.
   const [hints, setHints] = useHints();
+  const [focus, setFocus] = useFocus();
+  // Opponents' boards you opened yourself (focus mode); the rest open on their turn or when a choice involves them.
+  const [opened, setOpened] = useState<Set<number>>(new Set());
   const deckId = playing ? info?.seats[0]?.deckId : undefined;
   const [deckData, setDeckData] = useState<{ entries: ResolvedEntry[]; audit: AuditReport; identity: Color[] } | null>(null);
   useEffect(() => {
@@ -1009,6 +1035,25 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   // While paused, the latest life change stays on screen so you can look at it.
   const lastLifeAt = lifeEvents.current.at(-1)?.at;
 
+  // Focus mode, with two or more opponents: which opponents' boards are folded to one line.
+  const folded = useMemo(() => {
+    const out = new Set<number>();
+    if (!focus || !playing || !state || info?.you == null) return out;
+    const opps = state.players.filter((p) => p.id !== info.you);
+    if (opps.length < 2) return out;
+    const picking = new Set([...(prompt?.selectable ?? []), ...(prompt?.targets ?? [])]);
+    for (const p of opps) {
+      const open =
+        opened.has(p.id) ||
+        state.activePlayer === p.id ||
+        p.battlefield.some((c) => picking.has(c.id) || c.attackingPlayer === info.you) ||
+        (combat?.block?.blocks ?? []).some((b) => p.battlefield.some((c) => c.id === b.attacker.id));
+      if (!open) out.add(p.id);
+    }
+    return out;
+  }, [focus, playing, state, info?.you, prompt, opened, combat]);
+  const allFolded = folded.size > 0 && folded.size === (state?.players.length ?? 1) - 1;
+
   // The Coach: on wide screens it fills the right-hand column (the log is a tab there); otherwise it sits under the prompt.
   const coachPanel = playing ? (
           <>
@@ -1016,7 +1061,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               hints ? (
                 <CoachFrame className={wide ? "" : "max-h-[34vh] overflow-y-auto"} right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
                   <div className="min-w-0 text-sm">
-                    {checklist && !sylvan && <TurnChecklist title={checklist.title} items={checklist.items} />}
+                    {checklist && !sylvan && !(focus && checklist.items.every((i) => i.status === "done" || i.status === "skip")) && <TurnChecklist title={checklist.title} items={checklist.items} compact={focus} />}
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {deliriumNote && <div className="mb-0.5 text-xs" style={{ color: deliriumNote.on ? "var(--ok)" : "var(--muted)" }}>{deliriumNote.text}</div>}
                     {ask && coach ? (
@@ -1039,12 +1084,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     ) : advice ? (
                       <>
                         <AdviceBox advice={advice} compact />
-                        {(play?.coach?.size ?? 0) > 0 && <p className="mt-1 text-[11px] text-[var(--muted)]">The numbered cards with the blue glow are the ones to play, in order.</p>}
+                        {!focus && (play?.coach?.size ?? 0) > 0 && <p className="mt-1 text-[11px] text-[var(--muted)]">The numbered cards with the blue glow are the ones to play, in order.</p>}
                       </>
                     ) : (
-                      <span className="text-[var(--muted)]">Suggestions show in your main phase, and when a choice comes up (mulligan, mill, surveil, scry).</span>
+                      <span className="text-[var(--muted)]">{focus ? (state && state.activePlayer !== info?.you ? "Nothing for you to do: watch the prompt bar for anything they do to you." : "Nothing to suggest right now.") : "Suggestions show in your main phase, and when a choice comes up (mulligan, mill, surveil, scry)."}</span>
                     )}
-                    {plan && (
+                    {plan && !(focus && state && state.turn > (state.players.length ?? 1)) && (
                       <div className="mt-2 border-t border-[var(--coach)]/30 pt-2">
                         <GamePlanView plan={plan} open={planOpen} deckHref={deckId ? `/decks/${deckId}` : undefined} />
                       </div>
@@ -1095,6 +1140,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               <span className="text-sm text-[var(--muted)]">{info?.message ?? "Connecting…"}</span>
             )}
             <div className="ml-auto flex items-center gap-2 text-sm">
+              {playing && (
+                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Focus mode: opponents' boards fold to one line until they matter (their turn, an attack on you, a target to pick), and the Coach shows only what's left to do">
+                  <input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} /> Focus
+                </label>
+              )}
               {playing && (
                 <button onClick={() => setKeysOpen((o) => !o)} className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" title="Keyboard shortcuts (?)">
                   ⌨ Keys
@@ -1169,7 +1219,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               className="relative grid min-h-0 gap-2"
               style={
                 playing
-                  ? { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr) auto" }
+                  ? { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
                   : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
               }
             >
@@ -1192,6 +1242,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                         : undefined
                     }
                     history={lifeEvents.current.filter((e) => e.pid === p.id)}
+                    folded={folded.has(p.id)}
+                    canFold={focus && opened.has(p.id) && state?.activePlayer !== p.id}
+                    onFold={(fold) => setOpened((s) => { const x = new Set(s); if (fold) x.delete(p.id); else x.add(p.id); return x; })}
                     onCause={(c) => {
                       setHighlight(c);
                       setLogOpen(true);
@@ -1228,7 +1281,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               </AnimatePresence>
               {playing && state && (() => {
                 const me = state.players.find((p) => p.id === info?.you);
-                return me ? <HandDock cards={me.hand} span={Math.max(1, n - 1)} /> : null;
+                return me ? <HandDock cards={me.hand} span={Math.max(1, n - 1)} quiet={focus} /> : null;
               })()}
               {!playing && state && state.stack.length > 0 && (
                 <div className="pointer-events-auto absolute left-1/2 top-1/2 z-10 w-[min(420px,90%)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-2 border-[var(--accent)] bg-[var(--panel)] p-2 shadow-2xl">
@@ -1383,7 +1436,13 @@ function Seat({
   pop,
   history,
   onCause,
+  folded = false,
+  canFold = false,
+  onFold,
 }: {
+  folded?: boolean;
+  canFold?: boolean;
+  onFold?: (fold: boolean) => void;
   you?: boolean;
   order?: number;
   span?: number;
@@ -1561,6 +1620,13 @@ function Seat({
         </div>
       )}
 
+      {folded ? (
+        <FoldedBoard p={p} onOpen={() => onFold?.(false)} />
+      ) : (
+      <>
+      {canFold && !folded && (
+        <button onClick={() => onFold?.(true)} className="absolute right-12 top-1 z-10 rounded bg-[var(--panel)] px-1 text-[11px] text-[var(--muted)] hover:underline" title="Fold this board to one line">fold ▴</button>
+      )}
       {/* Zones: each is one row that scrolls sideways when crowded, so the seat keeps its size */}
       <SideCtx.Provider value={{ you }}>
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
@@ -1618,7 +1684,29 @@ function Seat({
         </Zone>
       </div>
       </SideCtx.Provider>
+      </>
+      )}
     </section>
+  );
+}
+
+/** An opponent's board on one line (focus mode): what can hurt you, at a glance. Click to open it. */
+function FoldedBoard({ p, onOpen }: { p: Player; onOpen: () => void }) {
+  const top = p.battlefield.filter((c) => c.attachedTo === undefined);
+  const creatures = top.filter((c) => c.creature);
+  const power = creatures.reduce((n, c) => n + Math.max(0, c.power ?? 0), 0);
+  const lands = top.filter((c) => c.land && !c.creature);
+  const others = top.filter((c) => !c.creature && !c.land);
+  const biggest = [...creatures].sort((a, b) => (b.power ?? 0) - (a.power ?? 0)).slice(0, 2);
+  const cmd = creatures.find((c) => c.commander);
+  const names = [...new Set([...(cmd ? [cmd] : []), ...biggest].map((c) => `${c.name.split(",")[0]} ${c.power}/${c.toughness}`))];
+  return (
+    <button onClick={onOpen} className="flex w-full flex-wrap items-baseline gap-x-3 px-2.5 py-1 text-left text-xs hover:bg-[var(--accent-soft)]" title="Show this board">
+      <span><b className="tabular-nums">{creatures.length}</b> creature{creatures.length === 1 ? "" : "s"}{creatures.length ? <> · power <b className="tabular-nums">{power}</b></> : null}</span>
+      {names.length > 0 && <span className="min-w-0 truncate text-[var(--muted)]">{names.join(", ")}</span>}
+      <span className="text-[var(--muted)]">{lands.length} land{lands.length === 1 ? "" : "s"} ({lands.filter((l) => !l.tapped).length} untapped){others.length ? ` · ${others.length} other` : ""}</span>
+      <span className="ml-auto text-[var(--accent)]">Show board ▾</span>
+    </button>
   );
 }
 
@@ -1888,12 +1976,12 @@ function undoWhy(why: string): string {
 }
 
 /** Your hand: big cards along the bottom, always in view. Green ring = you can play it now. */
-function HandDock({ cards, span }: { cards: TableCard[]; span: number }) {
+function HandDock({ cards, span, quiet }: { cards: TableCard[]; span: number; quiet?: boolean }) {
   return (
     <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1" style={{ gridColumn: `span ${span} / span ${span}` }}>
       <div className="flex items-baseline gap-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
         Your hand ({cards.length})
-        <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Faded: not now (the reason is on the card). Click to play, or press L for a land, C for the Coach's pick.</span>
+        {!quiet && <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Faded: not now (the reason is on the card). Click to play, or press L for a land, C for the Coach's pick.</span>}
       </div>
       {cards.length ? (
         <div className="flex items-end gap-2 overflow-x-auto pb-1.5 pt-1.5">
