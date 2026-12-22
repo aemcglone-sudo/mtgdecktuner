@@ -377,7 +377,7 @@ export function BlockBox({ advice }: { advice: BlockAdvice }) {
         ))}
       </ul>
       {advice.dead && <p className="text-[11px] text-[var(--muted)]">Still worth blocking well: a fog, lifegain or an instant could save you, and you keep the creatures that survive.</p>}
-      {advice.blocks.length > 0 && <p className="text-[11px] text-[var(--muted)]">Click the attacker, then the blocker with the same number. It can't see combat tricks in hand.</p>}
+      {advice.blocks.length > 0 && <p className="text-[11px] text-[var(--muted)]">Under “Block which attacker?”, click the attacker, then the blocker with the same number. It can&apos;t see combat tricks in hand.</p>}
     </div>
   );
 }

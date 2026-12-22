@@ -259,6 +259,9 @@ on** checkbox (remembered in this browser).
   one line (creatures, total power, the biggest threats, lands) and opens on its own on their turn, when they attack
   you, or when you're picking one of their cards; click "Show board" to open one yourself. The turn checklist shows only
   what's left to do, and the hand and Coach drop their help text.
+- **Blocking**: when creatures attack you, "Block which attacker?" under the prompt lists each attacker (whose it is,
+  and who blocks it so far) and your untapped creatures. Click an attacker, then your blocker; the board updates as you
+  go, and the Coach's pairs share a number.
 - **Choosing a player**: when you attack with several opponents, or a spell or ability targets a player, buttons under
   the prompt list each player with their life; the one you're attacking is marked, and the Coach's pick glows.
 - **Rad, energy and other player counters**: each player's counters show next to their life (☢ rad, ⚡ energy, ★

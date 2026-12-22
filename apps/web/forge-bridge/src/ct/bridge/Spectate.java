@@ -209,6 +209,17 @@ public final class Spectate {
     private static volatile boolean stale = false;
 
     /** Send the table if an update was skipped by the throttle; called before the human is asked anything. */
+    /** A fresh snapshot now (combat changes during declare attackers/blockers fire no game event). */
+    static void refresh() {
+        Game g = current;
+        if (g == null) return;
+        try {
+            snapshot(g, "combat", true);
+        } catch (Throwable t) {
+            emit(Map.of("type", "warning", "message", "snapshot failed: " + t));
+        }
+    }
+
     static void flush() {
         Game g = current;
         if (!stale || g == null) return;

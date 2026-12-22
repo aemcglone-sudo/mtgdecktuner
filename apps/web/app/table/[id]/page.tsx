@@ -2115,7 +2115,7 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
     if (/select a card from your hand/i.test(text)) return { title: "Sylvan Library: choose a card to put back on top", hint: "If two go back, the second one you pick ends up on top: your next draw.", ok: prompt.ok.label, cancel: prompt.cancel.label };
   }
   if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (with several opponents, pick who under “Attack which player?”). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
-  if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Click an attacking creature (red ring), then one of your creatures to block it. Press Block when done, or with none chosen to take the damage.", ok: "Block", cancel: prompt.cancel.label };
+  if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Pick an attacker under “Block which attacker?”, then click your creature to block it. Press Block when done, or with no blocks to take the damage.", ok: "Block", cancel: prompt.cancel.label };
   if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
   if (/who would you like to start/i.test(text)) return { title: "You won the coin toss: who goes first?", hint: "Click a player's name (yourself at the bottom, or an opponent).", ok: prompt.ok.label, cancel: prompt.cancel.label };
   if (/keep your hand/i.test(text)) return { title: "Keep this opening hand?", hint: lines.slice(0, -1).join(" "), ok: prompt.ok.label, cancel: prompt.cancel.label };
@@ -2147,6 +2147,65 @@ function HoverNames({ text, names }: { text: string; names: string[] }) {
         ),
       )}
     </>
+  );
+}
+
+/**
+ * Blocking, in plain sight: each creature attacking you, with who blocks it so far. Click an attacker here, then the
+ * creature of yours that should block it.
+ */
+function BlockPicker({ prompt, state, you, seatName }: { prompt: TablePrompt; state: TableState | null; you?: Player; seatName: (id: number) => string }) {
+  const play = useContext(PlayCtx);
+  if (!state || !you) return null;
+  const attackers = state.players.filter((p) => p.id !== you.id).flatMap((p) => p.battlefield.filter((c) => c.attacking && c.attackingPlayer === you.id).map((c) => ({ c, owner: p.id })));
+  if (!attackers.length) return null;
+  const mine = you.battlefield.filter((c) => c.creature);
+  const blockersOf = (id: number) => mine.filter((b) => b.blocking?.includes(id));
+  const current = attackers.find((a) => prompt.chosen.includes(a.c.id))?.c.id;
+  const free = mine.filter((c) => !c.tapped && !c.blocking?.length).length;
+  return (
+    <div className="mt-2 rounded-md border border-[var(--accent)]/40 bg-[var(--panel)] px-2.5 py-1.5" aria-label="Choose blockers">
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-3 text-sm">
+        <span className="font-semibold">Block which attacker?</span>
+        <span className="text-xs text-[var(--muted)]">
+          1. Click an attacker. 2. Click the creature of yours to block it with (here or on your battlefield). Repeat for more blocks{play?.coach?.size ? "; matching numbers are the Coach's pairs" : ""}. Then press Block.
+        </span>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-1">
+        {attackers.map(({ c, owner }) => {
+          const bl = blockersOf(c.id);
+          const on = current === c.id;
+          return (
+            <div key={c.id} className={`flex shrink-0 items-center gap-2 rounded-md border-2 p-1 ${on ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-transparent"}`}>
+              <CardTile card={c} size="sm" fly={false} />
+              <div className="max-w-40 text-xs">
+                <div className="flex items-center gap-1 font-semibold"><Dot seat={owner} /> {c.name.split(",")[0]} {c.power}/{c.toughness}</div>
+                <div className="text-[var(--muted)]">{seatName(owner)}</div>
+                <div className={bl.length ? "font-medium text-[var(--ok)]" : "text-[var(--muted)]"}>
+                  {bl.length ? `Blocked by ${bl.map((b) => b.name.split(",")[0]).join(", ")}` : on ? "Now click your blocker" : "Unblocked"}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {mine.some((c) => !c.tapped) ? (
+        <div className="mt-1 flex items-center gap-2 border-t border-[var(--line)] pt-1">
+          <span className="shrink-0 text-xs font-semibold">Your blockers:</span>
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {mine.filter((c) => !c.tapped).map((c) => (
+              <div key={c.id} className="shrink-0 text-center">
+                <CardTile card={c} size="sm" fly={false} />
+                <div className="max-w-20 truncate text-[10px] text-[var(--muted)]">{c.blocking?.length ? "blocking" : "free"}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="text-xs text-[var(--muted)]">You have no untapped creatures to block with.</div>
+      )}
+      {free === 0 && mine.some((c) => !c.tapped) && <div className="text-xs text-[var(--muted)]">All your untapped creatures are blocking.</div>}
+    </div>
   );
 }
 
@@ -2320,6 +2379,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
           <button onClick={onPassAnyway} className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-sm">Pass anyway</button>
         </div>
       )}
+      {yourMove && prompt && /to block/i.test(prompt.message) && <BlockPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
       {yourMove && prompt && <PlayerPicker prompt={prompt} state={state} you={you} seatName={seatName} act={act} coachPlayer={coachPlayer} />}
       {tray.length > 0 && yourMove && (
         <div className="mt-1.5">

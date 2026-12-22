@@ -71,7 +71,9 @@ public final class WebGui extends AbstractGuiGame {
     // ----- the prompt -----
 
     private void emitPrompt() {
-        Spectate.flush();
+        // While declaring attackers or blockers the board changes with each click, without a game event.
+        if (prompt != null && (prompt.contains("to block") || prompt.contains("to attack"))) Spectate.refresh();
+        else Spectate.flush();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", "prompt");
         m.put("seq", promptSeq.incrementAndGet());
@@ -461,7 +463,8 @@ public final class WebGui extends AbstractGuiGame {
 
     @Override protected void updateCurrentPlayer(PlayerView player) { }
     @Override public void openView(TrackableCollection<PlayerView> myPlayers) { }
-    @Override public void showCombat() { }
+    /** Forge calls this as you add attackers or blockers: send the board so the table shows them right away. */
+    @Override public void showCombat() { Spectate.refresh(); }
     @Override public void flashIncorrectAction() { Spectate.emit(Map.of("type", "notice", "message", "That can't be done right now.")); }
     @Override public void alertUser() { }
     @Override public void finishGame() { }
