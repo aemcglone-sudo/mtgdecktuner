@@ -39,6 +39,8 @@ export interface AdviceInput {
   maxLandPlays?: number;
   /** The top card of your library when an effect lets you play it (Muad'Dib with delirium, Future Sight). */
   top?: string;
+  /** Cards in your graveyard you may cast with retrace (their own, or Six's): each costs its mana plus a land card discarded from hand. */
+  graveyard?: string[];
 }
 
 export interface Advice {
@@ -49,7 +51,7 @@ export interface Advice {
    * afterCast: right after casting that spell (a landfall card cast first so the land triggers it).
    */
   lands: Array<{ name: string; why: string; fromTop?: boolean; afterCasts?: boolean; afterCast?: string }>;
-  casts: Array<{ name: string; why: string; fromCommand?: boolean; fromTop?: boolean }>;
+  casts: Array<{ name: string; why: string; fromCommand?: boolean; fromTop?: boolean; fromGrave?: boolean; discard?: string }>;
   hold: Array<{ name: string; why: string }>;
   /** Cards you can't cast yet, and what they need. */
   waiting: Array<{ name: string; why: string }>;
@@ -238,6 +240,45 @@ export function castBlocker(
   return undefined;
 }
 
+/** Six: during your turn, nonland permanent cards in your graveyard have retrace. Also any card with retrace itself. */
+export function retraceCards(graveyard: string[], battlefield: string[], cards: Map<string, AdviceCard>, yourTurn: boolean): string[] {
+  const six = yourTurn && battlefield.some((n) => /nonland permanent cards in your graveyard have retrace/i.test(cards.get(n)?.oracleText ?? ""));
+  return graveyard.filter((n) => {
+    const c = cards.get(n);
+    if (!c || isLand(c)) return false;
+    if (/\bretrace\b/i.test(c.oracleText)) return true;
+    return six && /\b(Artifact|Creature|Enchantment|Planeswalker|Battle)\b/.test(c.typeLine.split(" // ")[0]!);
+  });
+}
+
+/** Does this deck turn spare lands into spells (retrace cards, or Six)? */
+export function usesRetrace(deck: string[], cards: Map<string, AdviceCard>): boolean {
+  return deck.some((n) => /\bretrace\b/i.test(cards.get(n)?.oracleText ?? ""));
+}
+
+/**
+ * Lands to discard for retrace, best first: an extra basic you have plenty of, a land that enters tapped, and never your
+ * only source of a color the spells need.
+ */
+export function retraceDiscards(handLands: AdviceCard[], battlefield: string[], spells: Array<{ cost: Cost }>, cards: Map<string, AdviceCard>, identity: Color[]): string[] {
+  const need = new Set<Color>(spells.flatMap((s) => [...(Object.keys(s.cost.pips) as Color[]), ...s.cost.hybrid.flat()]));
+  const have = new Map<Color, number>();
+  for (const n of battlefield) {
+    const c = cards.get(n);
+    if (c && (isLand(c) || c.producedMana.length)) for (const x of colorsOf(c, identity)) have.set(x, (have.get(x) ?? 0) + 1);
+  }
+  const keepScore = (l: AdviceCard) => {
+    const cs = colorsOf(l, identity);
+    let k = 0;
+    for (const x of cs) if (need.has(x) && !(have.get(x) ?? 0)) k += 10; // the only source of a color you need
+    if (!/\bBasic\b/.test(l.typeLine)) k += 2; // duals and utility lands are worth more
+    if (entersTapped(l)) k -= 1;
+    k -= Math.min(3, cs.reduce((n, x) => n + (have.get(x) ?? 0), 0) / 3);
+    return k;
+  };
+  return [...handLands].sort((a, b) => keepScore(a) - keepScore(b)).map((l) => l.name);
+}
+
 /** One permanent that makes mana: its colors, how much per tap, and whether it can tap now. */
 export interface ManaSource {
   name: string;
@@ -287,8 +328,13 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   const fromTop = (n: string) => !!input.top && n === input.top && !input.hand.includes(n);
   const hand = [...input.hand, ...(input.top ? [input.top] : [])].map(card).filter((c): c is AdviceCard => !!c);
   const lands = hand.filter((c) => isLand(c) && ok(c.name));
-  const spells: Array<{ c: AdviceCard; cost: Cost; kind: Kind; fromCommand?: boolean }> = [];
+  const spells: Array<{ c: AdviceCard; cost: Cost; kind: Kind; fromCommand?: boolean; fromGrave?: boolean }> = [];
   for (const c of hand) if (!isLand(c)) spells.push({ c, cost: parseCost(c.manaCost), kind: kindOf(c, false) });
+  // Retrace: each graveyard cast also discards a land card from your hand.
+  for (const n of input.graveyard ?? []) {
+    const c = card(n);
+    if (c && !isLand(c)) spells.push({ c, cost: parseCost(c.manaCost), kind: kindOf(c, false), fromGrave: true });
+  }
   for (const cmd of input.command) {
     const c = card(cmd.name);
     if (!c) continue;
@@ -298,12 +344,18 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   }
   const proactive = spells.filter((s) => !REACTIVE.includes(s.kind) && !(isInstantSpeed(s.c) && s.kind !== "ramp" && s.kind !== "draw") && ok(s.c.name));
 
+  // Retrace fuel: land cards in hand you won't play this turn (your land drop comes first).
+  const handLands = input.hand.map(card).filter((c): c is AdviceCard => !!c && isLand(c));
+  const dropsNow = Math.max(0, (input.maxLandPlays ?? 1 + input.battlefield.reduce((n, p) => n + extraLandPlays(card(p.name)), 0)) - (input.landsPlayed ?? (input.landPlayed ? 1 : 0)));
+  const topLand = input.top && !input.hand.includes(input.top) && isLand(card(input.top) ?? ({ typeLine: "" } as AdviceCard)) ? 1 : 0;
+  const fuel = Math.max(0, handLands.length - Math.max(0, dropsNow - topLand));
   // Best set of spells for a given land choice: try every subset (hands are small), rocks first.
   const plan = (sources: Source[]) => {
     let best = { picks: [] as typeof proactive, value: 0, used: 0 };
     const n = Math.min(proactive.length, 12);
     for (let mask = 1; mask < 1 << n; mask++) {
       const picks = proactive.filter((_, i) => mask & (1 << i));
+      if (picks.filter((p) => p.fromGrave).length > fuel) continue;
       // Rocks are cast first and then add their mana.
       const ordered = [...picks].sort((a, b) => Number(fastRock(b.c)) - Number(fastRock(a.c)) || costTotal(a.cost) - costTotal(b.cost));
       let avail = sources.slice();
@@ -319,7 +371,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       }
       if (!feasible) continue;
       const used = costTotal(total);
-      const value = picks.reduce((a, p) => a + score(p.kind, p.c.mv, input.turn), 0) + used * 1.5;
+      // A graveyard cast also spends a land card, so a hand card of the same worth goes first.
+      const value = picks.reduce((a, p) => a + score(p.kind, p.c.mv, input.turn) - (p.fromGrave ? 0.5 : 0), 0) + used * 1.5;
       if (value > best.value || (value === best.value && used > best.used)) best = { picks: ordered, value, used };
     }
     return best;
@@ -434,10 +487,24 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   }
 
   const manaAvailable = avail.reduce((a, s) => a + s.amount, 0);
-  const casts = best.picks.map((p) => ({ name: p.c.name, why: WHY[p.kind](p.c.name, input.turn), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) }));
+  // Lands to discard for retrace: the ones you need least, never the land you're playing this turn.
+  const spareLands = [...handLands];
+  for (const { c } of [...landPicks, ...afterLands]) {
+    const i = spareLands.indexOf(c);
+    if (i >= 0 && !fromTop(c.name)) spareLands.splice(i, 1);
+  }
+  const spare = retraceDiscards(spareLands, input.battlefield.map((p) => p.name), best.picks, cards, identity);
+  let k = 0;
+  const casts = best.picks.map((p): Advice["casts"][number] => {
+    if (p.fromGrave) {
+      const discard = spare[k++];
+      return { name: p.c.name, why: `Cast ${p.c.name} from your graveyard with retrace: pay its mana and discard ${discard ?? "a land card"}.`, fromGrave: true, ...(discard ? { discard } : {}) };
+    }
+    return { name: p.c.name, why: WHY[p.kind](p.c.name, input.turn), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) };
+  });
   const chosen = new Set(best.picks.map((p) => p.c.name));
   const hold = spells
-    .filter((s) => !chosen.has(s.c.name) && (REACTIVE.includes(s.kind) || (isInstantSpeed(s.c) && s.kind !== "ramp" && s.kind !== "draw")))
+    .filter((s) => !s.fromGrave && !chosen.has(s.c.name) && (REACTIVE.includes(s.kind) || (isInstantSpeed(s.c) && s.kind !== "ramp" && s.kind !== "draw")))
     .map((s) => ({ name: s.c.name, why: REACTIVE.includes(s.kind) ? WHY[s.kind](s.c.name, input.turn) : `${s.c.name} has flash or is an instant: cast it at the end of an opponent's turn if the mana is free.` }));
   // Colors you'll have from now on: every land and mana permanent you control (tapped or not) plus this turn's land.
   const haveColors = new Set<Color>(base.flatMap((s) => s.colors));
@@ -447,7 +514,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   }
   for (const { c } of [...landPicks, ...afterLands]) for (const x of isFetch(c) ? identity : colorsOf(c, identity)) haveColors.add(x);
   const waiting = spells
-    .filter((s) => !chosen.has(s.c.name) && !hold.some((h) => h.name === s.c.name))
+    .filter((s) => !s.fromGrave && !chosen.has(s.c.name) && !hold.some((h) => h.name === s.c.name))
     .map((s) => {
       const colorsMissing = [...Object.keys(s.cost.pips)].filter((c) => !haveColors.has(c as Color));
       const why = colorsMissing.length
@@ -461,7 +528,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   const parts: string[] = [];
   const TOP = " from the top of your library";
   const landNames = (ls: Array<{ c: AdviceCard }>) => ls.map(({ c }) => `${c.name}${fromTop(c.name) ? TOP : ""}`).join(" and ");
-  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.fromTop ? TOP : ""}`).join(", then ")}`;
+  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.fromTop ? TOP : c.fromGrave ? ` from your graveyard (discard ${c.discard ?? "a land"})` : ""}`).join(", then ")}`;
   if (landfallFirst && landPicks.length) {
     const k = casts.findIndex((c) => c.name === landfallFirst) + 1;
     parts.push(castText(casts.slice(0, k)));

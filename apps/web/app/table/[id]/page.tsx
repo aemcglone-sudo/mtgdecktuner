@@ -368,7 +368,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
     const top = me.libraryTop && prompt.actionable.includes(me.libraryTop.id) ? me.libraryTop : undefined;
-    const byId = new Map([...me.hand, ...me.command, ...(top ? [top] : [])].map((c) => [c.id, c.name]));
+    // Retrace (Six, or the card's own): graveyard cards Forge says you can cast now.
+    const grave = me.graveyard.filter((c) => prompt.actionable.includes(c.id) && !c.land);
+    const byId = new Map([...me.hand, ...me.command, ...(top ? [top] : []), ...grave].map((c) => [c.id, c.name]));
     const playable = prompt.actionable.map((i) => byId.get(i)).filter((n): n is string => !!n);
     const landPlayed = ![...me.hand, ...(top ? [top] : [])].some((c) => c.land && prompt.actionable.includes(c.id));
     return recommendPlays(
@@ -383,6 +385,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         pool: me.manaPool,
         playable,
         top: top?.name,
+        graveyard: grave.map((c) => c.name),
       },
       adviceMap,
       deckData.identity,
@@ -629,6 +632,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     return notes;
   }, [playing, state, adviceMap, info?.you, prompt, mana]);
+  // Retrace: the land the Coach said to discard for each graveyard cast this turn, for Forge's discard question.
+  const retraceDiscard = useRef<{ turn: number; lands: string[] }>({ turn: -1, lands: [] });
+  if (advice && state) {
+    const lands = advice.casts.filter((c) => c.fromGrave && c.discard).map((c) => c.discard!);
+    if (lands.length) retraceDiscard.current = { turn: state.turn, lands };
+  }
   const play = useMemo<PlayInfo | null>(() => {
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
@@ -644,13 +653,23 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (hints && advice && me) {
       const used = new Set<number>();
       adviceSteps(advice).forEach((st, i) => {
-        const pool = st.fromTop ? (me.libraryTop ? [me.libraryTop] : []) : st.fromCommand ? me.command : [...me.hand, ...me.command];
+        const pool = st.fromGrave ? me.graveyard : st.fromTop ? (me.libraryTop ? [me.libraryTop] : []) : st.fromCommand ? me.command : [...me.hand, ...me.command];
         const c = pool.find((x) => x.name === st.name && !used.has(x.id));
         if (c) {
           used.add(c.id);
           coach.set(c.id, i + 1);
         }
       });
+    }
+    // Retrace's discard: number the land the Coach picked (a spare basic, never your only source of a color).
+    if (hints && me && prompt && /discard/i.test(prompt.message) && !/maximum|hand size/i.test(prompt.message) && retraceDiscard.current.turn === state?.turn && prompt.selectable.length) {
+      for (const n of retraceDiscard.current.lands) {
+        const c = me.hand.find((x) => x.name === n && prompt.selectable.includes(x.id));
+        if (c) {
+          coach.set(c.id, 1);
+          break;
+        }
+      }
     }
     // Sylvan Library: number the two cards to choose, or the one to put back.
     if (hints && sylvan && prompt?.cards?.length && (sylvan.step === "choose" || sylvan.step === "back") && sylvan.advice) {
@@ -684,7 +703,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (!advice || !state || state.activePlayer !== info?.you) return;
     const steps = adviceSteps(advice);
     if (!steps.length) return;
-    const casts = steps.filter((x) => !x.land).map((x) => x.name);
+    // Graveyard (retrace) casts are kept apart: "gy:" + name.
+    const casts = steps.filter((x) => !x.land).map((x) => (x.fromGrave ? `gy:${x.name}` : x.name));
     // The first suggestion of the turn, then any play the Coach adds as the turn goes (a land drop can open up a spell).
     if (turnPlan?.turn !== state.turn) setTurnPlan({ turn: state.turn, land: steps.find((x) => x.land)?.name, casts });
     else {
@@ -700,7 +720,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
     const held = new Set((advice?.hold ?? []).map((h) => h.name));
-    const names = [...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name)).map((c) => c.name);
+    // Graveyard casts (retrace) count only while you hold a land card to discard.
+    const fuel = me.hand.some((c) => c.land);
+    const names = [...me.hand, ...me.command, ...(fuel ? me.graveyard : []), ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name)).map((c) => c.name);
     const castable = [...new Set(names)];
     if (!castable.length) return undefined;
     const main2 = /main.*(2|post)|postcombat|end of turn|^end/i.test(state.phase ?? "");
@@ -767,10 +789,14 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (plan.length) {
       const inHand = [...me.hand.map((c) => c.name), ...me.command.map((c) => c.name), ...(me.libraryTop ? [me.libraryTop.name] : [])];
       const left = [...inHand];
-      for (const n of plan) {
-        const k = left.indexOf(n);
-        if (k >= 0) left.splice(k, 1);
-        items.push({ key: `cast-${n}`, label: k >= 0 ? `Cast ${n}` : `Cast ${n}`, status: k >= 0 ? (idx >= MAIN2 ? "warn" : "todo") : "done" });
+      const grave = me.graveyard.map((c) => c.name);
+      for (const entry of plan) {
+        const gy = entry.startsWith("gy:");
+        const n = gy ? entry.slice(3) : entry;
+        const from = gy ? grave : left;
+        const k = from.indexOf(n);
+        if (k >= 0) from.splice(k, 1);
+        items.push({ key: `cast-${items.length}-${entry}`, label: `Cast ${n}`, detail: gy ? "from your graveyard: discard a land" : undefined, status: k >= 0 ? (idx >= MAIN2 ? "warn" : "todo") : "done" });
       }
     } else {
       items.push({ key: "cast", label: "Spells", detail: "nothing worth casting yet: the Coach says when", status: "skip" });
@@ -792,7 +818,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     );
     // 4. Mana: spend it, or keep it open on purpose.
     const late = idx >= MAIN2;
-    const spendable = [...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id));
+    const spendable = [...me.hand, ...me.command, ...me.graveyard, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id));
     const planLeft = items.some((i) => i.key.startsWith("cast-") && i.status !== "done");
     items.push(
       open === 0
@@ -1259,7 +1285,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             )}
           </div>
         </div>
-        {ask && <AskDialog ask={ask} act={act} coach={hints ? coach : undefined} />}
+        {ask && <AskDialog ask={ask} act={act} coach={hints ? (coach ?? {}) : undefined} />}
         {keysOpen && <KeysHelp onClose={() => setKeysOpen(false)} />}
         {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
         {notices.length > 0 && (
@@ -1570,6 +1596,9 @@ function Seat({
         <div className="flex flex-wrap gap-x-4">
           {p.command.length > 0 && (
             <Zone label="Command"><CardRow cards={p.command} attached={attached} /></Zone>
+          )}
+          {you && p.graveyard.some((c) => play?.marks.get(c.id) === "play" && !c.land) && (
+            <Zone label="Castable from graveyard (retrace: discard a land)"><CardRow cards={p.graveyard.filter((c) => play?.marks.get(c.id) === "play" && !c.land)} /></Zone>
           )}
           {you && p.libraryTop && (
             <Zone label={play?.marks.get(p.libraryTop.id) === "play" ? "Top of library: playable" : "Top of library"}><CardRow cards={[p.libraryTop]} /></Zone>
@@ -2096,6 +2125,11 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
 }
 
 /** A question Forge is waiting on: pick from a list, yes/no, a number, some text, or an order. */
+/** Forge's optional-cost question when a card can be cast with retrace. */
+function retraceAsk(ask: TableAsk): boolean {
+  return /optional costs?/i.test(ask.title) && (ask.options ?? []).some((o) => /^retrace/i.test(o.label));
+}
+
 function AskDialog({ ask, act, coach }: { ask: TableAsk; act: (a: TableAction) => void; coach?: { mill?: MillAdvice; arrange?: ArrangeAdvice } }) {
   const [preset, setPreset] = useState<{ top: number[]; n: number } | undefined>();
   const [picked, setPicked] = useState<number[]>([]);
@@ -2117,7 +2151,13 @@ function AskDialog({ ask, act, coach }: { ask: TableAsk; act: (a: TableAction) =
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal className="max-h-[85vh] w-[min(560px,100%)] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 shadow-2xl">
-        <h2 className="mb-3 whitespace-pre-line font-semibold">{ask.title}</h2>
+        <h2 className="mb-3 whitespace-pre-line font-semibold">{retraceAsk(ask) ? "Retrace: cast it from your graveyard?" : ask.title}</h2>
+        {coach && retraceAsk(ask) && (
+          <div className="mb-3 rounded-md border border-[var(--coach)]/50 bg-[var(--coach-soft)] px-3 py-2 text-sm">
+            <span className="font-semibold">Coach:</span> pick <b>Retrace – Discard a land card</b> (glowing). Retrace is how a card is cast from your
+            graveyard: you pay its mana and discard a land card from your hand. Choose None only if you meant to cast a copy from your hand.
+          </div>
+        )}
         {coach?.mill && ask.kind === "confirm" && <MillBox advice={coach.mill} />}
         {coach?.arrange && ask.kind === "arrange" && (
           <ArrangeBox
@@ -2168,7 +2208,8 @@ function AskDialog({ ask, act, coach }: { ask: TableAsk; act: (a: TableAction) =
                     <button
                       onClick={() => toggle(o.i)}
                       {...(o.card !== undefined ? hover(o.label.split(" - ")[0]!) : {})}
-                      className={`flex w-full items-start gap-2 rounded-md border px-3 py-1.5 text-left text-sm ${pos >= 0 ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] hover:border-[var(--accent)]"}`}
+                      className={`flex w-full items-start gap-2 rounded-md border px-3 py-1.5 text-left text-sm ${pos >= 0 ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] hover:border-[var(--accent)]"} ${coach && retraceAsk(ask) && /^retrace/i.test(o.label) ? "ct-coach-glow" : ""}`}
+                      style={coach && retraceAsk(ask) && /^retrace/i.test(o.label) ? { animation: "ctcoach 1.6s ease-in-out infinite" } : undefined}
                     >
                       {!single && <span className="w-5 shrink-0 font-semibold tabular-nums text-[var(--accent)]">{pos >= 0 ? (ask.kind === "order" ? pos + 1 : "✓") : ""}</span>}
                       <span className="whitespace-pre-line">{o.label}</span>

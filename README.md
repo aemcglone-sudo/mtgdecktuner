@@ -255,6 +255,11 @@ on** checkbox (remembered in this browser).
   stop; the rest pass on their own. Your choice is remembered in this browser. **Smart pass** (on by default) also
   passes a standard stop when you can't do anything there, the way Arena does, and says so briefly ("Passed Main 2:
   nothing to do"). Your first main phase, your own spells on the stack and stops you added yourself always hold.
+- **Retrace (and Six)**: graveyard cards you can cast with retrace show in a "Castable from graveyard" row, and the Coach
+  plans them with your hand: it keeps your land drop first, then spends spare land cards as retrace fuel ("cast Grizzly
+  Bears from your graveyard (discard Forest)"). It explains Forge's "optional costs" question (pick Retrace), numbers the
+  land to discard (a spare basic, never your only source of a color), and counts retrace casts in the unspent-mana
+  check. In a retrace deck, extra lands are no longer treated as bad draws when scrying, surveilling or milling.
 - **Sylvan Library**: the Coach walks you through Forge's four questions, with a step bar: draw two more (Yes,
   almost always), which two of the three cards to choose (numbered on your hand: the one you don't choose is yours
   free), whether to pay 4 life (asked once per chosen card; Yes only for a card you need soon, while your life stays

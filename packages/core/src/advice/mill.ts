@@ -83,6 +83,9 @@ export function judgeCard(name: string, input: Omit<MillInput, "cards" | "count"
     if (landsInHand === 0 && landsOut < 6) {
       score -= 3;
       reasons.push({ tone: "bad", text: `${name} is a land, and you have none in hand with only ${landsOut} out. Keep it to draw.` });
+    } else if ((landsInHand >= 2 || landsOut >= 7) && input.deck.some((n) => /\bretrace\b/i.test(cards.get(n)?.oracleText ?? ""))) {
+      score -= 0.5;
+      reasons.push({ tone: "info", text: `${name} is a land, but your deck has retrace: a spare land in hand pays for casting a card from your graveyard.` });
     } else if (landsInHand >= 2 || landsOut >= 7) {
       score += 2;
       reasons.push({ tone: "good", text: `${name} is a land and you have enough (${landsOut} out, ${landsInHand} in hand). A spell is a better draw.` });

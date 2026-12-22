@@ -74,12 +74,12 @@ export function CoachTag({ n }: { n?: number }) {
 }
 
 /** The plays in order, as the cards on the table are numbered: lands first, then spells, then lands after. */
-export function adviceSteps(advice: Advice): Array<{ name: string; why: string; land: boolean; fromTop?: boolean; fromCommand?: boolean; afterCasts?: boolean }> {
-  type Step = { name: string; why: string; land: boolean; fromTop?: boolean; fromCommand?: boolean; afterCasts?: boolean };
+export function adviceSteps(advice: Advice): Array<{ name: string; why: string; land: boolean; fromTop?: boolean; fromCommand?: boolean; fromGrave?: boolean; afterCasts?: boolean }> {
+  type Step = { name: string; why: string; land: boolean; fromTop?: boolean; fromCommand?: boolean; fromGrave?: boolean; afterCasts?: boolean };
   const land = (l: Advice["lands"][number]): Step => ({ name: l.name, why: l.why, land: true, fromTop: l.fromTop, afterCasts: l.afterCasts });
   const out: Step[] = advice.lands.filter((l) => !l.afterCasts && !l.afterCast).map(land);
   for (const c of advice.casts) {
-    out.push({ name: c.name, why: c.why, land: false, fromTop: c.fromTop, fromCommand: c.fromCommand });
+    out.push({ name: c.name, why: c.why, land: false, fromTop: c.fromTop, fromCommand: c.fromCommand, fromGrave: c.fromGrave });
     // A land played right after this spell (its landfall triggers on it).
     out.push(...advice.lands.filter((l) => l.afterCast === c.name && !l.afterCasts).map(land));
   }
@@ -112,7 +112,7 @@ export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: ()
             <span key={i} className="inline-flex items-center font-semibold">
               <Step n={i + 1} />
               {st.name}
-              {st.fromCommand ? <span className="ml-1 font-normal text-[var(--muted)]">(command zone)</span> : st.fromTop ? <span className="ml-1 font-normal text-[var(--muted)]">(top of library)</span> : null}
+              {st.fromCommand ? <span className="ml-1 font-normal text-[var(--muted)]">(command zone)</span> : st.fromGrave ? <span className="ml-1 font-normal text-[var(--muted)]">(graveyard, retrace)</span> : st.fromTop ? <span className="ml-1 font-normal text-[var(--muted)]">(top of library)</span> : null}
             </span>
           ))}
         </div>
@@ -124,7 +124,7 @@ export function AdviceBox({ advice, onDo, compact }: { advice: Advice; onDo?: ()
               <Step n={i + 1} />
               <span className="font-semibold text-[var(--ink)]">
                 {st.land ? (st.afterCasts ? "Then land" : "Land") : st.name}
-                {st.fromCommand ? " (command zone)" : st.fromTop ? " (top of library)" : ""}:
+                {st.fromCommand ? " (command zone)" : st.fromGrave ? " (graveyard, retrace)" : st.fromTop ? " (top of library)" : ""}:
               </span>{" "}
               {st.why}
             </li>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, castBlocker, manaSources, parseCost, planOpening, recommendPlays } from "../src";
+import { type AdviceCard, adviseKeep, adviseShock, atLeast, canPay, extraLandPlays, entersTapped, castBlocker, manaSources, parseCost, retraceCards, planOpening, recommendPlays } from "../src";
 
 const C = (name: string, manaCost: string, typeLine: string, extra: Partial<AdviceCard> = {}): AdviceCard => ({
   name, manaCost, typeLine, mv: (manaCost.match(/\{(\d+)\}/)?.[1] ? Number(manaCost.match(/\{(\d+)\}/)![1]) : 0) + (manaCost.match(/\{[WUBRG]\}/g)?.length ?? 0),
@@ -204,5 +204,26 @@ describe("castBlocker", () => {
     expect(castBlocker(cards.get("Llanowar Elves")!, g, { ...on, myTurn: false })).toBe("Your turn only");
     expect(castBlocker(cards.get("Llanowar Elves")!, g, on)).toBeUndefined();
     expect(castBlocker(cards.get("Counterspell")!, [{ colors: ["U"], amount: 2 }], { ...on, myTurn: false })).toBeUndefined();
+  });
+});
+
+describe("retrace (Six)", () => {
+  const six = C("Six", "{2}{G}", "Legendary Creature — Treefolk", { oracleText: "Reach\nWhenever Six attacks, mill three cards. You may put a land card from among them into your hand.\nDuring your turn, nonland permanent cards in your graveyard have retrace." });
+  const bear = C("Grizzly Bears", "{1}{G}", "Creature — Bear");
+  const giant = C("Hill Giant", "{3}{R}", "Creature — Giant");
+  const m = new Map([...cards, ["Six", six], ["Grizzly Bears", bear], ["Hill Giant", giant]]);
+  it("finds cards with retrace from Six, on your turn only", () => {
+    expect(retraceCards(["Grizzly Bears", "Forest", "Counterspell"], ["Six"], m, true)).toEqual(["Grizzly Bears"]);
+    expect(retraceCards(["Grizzly Bears"], ["Six"], m, false)).toEqual([]);
+  });
+  it("casts from the graveyard with a spare land, keeping the land drop", () => {
+    const a = recommendPlays({ turn: 6, hand: ["Forest", "Forest"], battlefield: ["Six", "Forest", "Forest", "Forest"].map((name) => ({ name })), command: [], landPlayed: false, graveyard: ["Grizzly Bears"] }, m, ["G"]);
+    expect(a.land?.name).toBe("Forest");
+    expect(a.casts).toEqual([expect.objectContaining({ name: "Grizzly Bears", fromGrave: true, discard: "Forest" })]);
+    expect(a.summary).toMatch(/from your graveyard \(discard Forest\)/);
+  });
+  it("needs a land card to discard", () => {
+    const a = recommendPlays({ turn: 6, hand: ["Forest"], battlefield: ["Six", "Forest", "Forest", "Forest"].map((name) => ({ name })), command: [], landPlayed: false, graveyard: ["Grizzly Bears"] }, m, ["G"]);
+    expect(a.casts).toEqual([]);
   });
 });
