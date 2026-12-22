@@ -51,7 +51,7 @@ export interface Advice {
    * afterCast: right after casting that spell (a landfall card cast first so the land triggers it).
    */
   lands: Array<{ name: string; why: string; fromTop?: boolean; afterCasts?: boolean; afterCast?: string }>;
-  casts: Array<{ name: string; why: string; fromCommand?: boolean; fromTop?: boolean; fromGrave?: boolean; discard?: string }>;
+  casts: Array<{ name: string; why: string; x?: number; fromCommand?: boolean; fromTop?: boolean; fromGrave?: boolean; discard?: string }>;
   hold: Array<{ name: string; why: string }>;
   /** Cards you can't cast yet, and what they need. */
   waiting: Array<{ name: string; why: string }>;
@@ -67,7 +67,12 @@ interface Cost {
   pips: Partial<Record<Color, number>>;
   /** Hybrid pips: one of these colors each. */
   hybrid: Color[][];
+  /** How many {X} the cost has (Astral Cornucopia: 3). */
+  x?: number;
 }
+
+/** The smallest X worth casting an X spell for: at X=0 or 1 most do little (no counters, one damage, one mana). */
+export const MIN_X = 2;
 
 export function parseCost(manaCost: string): Cost {
   const out: Cost = { generic: 0, pips: {}, hybrid: [] };
@@ -80,7 +85,8 @@ export function parseCost(manaCost: string): Cost {
       const cs = sym.split("/").filter((x): x is Color => (COLORS as readonly string[]).includes(x));
       if (cs.length) out.hybrid.push(cs);
     }
-    // X and other symbols cost nothing here.
+    else if (sym === "X") out.x = (out.x ?? 0) + 1;
+    // Other symbols cost nothing here.
   }
   return out;
 }
@@ -88,7 +94,7 @@ const costTotal = (c: Cost) => c.generic + Object.values(c.pips).reduce((a, b) =
 const addCost = (a: Cost, b: Cost): Cost => {
   const pips = { ...a.pips };
   for (const [k, v] of Object.entries(b.pips)) pips[k as Color] = (pips[k as Color] ?? 0) + (v ?? 0);
-  return { generic: a.generic + b.generic, pips, hybrid: [...a.hybrid, ...b.hybrid] };
+  return { generic: a.generic + b.generic, pips, hybrid: [...a.hybrid, ...b.hybrid], ...(a.x || b.x ? { x: (a.x ?? 0) + (b.x ?? 0) } : {}) };
 };
 
 /** A mana source: the colors it can make (empty = colorless) and how much. */
@@ -235,6 +241,14 @@ export function castBlocker(
     const missing = [...Object.keys(cost.pips), ...cost.hybrid.flat()].filter((k) => !ready.some((s) => s.colors.includes(k as Color)));
     return missing.length ? `Needs ${[...new Set(missing)].map((k) => `{${k}}`).join("")}` : "Needs other colors";
   }
+  // X spells: castable at X=0 isn't worth it; say what X of MIN_X costs.
+  if (cost.x) {
+    const atMin = { ...cost, generic: cost.generic + MIN_X * cost.x };
+    if (!canPay(atMin, ready)) {
+      const short = costTotal(atMin) - ready.reduce((n, s) => n + s.amount, 0);
+      return `X=${MIN_X} needs ${Math.max(1, short)} more`;
+    }
+  }
   if (sorcerySpeed && !o.myTurn) return "Your turn only";
   if (sorcerySpeed && (!o.main || !o.stackEmpty)) return "Main phase only";
   return undefined;
@@ -351,7 +365,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   const fuel = Math.max(0, handLands.length - Math.max(0, dropsNow - topLand));
   // Best set of spells for a given land choice: try every subset (hands are small), rocks first.
   const plan = (sources: Source[]) => {
-    let best = { picks: [] as typeof proactive, value: 0, used: 0 };
+    let best = { picks: [] as typeof proactive, value: 0, used: 0, x: 0 };
     const n = Math.min(proactive.length, 12);
     for (let mask = 1; mask < 1 << n; mask++) {
       const picks = proactive.filter((_, i) => mask & (1 << i));
@@ -367,13 +381,24 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
           feasible = false;
           break;
         }
-        if (fastRock(p.c)) avail = [...avail, { colors: colorsOf(p.c, identity), amount: manaAmount(p.c) }];
+        if (fastRock(p.c) && !p.cost.x) avail = [...avail, { colors: colorsOf(p.c, identity), amount: manaAmount(p.c) }];
       }
       if (!feasible) continue;
+      // An X spell takes the mana left over (one per plan), and only when X reaches MIN_X.
+      const xs = picks.filter((p) => p.cost.x);
+      if (xs.length > 1) continue;
+      let xVal = 0;
+      if (xs.length) {
+        const per = xs[0]!.cost.x!;
+        xVal = Math.floor((avail.reduce((n, s) => n + s.amount, 0) - costTotal(total)) / per);
+        while (xVal >= MIN_X && !canPay({ ...total, generic: total.generic + xVal * per }, avail)) xVal--;
+        if (xVal < MIN_X) continue;
+        total = { ...total, generic: total.generic + xVal * per };
+      }
       const used = costTotal(total);
       // A graveyard cast also spends a land card, so a hand card of the same worth goes first.
-      const value = picks.reduce((a, p) => a + score(p.kind, p.c.mv, input.turn) - (p.fromGrave ? 0.5 : 0), 0) + used * 1.5;
-      if (value > best.value || (value === best.value && used > best.used)) best = { picks: ordered, value, used };
+      const value = picks.reduce((a, p) => a + score(p.kind, p.c.mv + (p.cost.x ? xVal * p.cost.x : 0), input.turn) - (p.fromGrave ? 0.5 : 0), 0) + used * 1.5;
+      if (value > best.value || (value === best.value && used > best.used)) best = { picks: ordered, value, used, x: xVal };
     }
     return best;
   };
@@ -474,7 +499,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       if (src) pool.push({ ...src, name: c.name });
     }
     for (const p of best.picks) if (fastRock(p.c)) pool.push({ colors: colorsOf(p.c, identity), amount: manaAmount(p.c), name: p.c.name });
-    const total = best.picks.reduce<Cost>((a, p) => addCost(a, p.cost), { generic: 0, pips: {}, hybrid: [] });
+    const sum = best.picks.reduce<Cost>((a, p) => addCost(a, p.cost), { generic: 0, pips: {}, hybrid: [] });
+    const total = { ...sum, generic: sum.generic + best.x * (sum.x ?? 0) };
     // Floating mana is spent first, so it is never dropped.
     const order = pool.map((x, i) => i).filter((i) => pool[i]!.name).sort((a, b) => pool[b]!.colors.length - pool[a]!.colors.length || pool[b]!.amount - pool[a]!.amount);
     const dropped = new Set<number>();
@@ -500,7 +526,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       const discard = spare[k++];
       return { name: p.c.name, why: `Cast ${p.c.name} from your graveyard with retrace: pay its mana and discard ${discard ?? "a land card"}.`, fromGrave: true, ...(discard ? { discard } : {}) };
     }
-    return { name: p.c.name, why: WHY[p.kind](p.c.name, input.turn), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) };
+    const xNote = p.cost.x ? ` Cast it with X=${best.x} (${best.x * p.cost.x} mana for the X).` : "";
+    return { name: p.c.name, why: WHY[p.kind](p.c.name, input.turn) + xNote, ...(p.c.manaCost.includes("{X}") ? { x: best.x } : {}), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) };
   });
   const chosen = new Set(best.picks.map((p) => p.c.name));
   const hold = spells
@@ -517,9 +544,12 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     .filter((s) => !s.fromGrave && !chosen.has(s.c.name) && !hold.some((h) => h.name === s.c.name))
     .map((s) => {
       const colorsMissing = [...Object.keys(s.cost.pips)].filter((c) => !haveColors.has(c as Color));
+      const xMin = s.cost.x ? costTotal(s.cost) + MIN_X * s.cost.x : 0;
       const why = colorsMissing.length
         ? `needs ${colorsMissing.map((c) => `{${c}}`).join("")} and you have no source of it yet`
-        : costTotal(s.cost) > manaAvailable
+        : xMin && xMin > manaAvailable
+          ? `has X in its cost: worth casting at X=${MIN_X} or more, which takes ${xMin} mana; you have ${manaAvailable}`
+          : costTotal(s.cost) > manaAvailable
           ? `costs ${costTotal(s.cost)}${fmtColors(s.cost) ? ` (${fmtColors(s.cost)})` : ""}; you have ${manaAvailable} mana`
           : "doesn't fit with the better plays this turn";
       return { name: s.c.name, why: `${s.fromCommand ? "Commander: " : ""}${why}.` };
@@ -528,7 +558,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   const parts: string[] = [];
   const TOP = " from the top of your library";
   const landNames = (ls: Array<{ c: AdviceCard }>) => ls.map(({ c }) => `${c.name}${fromTop(c.name) ? TOP : ""}`).join(" and ");
-  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.fromTop ? TOP : c.fromGrave ? ` from your graveyard (discard ${c.discard ?? "a land"})` : ""}`).join(", then ")}`;
+  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.x !== undefined ? ` (X=${c.x})` : ""}${c.fromTop ? TOP : c.fromGrave ? ` from your graveyard (discard ${c.discard ?? "a land"})` : ""}`).join(", then ")}`;
   if (landfallFirst && landPicks.length) {
     const k = casts.findIndex((c) => c.name === landfallFirst) + 1;
     parts.push(castText(casts.slice(0, k)));

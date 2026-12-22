@@ -227,3 +227,19 @@ describe("retrace (Six)", () => {
     expect(a.casts).toEqual([]);
   });
 });
+
+describe("X spells", () => {
+  const corn = C("Astral Cornucopia", "{X}{X}{X}", "Artifact", { producedMana: ["W", "U", "B", "R", "G"], oracleText: "Astral Cornucopia enters with X charge counters on it.\n{T}: Choose a color. Add one mana of that color for each charge counter on Astral Cornucopia.", roles: ["ramp"] });
+  const m = new Map([...cards, ["Astral Cornucopia", corn]]);
+  it("doesn't cast an X spell for X=0", () => {
+    const a = recommendPlays({ turn: 2, hand: ["Astral Cornucopia"], battlefield: [{ name: "Forest" }], command: [], landPlayed: true }, m, ["G"]);
+    expect(a.casts).toEqual([]);
+    expect(a.waiting[0]?.why).toMatch(/X=2 or more, which takes 6 mana/);
+    expect(castBlocker(corn, [{ colors: ["G"], amount: 1 }], { myTurn: true, main: true, stackEmpty: true, landsLeft: 0 })).toBe("X=2 needs 5 more");
+  });
+  it("casts it with the largest X the mana pays for", () => {
+    const a = recommendPlays({ turn: 6, hand: ["Astral Cornucopia"], battlefield: Array.from({ length: 7 }, () => ({ name: "Forest" })), command: [], landPlayed: true }, m, ["G"]);
+    expect(a.casts).toEqual([expect.objectContaining({ name: "Astral Cornucopia", x: 2 })]);
+    expect(a.summary).toMatch(/Astral Cornucopia \(X=2\)/);
+  });
+});

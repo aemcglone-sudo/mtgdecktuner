@@ -796,7 +796,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (!prompt.message.startsWith("Priority: You")) return undefined;
     const me = state.players.find((p) => p.id === info.you);
     if (!me) return undefined;
-    const held = new Set((advice?.hold ?? []).map((h) => h.name));
+    // Held on purpose, or an X spell not worth casting at the X you can pay.
+    const held = new Set([...(advice?.hold ?? []).map((h) => h.name), ...(advice?.waiting ?? []).filter((w) => /has X in its cost/.test(w.why)).map((w) => w.name)]);
     // Graveyard casts (retrace) count only while you hold a land card to discard.
     const fuel = me.hand.some((c) => c.land);
     const names = [...me.hand, ...me.command, ...(fuel ? me.graveyard : []), ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name)).map((c) => c.name);
