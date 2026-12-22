@@ -1177,7 +1177,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     )}
                     {plan && !(focus && state && state.turn > (state.players.length ?? 1)) && (
                       <div className="mt-2 border-t border-[var(--coach)]/30 pt-2">
-                        <GamePlanView plan={plan} open={planOpen} deckHref={deckId ? `/decks/${deckId}` : undefined} />
+                        <GamePlanView plan={plan} open={planOpen} deckHref={deckId ? `/decks/${deckId}` : undefined} narrow />
                       </div>
                     )}
                   </div>

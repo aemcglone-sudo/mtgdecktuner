@@ -63,14 +63,14 @@ export function GamePlanView({ plan, open: startOpen = true, deckHref, narrow }:
         </button>
       </div>
       {open && (
-        <div className={`mt-2 grid gap-3 ${narrow ? "" : "md:grid-cols-2 xl:grid-cols-3"}`}>
+        <div className={`mt-2 grid gap-3 ${narrow ? "[&>section+section]:border-t [&>section+section]:border-[var(--coach)]/25 [&>section+section]:pt-2" : "md:grid-cols-2 xl:grid-cols-3"}`}>
           <section>
             <h4 className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">How it wins</h4>
             {plan.plans.length ? (
               <ul className="mt-1 space-y-1.5">
                 {plan.plans.map((p, i) => (
                   <li key={i}>
-                    <span className="mr-1 rounded bg-[var(--coach)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">{p.role}</span>
+                    <span className="mr-1 whitespace-nowrap rounded bg-[var(--coach)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">{p.role}</span>
                     <span className="font-semibold">{p.title}.</span> <How text={p.how} />
                     {p.finishers.length > 0 && <div className="text-xs">Finishers: {p.finishers.join(", ")}</div>}
                   </li>
