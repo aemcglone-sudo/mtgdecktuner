@@ -278,6 +278,21 @@ public final class Play {
                         case "answer" -> GUI.answer(p[1], p.length > 2 ? p[2] : "");
                         case "speed" -> Spectate.setDelay(Math.max(0, Integer.parseInt(p[1])));
                         case "concede" -> onGui(() -> controller().concede());
+                        // A robot is stuck looping a combo: call the game for it (everyone else loses).
+                        case "callwin" -> {
+                            int wid = Integer.parseInt(p[1]);
+                            Game g = game;
+                            if (g == null || g.isGameOver()) break;
+                            Player winner = null;
+                            for (Player pl : g.getPlayers()) if (pl.getId() == wid) winner = pl;
+                            if (winner == null) break;
+                            final Player w = winner;
+                            onGui(() -> {
+                                for (Player pl : g.getPlayers()) if (pl != w && !pl.hasLost()) pl.loseConditionMet(forge.game.player.GameLossReason.OpponentWon, null);
+                                g.getAction().checkGameOverCondition();
+                                Spectate.emit(Map.of("type", "notice", "message", "Called the game: " + w.getName() + " wins with a looping combo."));
+                            });
+                        }
                         case "draw", "tutor", "peek", "scry", "surveil", "shuffle", "library" -> {
                             if (GOLDFISH) tester(p[0], p.length > 1 ? Integer.parseInt(p[1]) : 1);
                         }

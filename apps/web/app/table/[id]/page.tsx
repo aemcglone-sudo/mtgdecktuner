@@ -8,7 +8,7 @@ import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, SylvanBox, type SylvanStep, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
+import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, detectLoop, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -1276,6 +1276,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play mode: what Forge is asking you */}
           {playing ? (
             <div className="space-y-1">
+            {live && <LoopBanner state={state} you={info?.you} act={act} />}
             <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
             {!wide && coachPanel}
             </div>
@@ -2208,6 +2209,43 @@ function HoverNames({ text, names }: { text: string; names: string[] }) {
 /** The cards a targeting prompt lets you pick (Forge sends them as targets or as selectable cards). */
 function targetIds(prompt: TablePrompt): number[] {
   return [...new Set([...prompt.targets, ...prompt.selectable])];
+}
+
+/**
+ * A robot repeating the same few actions (an infinite mana loop that bounces and recasts, say) never ends the
+ * game on its own. Spot it in the log and offer to call the game for that player.
+ */
+function LoopBanner({ state, you, act }: { state: TableState | null; you?: number; act: (a: TableAction) => unknown }) {
+  const [snoozed, setSnoozed] = useState<{ player: string; until: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, []);
+  const loop = useMemo(() => (state ? detectLoop(state.log, state.players.map((p) => p.name)) : null), [state]);
+  const looper = loop && state?.players.find((p) => p.name === loop.player && p.id !== you && !p.lost);
+  if (!loop || !looper) return null;
+  if (snoozed && snoozed.player === loop.player && now < snoozed.until) return null;
+  const cards = loop.cards.slice(0, 3);
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-[var(--warn)] bg-[var(--panel)] px-3 py-2 text-sm">
+      <span className="font-semibold">
+        <Dot seat={looper.id} /> {looper.name} is looping a combo
+      </span>
+      <span className="min-w-0 flex-1 text-[var(--muted)]">
+        {cards.length ? `${cards.join(", ")}: ` : ""}the same actions {loop.repeats}+ times without the game moving on. Forge&apos;s robots don&apos;t always know how to finish a loop.
+      </span>
+      <button
+        onClick={() => confirm(`End the game with ${looper.name} as the winner?`) && act({ kind: "callwin", id: looper.id })}
+        className="rounded-md bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--on-accent)]"
+      >
+        Call it: {looper.name.split(",")[0]} wins
+      </button>
+      <button onClick={() => setSnoozed({ player: loop.player, until: Date.now() + 3 * 60_000 })} className="text-[var(--muted)] hover:underline">
+        Keep watching
+      </button>
+    </div>
+  );
 }
 
 /** Every card you may target, wherever it is (folded boards, graveyards), by owner; the Coach's pick is numbered. */

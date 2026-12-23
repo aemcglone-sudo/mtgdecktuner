@@ -345,6 +345,8 @@ export type TableAction =
   | { kind: "undo" }
   | { kind: "endturn" }
   | { kind: "concede" }
+  /** End a game a robot is looping in: that player wins. */
+  | { kind: "callwin"; id: number }
   | { kind: "mana"; color: "W" | "U" | "B" | "R" | "G" | "C" }
   | { kind: "answer"; id: number; value: string }
   /** Play tester only: library tools. */
@@ -370,7 +372,7 @@ export function actOnTable(id: number, a: TableAction): boolean {
     return true;
   }
   const line =
-    a.kind === "card" || a.kind === "player"
+    a.kind === "card" || a.kind === "player" || a.kind === "callwin"
       ? `${a.kind} ${int(a.id)}`
       : a.kind === "mana"
         ? `mana ${"WUBRGC".includes(a.color) ? a.color : "C"}`

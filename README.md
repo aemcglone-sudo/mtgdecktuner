@@ -259,6 +259,10 @@ on** checkbox (remembered in this browser).
   one line (creatures, total power, the biggest threats, lands) and opens on its own on their turn, when they attack
   you, or when you're picking one of their cards; click "Show board" to open one yourself. The turn checklist shows only
   what's left to do, and the hand and Coach drop their help text.
+- **Looping robots**: Forge's robots can repeat a combo forever (Kinnan and Basalt Monolith for endless mana, then
+  bouncing and recasting creatures) without ever winning. When the log shows one robot repeating a few actions 8+
+  times in a row, a banner names the loop and offers "Call it" (the game ends with that robot as the winner) or
+  "Keep watching" (asks again in 3 minutes). Simulations already end such games at their time limit.
 - **Targets**: any spell or trigger that asks for a target (an enters or cast trigger like Ugin, Eye of the Storms'
   exile, removal, burn) gets a plain title ("Choose a target for Ugin… (optional)"), its ability text, and a "Targets"
   panel with every card you may pick, by owner, even on folded boards. The Coach numbers its pick (an opponent's most
