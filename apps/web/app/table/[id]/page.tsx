@@ -1514,8 +1514,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               style={
                 playing
                   ? ring
-                    ? { gridTemplateColumns: ring.right === undefined ? "minmax(0, 1fr) minmax(0, 1.8fr)" : "minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr)", gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
-                    : { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
+                    ? { gridTemplateColumns: ring.right === undefined ? "minmax(0, 1fr) minmax(0, 1.8fr)" : "minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr)", gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1.6fr) minmax(0, 1fr) auto" }
+                    : { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1.6fr) minmax(0, 1fr) auto" }
                   : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
               }
             >
