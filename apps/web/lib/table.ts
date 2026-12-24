@@ -202,7 +202,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   } else if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
   // Each game is a Java process with up to FORGE_MEMORY of RAM: keep it to two at a time.
   const running = [...tables.values()].filter((t) => t.status === "running" || t.status === "starting");
-  if (running.length >= 2) throw new Error(`Two games are already running (tables ${running.map((t) => `#${t.id}`).join(", ")}). Stop one first.`);
+  if (running.length >= 2) throw new Error(`Two games are already running (tables ${running.map((t) => `#${t.id}`).join(", ")}). Stop one on the Games page.`);
   const st = forgeStatus();
   if (!st.ready || !st.jar || !st.dir) throw new Error(st.problem ?? "Forge is not set up.");
   const jarPath = join(st.dir, st.jar);
@@ -330,6 +330,18 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     broadcast(session, "info", publicInfo(session));
   });
   return publicInfo(session);
+}
+
+/** A game in progress, for the Games page. watching: browser tabs that have it open. */
+export interface RunningTable extends Pick<TableInfo, "id" | "mode" | "goldfish" | "seats" | "status" | "paused" | "startedAt"> {
+  turn?: number;
+  watching: number;
+}
+
+export function listTables(): RunningTable[] {
+  return [...tables.values()]
+    .filter((t: Session) => t.status === "running" || t.status === "starting")
+    .map((t: Session) => ({ id: t.id, mode: t.mode, goldfish: t.goldfish, seats: t.seats, status: t.status, paused: t.paused, startedAt: t.startedAt, turn: t.state?.turn, watching: t.listeners.size }));
 }
 
 export function getTable(id: number): (TableInfo & { state?: TableState; prompt?: TablePrompt; ask?: TableAsk }) | undefined {

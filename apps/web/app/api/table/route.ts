@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { startTable } from "@/lib/table";
+import { listTables, startTable } from "@/lib/table";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -13,4 +13,9 @@ export async function POST(req: Request) {
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 400 });
   }
+}
+
+/** Games in progress. */
+export async function GET() {
+  return NextResponse.json({ tables: listTables() });
 }

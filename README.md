@@ -264,6 +264,9 @@ on** checkbox (remembered in this browser).
   When 3 or more creatures go at once (a board wipe), a strip sums it up until the turn ends: what caused it and
   whose creatures went. With "Pause on wipes" (on by default) the robots wait until you press Continue, and the ghosts
   stay while paused.
+- **Games page** (`/games`): the games in progress (play tester, your games, robot games), with the turn, how long ago it
+  started and whether a tab has it open, plus Open, Stop and Stop all. The header shows "N games running" (it links
+  there), and the Play page lists them at the top. Games keep running when you close their page.
 - **Card pictures in questions**: each row of a choice box (the order of simultaneous triggers, pick a card…) shows a
   small picture of the card it's about (for an ability, its source); hover it for the full card.
 - **Counters in the log**: Forge doesn't log counters, so the bridge writes them in: "Essence Channeler gets a +1/+1

@@ -10,13 +10,14 @@ const NAV = [
   { href: "/rankings", label: "Rankings", match: (p: string) => p.startsWith("/rankings") },
   { href: "/sims", label: "Simulations", match: (p: string) => p.startsWith("/sims") },
   { href: "/gauntlet", label: "Gauntlet", match: (p: string) => p.startsWith("/gauntlet") },
-  { href: "/play", label: "Play", match: (p: string) => p.startsWith("/play") || p.startsWith("/table") },
+  { href: "/play", label: "Play", match: (p: string) => p.startsWith("/play") || p.startsWith("/table") || p.startsWith("/games") },
 ];
 
 /** Site header: sections, a running-simulation pill, and New deck (import or build). */
 export function AppHeader() {
   const path = usePathname() ?? "/";
   const [running, setRunning] = useState<Array<{ id: number; deck?: string; games: number; of: number }>>([]);
+  const [games, setGames] = useState(0);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -27,8 +28,17 @@ export function AppHeader() {
         .then((r) => r.json())
         .then((j: { running?: typeof running }) => alive && setRunning(j.running ?? []))
         .catch(() => {});
+    const loadGames = () =>
+      fetch("/api/table")
+        .then((r) => r.json())
+        .then((j: { tables?: unknown[] }) => alive && setGames(j.tables?.length ?? 0))
+        .catch(() => {});
     void load();
-    const t = setInterval(load, 8000);
+    void loadGames();
+    const t = setInterval(() => {
+      void load();
+      void loadGames();
+    }, 8000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -61,6 +71,12 @@ export function AppHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <ThemeToggle />
+          {games > 0 && !path.startsWith("/table") && (
+            <Link href="/games" className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)] hover:text-[var(--ink)]">
+              <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[var(--ok)]" />
+              {games === 1 ? "1 game running" : `${games} games running`}
+            </Link>
+          )}
           {r && (
             <Link href={`/sims/${r.id}`} className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)] hover:text-[var(--ink)]">
               <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent)]" />

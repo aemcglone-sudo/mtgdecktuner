@@ -8,6 +8,7 @@ import type { BracketFit } from "@/lib/bracketFit";
 import type { ExportResult } from "@/lib/forgePlay";
 import { BracketBadge, matchupWarnings, useBracketFits } from "@/components/BracketBadge";
 import { fetchJson } from "@/components/fetchJson";
+import { RunningGames } from "@/components/RunningGames";
 import { ForgePicker } from "@/components/ForgePicker";
 import { panel } from "@/components/ui";
 
@@ -91,6 +92,8 @@ export default function PlayPage() {
       {status && !status.ready && (
         <p className="rounded bg-[var(--bg)] p-3 text-sm text-[var(--warn)]">Forge is not set up yet: {status.problem} (see “Simulated games” in the README).</p>
       )}
+
+      <RunningGames compact />
 
       <section className={`${panel} p-4 space-y-2`}>
         <h2 className="font-semibold">Play tester</h2>
