@@ -403,7 +403,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         if (dead.length) {
           const cur = sweepRef.current;
           const names = s.players.map((x) => x.name).sort((a, b) => b.length - a.length);
-          const raw = [...s.log].reverse().find((l) => /\b(cast|activated|triggered)\b/.test(l));
+          // The spell that did it, most likely: the latest one cast; else the latest ability.
+          const recentLog = s.log.slice(-20).reverse();
+          const raw = recentLog.find((l) => /\bcast\b/.test(l)) ?? recentLog.find((l) => /\b(activated|triggered)\b/.test(l));
           const next: Sweep = cur && t - cur.last < 2500 && cur.turn === s.turn
             ? { ...cur, items: [...cur.items, ...gone], last: t }
             : { id: t, turn: s.turn, cause: raw === undefined ? undefined : tidyLine(raw, names), items: gone, last: t };
@@ -1241,6 +1243,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (opps.length < 2 || a == null || a === info.you) return undefined;
     return opps.filter((p) => p.id !== a).every((p) => folded.has(p.id)) ? a : undefined;
   })();
+  const sweepOn = !!(sweep && state && sweep.turn === state.turn);
   const liveGhosts = ghosts.filter((g) => info?.paused || now - g.at < GHOST_MS);
 
   // The Coach: on wide screens it fills the right-hand column (the log is a tab there); otherwise it sits under the prompt.
@@ -1313,7 +1316,14 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       <NamesCtx.Provider value={{ card: cardNames, player: nameOf }}>
       <LayoutGroup>
       <FreshCtx.Provider value={fresh}>
-        <div className={`fixed inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] ${info?.goldfish ? "grid-rows-[auto_auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_auto_minmax(0,1fr)]"} gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
+        <div className={`fixed inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] ${
+          // One auto row each: header, prompt, play tester tools, wipe summary; the board takes the rest.
+          [
+            "grid-rows-[auto_auto_minmax(0,1fr)]",
+            "grid-rows-[auto_auto_auto_minmax(0,1fr)]",
+            "grid-rows-[auto_auto_auto_auto_minmax(0,1fr)]",
+          ][Number(!!info?.goldfish) + Number(sweepOn)]
+        } gap-2 bg-[var(--bg)] p-2 sm:p-3 ${playing || full ? "z-50" : "z-20"}`} style={{ top: playing || full ? 0 : top }}>
           {/* Top bar: turn, phase, whose turn, controls */}
           <header className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5">
             <Link href="/play" className="text-sm text-[var(--muted)] hover:underline">← Play</Link>
@@ -1349,6 +1359,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Spotlight: on an opponent's turn, their board gets the width and bigger cards; the others fold beside it">
                   <input type="checkbox" checked={spotlight} onChange={(e) => setSpotlight(e.target.checked)} /> Spotlight
                 </label>
+              )}
+              {live && playing && info?.paused && (
+                <button onClick={() => void control({ action: "resume" })} className="rounded-md bg-[var(--accent)] px-2.5 py-0.5 text-xs font-semibold text-[var(--on-accent)]" title="The robots are paused (a board wipe). Let them go on.">
+                  ▶ Paused: resume
+                </button>
               )}
               {live && (
                 <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="When 3 or more creatures leave the battlefield at once (a board wipe), hold the robots so you can see what happened">
@@ -1424,7 +1439,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play tester: library tools */}
           {info?.goldfish && <TesterBar live={live} act={act} deckId={info.seats[0]?.deckId} tableId={info.id} />}
 
-          {sweep && state && sweep.turn === state.turn && (
+          {sweepOn && sweep && (
             <SweepStrip
               sweep={sweep}
               you={playing ? info?.you : undefined}
