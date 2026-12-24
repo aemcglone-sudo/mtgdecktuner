@@ -177,6 +177,14 @@ public final class Spectate {
         }
     }
 
+    /** "Essence Channeler gets a +1/+1 counter (now 3)", "You get 2 rad counters (now 2)". */
+    static String counterLine(String who, forge.game.card.CounterType type, int from, int to) {
+        int d = to - from;
+        String name = type.getName();
+        String n = Math.abs(d) == 1 ? "a " + name + " counter" : Math.abs(d) + " " + name + " counters";
+        return who + (d > 0 ? " gets " : " loses ") + n + " (now " + to + ")";
+    }
+
     public static final class Listener {
         private final Game game;
 
@@ -193,10 +201,18 @@ public final class Spectate {
                     snapshot(game, "undo", true);
                     return;
                 }
+                // Forge doesn't log counters: write them into its game log, so the log says what each trigger did.
+                if (ev instanceof forge.game.event.GameEventCardCounters cc && cc.newValue() != cc.oldValue()) {
+                    game.getGameLog().add(forge.game.GameLogEntryType.INFORMATION, counterLine(cc.card().getName(), cc.type(), cc.oldValue(), cc.newValue()));
+                }
+                if (ev instanceof forge.game.event.GameEventPlayerCounters pc && pc.amount() != 0) {
+                    game.getGameLog().add(forge.game.GameLogEntryType.INFORMATION, counterLine(pc.receiver().getName(), pc.type(), pc.oldValue(), pc.oldValue() + pc.amount()));
+                }
                 int factor = ev instanceof GameEventSpellAbilityCast || ev instanceof GameEventAttackersDeclared ? 2
                         : ev instanceof GameEventTurnPhase || ev instanceof GameEventSpellResolved || ev instanceof GameEventBlockersDeclared
                         || ev instanceof GameEventTurnBegan ? 1 : 0;
                 boolean interesting = factor > 0 || ev instanceof GameEventCardChangeZone || ev instanceof GameEventPlayerLivesChanged
+                        || ev instanceof forge.game.event.GameEventCardCounters || ev instanceof forge.game.event.GameEventPlayerCounters
                         || ev instanceof GameEventGameFinished;
                 if (!interesting) return;
                 snapshot(game, ev.getClass().getSimpleName().replace("GameEvent", ""), factor > 0);

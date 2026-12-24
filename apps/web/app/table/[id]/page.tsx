@@ -157,7 +157,7 @@ function shortName(name: string): string {
 }
 
 const YOU_VERBS: Record<string, string> = {
-  has: "have", searches: "search", puts: "put", shuffles: "shuffle", draws: "draw", discards: "discard", gains: "gain",
+  has: "have", gets: "get", searches: "search", puts: "put", shuffles: "shuffle", draws: "draw", discards: "discard", gains: "gain",
   loses: "lose", pays: "pay", sacrifices: "sacrifice", reveals: "reveal", mills: "mill", chooses: "choose", taps: "tap",
   untaps: "untap", returns: "return", exiles: "exile", creates: "create", controls: "control", is: "are", was: "were",
   deals: "deal", scries: "scry", looks: "look", casts: "cast", activates: "activate", attacks: "attack", blocks: "block",
