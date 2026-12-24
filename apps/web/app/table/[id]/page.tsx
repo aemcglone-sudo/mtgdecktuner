@@ -514,7 +514,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     wasPaused.current = !!info?.paused;
   }, [info?.paused]);
   const [focus, setFocus] = useFocus();
-  const [spotlight, setSpotlight] = usePref("ct-spotlight");
+  const [tableView, setTableView] = usePref("ct-table");
+  const ringRef = useRef<{ left: number; top: number; right?: number } | null>(null);
   const [pauseOnSweep, setPauseOnSweep] = usePref("ct-pause-sweep");
   pauseOnSweepRef.current = pauseOnSweep;
   // Opponents' boards you opened yourself (focus mode); the rest open on their turn or when a choice involves them.
@@ -1272,14 +1273,27 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return out;
   }, [focus, playing, state, info?.you, prompt, opened, combat]);
   const allFolded = folded.size > 0 && folded.size === (state?.players.length ?? 1) - 1;
-  // Spotlight (focus mode): on an opponent's turn their board takes the width, the others stack beside it.
-  const spot = (() => {
-    if (!focus || !spotlight || !playing || !state || info?.you == null) return undefined;
-    const opps = state.players.filter((p) => p.id !== info.you);
-    const a = state.activePlayer;
-    if (opps.length < 2 || a == null || a === info.you) return undefined;
-    return opps.filter((p) => p.id !== a).every((p) => folded.has(p.id)) ? a : undefined;
+  // Table view (focus mode, 2+ opponents): you sit at the bottom, the opponents around the far side. The player whose
+  // turn it is sits at the head (top, wide); the next one waits on the left and slides up when the turn passes, as the
+  // boards turn clockwise. On your turn nothing moves.
+  const ring = (() => {
+    if (!focus || !tableView || !playing || !state || info?.you == null) return null;
+    const ids = state.players.map((p) => p.id);
+    const k = ids.indexOf(info.you);
+    const opps = [...ids.slice(k + 1), ...ids.slice(0, k)];
+    if (opps.length < 2 || opps.length > 3) return null;
+    let ai = state.activePlayer == null ? -1 : opps.indexOf(state.activePlayer);
+    if (ai < 0) {
+      const kept = ringRef.current;
+      if (kept && opps.includes(kept.top) && opps.includes(kept.left)) return kept;
+      ai = opps.length - 1; // before anyone has played: as if the player before you just went
+    }
+    const len = opps.length;
+    const r = { top: opps[ai]!, left: opps[(ai + 1) % len]!, right: len === 3 ? opps[(ai + len - 1) % len] : undefined };
+    ringRef.current = r;
+    return r;
   })();
+  const ringCols = ring ? (ring.right === undefined ? 2 : 3) : 0;
   const sweepOn = !!(sweep && state && sweep.turn === state.turn);
   const liveGhosts = ghosts.filter((g) => info?.paused || now - g.at < GHOST_MS);
 
@@ -1394,8 +1408,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </label>
               )}
               {playing && focus && (state?.players.length ?? 0) > 2 && (
-                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Spotlight: on an opponent's turn, their board gets the width and bigger cards; the others fold beside it">
-                  <input type="checkbox" checked={spotlight} onChange={(e) => setSpotlight(e.target.checked)} /> Spotlight
+                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Table view: you at the bottom, opponents around the table. Whoever's turn it is sits at the head (top, wide, bigger cards); the boards turn clockwise as the turn passes.">
+                  <input type="checkbox" checked={tableView} onChange={(e) => setTableView(e.target.checked)} /> Table
                 </label>
               )}
               {live && playing && info?.paused && (
@@ -1499,33 +1513,36 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               className="relative grid min-h-0 gap-2"
               style={
                 playing
-                  ? spot !== undefined
-                    ? { gridTemplateColumns: "minmax(0, 1fr) minmax(220px, 300px)", gridTemplateRows: `${"auto ".repeat(Math.max(0, n - 3))}minmax(0, 1.3fr) minmax(0, 1fr) auto` }
+                  ? ring
+                    ? { gridTemplateColumns: ring.right === undefined ? "minmax(0, 1fr) minmax(0, 1.8fr)" : "minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr)", gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
                     : { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
                   : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
               }
             >
-              {[...(state?.players ?? [])].sort((a, b) => (playing ? Number(a.id === info?.you) - Number(b.id === info?.you) : 0)).map((p, _i, all) => {
+              {[...(state?.players ?? [])].sort((a, b) => (playing ? Number(a.id === info?.you) - Number(b.id === info?.you) : 0)).map((p) => {
                 const fx = lifeFx.current.get(p.id);
-                const opps = n - 1;
-                const side = all.filter((x) => x.id !== info?.you && x.id !== spot);
+                const at = !ring ? undefined : p.id === info?.you ? "you" : p.id === ring.top ? "top" : p.id === ring.left ? "left" : "right";
                 const place: React.CSSProperties | undefined =
-                  spot === undefined
+                  at === undefined
                     ? undefined
-                    : p.id === spot
-                      ? { gridColumn: "1", gridRow: `1 / span ${opps - 1}` }
-                      : p.id === info?.you
-                        ? { gridColumn: "1 / -1", gridRow: `${opps}` }
-                        : { gridColumn: "2", gridRow: `${side.findIndex((x) => x.id === p.id) + 1}`, alignSelf: "start" };
+                    : at === "you"
+                      ? { gridColumn: "1 / -1", gridRow: "2" }
+                      : {
+                          gridColumn: at === "left" ? "1" : at === "top" ? "2" : "3",
+                          gridRow: "1",
+                          // A folded side board is one line: let it sit at the top of its side.
+                          ...(at !== "top" && folded.has(p.id) ? { alignSelf: "start" } : {}),
+                        };
                 return (
                   <Seat
                     key={p.id}
                     place={place}
-                    big={p.id === spot}
+                    seatAt={at}
+                    big={at === "top" && state!.activePlayer === p.id}
                     ghosts={liveGhosts.filter((g) => g.owner === p.id)}
                     you={playing && p.id === info?.you}
                     order={turnOrder.indexOf(p.id) + 1 || undefined}
-                    span={playing && p.id === info?.you && spot === undefined ? Math.max(1, n - 1) : undefined}
+                    span={playing && p.id === info?.you && !ring ? Math.max(1, n - 1) : undefined}
                     p={p}
                     name={playing && p.id === info?.you ? "You" : seatName(p.id)}
                     active={state!.activePlayer === p.id}
@@ -1576,7 +1593,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               </AnimatePresence>
               {playing && state && (() => {
                 const me = state.players.find((p) => p.id === info?.you);
-                return me ? <HandDock cards={me.hand} span={spot !== undefined ? 2 : Math.max(1, n - 1)} quiet={focus} /> : null;
+                return me ? <HandDock cards={me.hand} span={ring ? ringCols : Math.max(1, n - 1)} quiet={focus} /> : null;
               })()}
               {!playing && state && state.stack.length > 0 && (
                 <div className="pointer-events-auto absolute left-1/2 top-1/2 z-10 w-[min(420px,90%)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-2 border-[var(--accent)] bg-[var(--panel)] p-2 shadow-2xl">
@@ -1763,10 +1780,13 @@ function Seat({
   canFold = false,
   onFold,
   place,
+  seatAt,
   big = false,
   ghosts = [],
 }: {
   place?: React.CSSProperties;
+  /** Where this seat sits at the table (table view), so it slides when the table turns. */
+  seatAt?: "you" | "top" | "left" | "right";
   big?: boolean;
   ghosts?: Ghost[];
   folded?: boolean;
@@ -1820,7 +1840,9 @@ function Seat({
   const color = SEAT_COLORS[p.id % 4];
 
   return (
-    <section
+    <motion.section
+      layout={seatAt ? "position" : undefined}
+      transition={{ layout: { duration: 0.5, ease: [0.4, 0, 0.2, 1] } }}
       className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-[var(--panel)]"
       style={{
         ...(span ? { gridColumn: `span ${span} / span ${span}` } : {}),
@@ -2024,7 +2046,7 @@ function Seat({
       </SideCtx.Provider>
       </>
       )}
-    </section>
+    </motion.section>
   );
 }
 

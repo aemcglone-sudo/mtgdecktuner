@@ -266,8 +266,10 @@ on** checkbox (remembered in this browser).
   stay while paused.
 - **Counters**: when a permanent gets or loses counters it glows (green for added, red for removed) and what changed
   floats up off it ("+1/+1 ×2", "−1 loyalty"). Its badge reads "+3" for +1/+1 counters, "−2" for −1/−1, "4 loy"…
-- **Spotlight** (focus mode, 2+ opponents): on an opponent's turn their board takes the wide column with bigger cards,
-  and the other opponents fold into a narrow column beside it. Your board stays put.
+- **Table view** (focus mode, 2 or 3 opponents; the "Table" checkbox): you sit at the bottom and the opponents around
+  the far side. Whoever's turn it is sits at the head (top, wide, bigger cards); the next player waits on the left and
+  slides up when the turn passes, the one who just went moves to the right, so the boards turn clockwise. On your turn
+  nothing moves.
 - **Looping robots**: Forge's robots can repeat a combo forever (Kinnan and Basalt Monolith for endless mana, then
   bouncing and recasting creatures) without ever winning. When the log shows one robot repeating a few actions 8+
   times in a row, a banner names the loop and offers "Call it" (the game ends with that robot as the winner) or
