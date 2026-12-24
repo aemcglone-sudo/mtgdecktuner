@@ -264,6 +264,8 @@ on** checkbox (remembered in this browser).
   When 3 or more creatures go at once (a board wipe), a strip sums it up until the turn ends: what caused it and
   whose creatures went. With "Pause on wipes" (on by default) the robots wait until you press Continue, and the ghosts
   stay while paused.
+- **Counters**: when a permanent gets or loses counters it glows (green for added, red for removed) and what changed
+  floats up off it ("+1/+1 ×2", "−1 loyalty"). Its badge reads "+3" for +1/+1 counters, "−2" for −1/−1, "4 loy"…
 - **Spotlight** (focus mode, 2+ opponents): on an opponent's turn their board takes the wide column with bigger cards,
   and the other opponents fold into a narrow column beside it. Your board stays put.
 - **Looping robots**: Forge's robots can repeat a combo forever (Kinnan and Basalt Monolith for endless mana, then

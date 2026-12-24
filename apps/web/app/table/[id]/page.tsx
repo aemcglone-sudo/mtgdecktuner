@@ -244,6 +244,21 @@ function GameLog({ log, highlight, onClear }: { log: string[]; highlight: string
 
 /** Card ids that just arrived on the battlefield, so they can glow briefly. */
 const FreshCtx = createContext<Set<number>>(new Set());
+/** Cards whose counters just changed, and what changed ("+1/+1 ×2", "−1 loyalty"). */
+const CounterCtx = createContext<Map<number, { at: number; text: string; up: boolean }>>(new Map());
+const COUNTER_MS = 2600;
+
+/** Forge's counter names in plain words. */
+function counterName(key: string): string {
+  return key === "P1P1" ? "+1/+1" : key === "M1M1" ? "−1/−1" : key.toLowerCase().replace(/_/g, " ");
+}
+
+/** The badge on a card: "+3" for +1/+1 counters, "−2" for −1/−1, else "4 loy…". */
+function counterBadge(counters: Record<string, number>): string {
+  return Object.entries(counters)
+    .map(([k, v]) => (k === "P1P1" ? `+${v}` : k === "M1M1" ? `−${v}` : `${v} ${k === "LOYALTY" ? "loy" : counterName(k).slice(0, 4)}`))
+    .join(" ");
+}
 
 /** Play mode: what Forge is asking you, and how to answer by clicking. */
 interface PlayInfo {
@@ -285,6 +300,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [pauseOnLife, setPauseOnLife] = useState(false);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [sweep, setSweep] = useState<Sweep | null>(null);
+  const prevCounters = useRef(new Map<number, Record<string, number>>());
+  const counterFx = useRef(new Map<number, { at: number; text: string; up: boolean }>());
   const prevField = useRef(new Map<number, { card: TableCard; owner: number; row: Ghost["row"]; index: number }>());
   const sweepRef = useRef<Sweep | null>(null);
   const sweepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -397,6 +414,25 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         }
       }
       prevField.current = field;
+      // Counters put on or taken off a permanent that was already there: flash it and say what changed.
+      const counts = new Map<number, Record<string, number>>();
+      for (const p of s.players) for (const c of p.battlefield) counts.set(c.id, c.counters ?? {});
+      if (!first) {
+        for (const [cid, cur] of counts) {
+          const before = prevCounters.current.get(cid);
+          if (!before) continue;
+          const parts: string[] = [];
+          let up = false;
+          for (const k of new Set([...Object.keys(before), ...Object.keys(cur)])) {
+            const d = (cur[k] ?? 0) - (before[k] ?? 0);
+            if (!d) continue;
+            if (d > 0) up = true;
+            parts.push(d > 0 ? `${counterName(k)}${d > 1 ? ` ×${d}` : ""}` : `−${-d} ${counterName(k)}`);
+          }
+          if (parts.length) counterFx.current.set(cid, { at: t, text: parts.join(", "), up });
+        }
+      }
+      prevCounters.current = counts;
       if (gone.length) {
         setGhosts((g) => [...g.filter((x) => t - x.at < 30_000 && !gone.some((y) => y.card.id === x.card.id)), ...gone]);
         const dead = gone.filter((x) => x.card.creature);
@@ -1163,6 +1199,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   }, [playing, smartPass, prompt, state, ask, passCheck, info?.you, adviceMap]);
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
+  const countered = useMemo(() => new Map([...counterFx.current].filter(([, x]) => now - x.at < COUNTER_MS || info?.paused)), [now, state, info?.paused]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
   const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
   namesRef.current = fullNames;
@@ -1316,6 +1353,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       <NamesCtx.Provider value={{ card: cardNames, player: nameOf }}>
       <LayoutGroup>
       <FreshCtx.Provider value={fresh}>
+      <CounterCtx.Provider value={countered}>
         <div className={`fixed inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] ${
           // One auto row each: header, prompt, play tester tools, wipe summary; the board takes the rest.
           [
@@ -1608,7 +1646,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         <style>{`@keyframes ctfade { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
 @keyframes ctglow { 0% { box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15 } 100% { box-shadow: 0 0 0 0 transparent } }
 @keyframes ctpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) } }
-@keyframes ctflash { 0%, 100% { box-shadow: none } 20% { box-shadow: 0 0 0 3px var(--flash), 0 0 24px var(--flash) } }`}</style>
+@keyframes ctflash { 0%, 100% { box-shadow: none } 20% { box-shadow: 0 0 0 3px var(--flash), 0 0 24px var(--flash) } }
+@keyframes ctbump { 0% { transform: scale(0.5) } 50% { transform: scale(1.45) } 100% { transform: scale(1) } }
+@keyframes ctcount { 0%, 60% { box-shadow: 0 0 0 3px var(--cc), 0 0 18px var(--cc) } 100% { box-shadow: 0 0 0 0 transparent } }
+@keyframes ctrise { 0% { opacity: 0; transform: translate(-50%, 6px) scale(0.7) } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1) } 75% { opacity: 1; transform: translate(-50%, -14px) scale(1) } 100% { opacity: 0; transform: translate(-50%, -22px) } }`}</style>
+      </CounterCtx.Provider>
       </FreshCtx.Provider>
       </LayoutGroup>
       </NamesCtx.Provider>
@@ -2145,6 +2187,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
   const side = useContext(SideCtx);
   const preview = useCardPreview();
   const fresh = useContext(FreshCtx).has(card.id);
+  const cfx = useContext(CounterCtx).get(card.id);
   const play = useContext(PlayCtx);
   const mark = play?.marks.get(card.id);
   const step = play?.coach?.get(card.id);
@@ -2180,7 +2223,8 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
           height: h,
           transform: `translate(-50%, -50%) rotate(${card.tapped ? 90 : 0}deg)`,
           borderColor: card.commander ? "#d4a017" : "var(--line)",
-          animation: fresh ? `ctglow ${FRESH_MS}ms ease-out` : undefined,
+          animation: cfx ? `ctcount ${COUNTER_MS}ms ease-out` : fresh ? `ctglow ${FRESH_MS}ms ease-out` : undefined,
+          ["--cc" as string]: cfx ? (cfx.up ? "var(--ok)" : "var(--bad)") : undefined,
           filter: note?.dim ? "grayscale(0.7) brightness(0.8)" : undefined,
           opacity: note?.dim ? 0.55 : undefined,
         }}
@@ -2227,9 +2271,24 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
           {card.power}/{card.damage ? card.toughness! - card.damage : card.toughness}
         </span>
       )}
-      {card.counters && (
-        <span className="absolute -left-1 -top-1 z-[1] rounded bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--on-accent)]" title={Object.entries(card.counters).map(([k, v]) => `${v} ${k}`).join(", ")}>
-          {Object.values(card.counters).reduce((a, b) => a + b, 0)}
+      {card.counters && Object.keys(card.counters).length > 0 && (
+        <span
+          key={cfx?.at}
+          className="absolute -left-1 -top-1 z-[1] whitespace-nowrap rounded bg-[var(--accent)] px-1 text-[10px] font-semibold text-[var(--on-accent)]"
+          style={cfx ? { animation: "ctbump 0.5s ease-out", background: cfx.up ? "var(--ok)" : "var(--bad)" } : undefined}
+          title={Object.entries(card.counters).map(([k, v]) => `${v} ${counterName(k)} counter${v === 1 ? "" : "s"}`).join(", ")}
+        >
+          {counterBadge(card.counters)}
+        </span>
+      )}
+      {cfx && (
+        // What just changed floats up off the card.
+        <span
+          key={`rise-${cfx.at}`}
+          className="pointer-events-none absolute left-1/2 top-0 z-[3] whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-bold text-white shadow-lg"
+          style={{ background: cfx.up ? "var(--ok)" : "var(--bad)", animation: `ctrise ${COUNTER_MS}ms ease-out forwards` }}
+        >
+          {cfx.text}
         </span>
       )}
     </motion.div>
