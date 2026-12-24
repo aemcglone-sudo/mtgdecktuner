@@ -10,7 +10,8 @@ const NAV = [
   { href: "/rankings", label: "Rankings", match: (p: string) => p.startsWith("/rankings") },
   { href: "/sims", label: "Simulations", match: (p: string) => p.startsWith("/sims") },
   { href: "/gauntlet", label: "Gauntlet", match: (p: string) => p.startsWith("/gauntlet") },
-  { href: "/play", label: "Play", match: (p: string) => p.startsWith("/play") || p.startsWith("/table") || p.startsWith("/games") },
+  { href: "/play", label: "Play", match: (p: string) => p.startsWith("/play") || p.startsWith("/table") },
+  { href: "/games", label: "Games", match: (p: string) => p.startsWith("/games") },
 ];
 
 /** Site header: sections, a running-simulation pill, and New deck (import or build). */
