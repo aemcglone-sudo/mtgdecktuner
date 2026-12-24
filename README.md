@@ -264,6 +264,8 @@ on** checkbox (remembered in this browser).
   When 3 or more creatures go at once (a board wipe), a strip sums it up until the turn ends: what caused it and
   whose creatures went. With "Pause on wipes" (on by default) the robots wait until you press Continue, and the ghosts
   stay while paused.
+- **Card pictures in questions**: each row of a choice box (the order of simultaneous triggers, pick a card…) shows a
+  small picture of the card it's about (for an ability, its source); hover it for the full card.
 - **Counters in the log**: Forge doesn't log counters, so the bridge writes them in: "Essence Channeler gets a +1/+1
   counter (now 2)", "You get a rad counter (now 3)". The board is also sent the moment a counter changes.
 - **Counters**: when a permanent gets or loses counters it glows (green for added, red for removed) and what changed

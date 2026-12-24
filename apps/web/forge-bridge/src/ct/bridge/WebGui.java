@@ -167,6 +167,9 @@ public final class WebGui extends AbstractGuiGame {
         m.put("i", i);
         m.put("label", text);
         if (o instanceof CardView c) m.put("card", c.getId());
+        // The card a choice is about (a card, or the source of an ability or trigger), for its picture.
+        CardView cv = o instanceof CardView c ? c : o instanceof forge.game.card.IHasCardView h ? h.getCardView() : null;
+        if (cv != null && cv.getName() != null && !cv.getName().isBlank()) m.put("name", cv.getName());
         if (o instanceof PlayerView p) m.put("player", p.getId());
         return m;
     }

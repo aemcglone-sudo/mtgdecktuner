@@ -118,7 +118,8 @@ export interface TableAsk {
   title: string;
   min?: number;
   max?: number;
-  options?: Array<{ i: number; label: string; card?: number; player?: number }>;
+  /** name: the card the choice is about (the card itself, or the source of an ability), for its picture. */
+  options?: Array<{ i: number; label: string; card?: number; player?: number; name?: string }>;
   yes?: string;
   no?: string;
   card?: number;

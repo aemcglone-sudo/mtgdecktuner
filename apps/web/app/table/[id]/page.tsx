@@ -2873,6 +2873,26 @@ function retraceAsk(ask: TableAsk): boolean {
   return /optional costs?/i.test(ask.title) && (ask.options ?? []).some((o) => /^retrace/i.test(o.label));
 }
 
+/** A small picture of a card on a choice row; hover it for the full card. */
+function Thumb({ name }: { name?: string }) {
+  const preview = useCardPreview();
+  const img = name ? preview?.images.get(name)?.[0] : undefined;
+  if (!name || !img || !preview) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={img}
+      alt={name}
+      width={30}
+      height={42}
+      className="h-[42px] w-[30px] shrink-0 rounded-[3px] border border-[var(--line)] object-cover"
+      onMouseEnter={(e) => preview.show(name, e.clientX, e.clientY, e.currentTarget)}
+      onMouseMove={(e) => preview.move(e.clientX, e.clientY)}
+      onMouseLeave={preview.hide}
+    />
+  );
+}
+
 function AskDialog({ ask, act, coach }: { ask: TableAsk; act: (a: TableAction) => void; coach?: { mill?: MillAdvice; arrange?: ArrangeAdvice } }) {
   const [preset, setPreset] = useState<{ top: number[]; n: number } | undefined>();
   const [picked, setPicked] = useState<number[]>([]);
@@ -2950,11 +2970,12 @@ function AskDialog({ ask, act, coach }: { ask: TableAsk; act: (a: TableAction) =
                   <li key={o.i}>
                     <button
                       onClick={() => toggle(o.i)}
-                      {...(o.card !== undefined ? hover(o.label.split(" - ")[0]!) : {})}
+                      {...(o.card !== undefined && !o.name ? hover(o.label.split(" - ")[0]!) : {})}
                       className={`flex w-full items-start gap-2 rounded-md border px-3 py-1.5 text-left text-sm ${pos >= 0 ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] hover:border-[var(--accent)]"} ${coach && retraceAsk(ask) && /^retrace/i.test(o.label) ? "ct-coach-glow" : ""}`}
                       style={coach && retraceAsk(ask) && /^retrace/i.test(o.label) ? { animation: "ctcoach 1.6s ease-in-out infinite" } : undefined}
                     >
                       {!single && <span className="w-5 shrink-0 font-semibold tabular-nums text-[var(--accent)]">{pos >= 0 ? (ask.kind === "order" ? pos + 1 : "✓") : ""}</span>}
+                      <Thumb name={o.name} />
                       <span className="whitespace-pre-line">{o.label}</span>
                     </button>
                   </li>
