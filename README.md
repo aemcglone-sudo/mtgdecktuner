@@ -259,6 +259,13 @@ on** checkbox (remembered in this browser).
   one line (creatures, total power, the biggest threats, lands) and opens on its own on their turn, when they attack
   you, or when you're picking one of their cards; click "Show board" to open one yourself. The turn checklist shows only
   what's left to do, and the hand and Coach drop their help text.
+- **Seeing what died**: a permanent that leaves the battlefield stays in its spot for 5 seconds as a faded "ghost"
+  outlined in red, labelled Died, Destroyed, Exiled, Bounced or To library (a folded board says "☠ 3 just left: …").
+  When 3 or more creatures go at once (a board wipe), a strip sums it up until the turn ends: what caused it and
+  whose creatures went. With "Pause on wipes" (on by default) the robots wait until you press Continue, and the ghosts
+  stay while paused.
+- **Spotlight** (focus mode, 2+ opponents): on an opponent's turn their board takes the wide column with bigger cards,
+  and the other opponents fold into a narrow column beside it. Your board stays put.
 - **Looping robots**: Forge's robots can repeat a combo forever (Kinnan and Basalt Monolith for endless mana, then
   bouncing and recasting creatures) without ever winning. When the log shows one robot repeating a few actions 8+
   times in a row, a banner names the loop and offers "Call it" (the game ends with that robot as the winner) or

@@ -277,6 +277,9 @@ public final class Play {
                         }
                         case "answer" -> GUI.answer(p[1], p.length > 2 ? p[2] : "");
                         case "speed" -> Spectate.setDelay(Math.max(0, Integer.parseInt(p[1])));
+                        // Holds the robots (they wait between events); your own moves still go through.
+                        case "pause" -> Spectate.setPaused(true);
+                        case "resume" -> Spectate.setPaused(false);
                         case "concede" -> onGui(() -> controller().concede());
                         // A robot is stuck looping a combo: call the game for it (everyone else loses).
                         case "callwin" -> {

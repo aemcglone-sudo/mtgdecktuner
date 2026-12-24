@@ -36,6 +36,50 @@ const PHASES: Array<{ key: RegExp; label: string; type?: string }> = [
 type Stops = { mine: string[]; theirs: string[] };
 const DEFAULT_STOPS: Stops = { mine: ["MAIN1", "MAIN2"], theirs: ["COMBAT_DECLARE_ATTACKERS", "END_OF_TURN"] };
 /** Focus mode (on unless turned off): opponents' boards fold to one line until they matter; less text around. */
+/** An on/off setting kept in this browser (default on). */
+function usePref(key: string): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(key) === "off") setOn(false);
+    } catch {
+      /* default */
+    }
+  }, [key]);
+  return [
+    on,
+    (v: boolean) => {
+      setOn(v);
+      try {
+        localStorage.setItem(key, v ? "on" : "off");
+      } catch {
+        /* this session only */
+      }
+    },
+  ];
+}
+
+/** A permanent that just left the battlefield: it stays in its spot for a moment, faded, saying where it went. */
+interface Ghost {
+  key: string;
+  card: TableCard;
+  owner: number;
+  label: "Died" | "Destroyed" | "Exiled" | "Bounced" | "To command zone" | "To library" | "Gone";
+  row: "creatures" | "others";
+  index: number;
+  at: number;
+}
+const GHOST_MS = 5000;
+
+/** Several creatures leaving at once (a board wipe, a big fight): summed up until the turn ends. */
+interface Sweep {
+  id: number;
+  turn: number;
+  cause?: string;
+  items: Ghost[];
+  last: number;
+}
+
 function useFocus(): [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(true);
   useEffect(() => {
@@ -239,6 +283,13 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   /** Every life change seen, with the log line that most likely caused it. */
   const lifeEvents = useRef<LifeEvent[]>([]);
   const [pauseOnLife, setPauseOnLife] = useState(false);
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const [sweep, setSweep] = useState<Sweep | null>(null);
+  const prevField = useRef(new Map<number, { card: TableCard; owner: number; row: Ghost["row"]; index: number }>());
+  const sweepRef = useRef<Sweep | null>(null);
+  const sweepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pauseOnSweepRef = useRef(true);
+  const pausedRef = useRef(false);
   const pauseOnLifeRef = useRef(false);
   pauseOnLifeRef.current = pauseOnLife;
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -323,6 +374,50 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         }
       }
       for (const cid of [...seen.current.keys()]) if (!onField.has(cid)) seen.current.delete(cid);
+      // What left the battlefield since the last update, and where it went.
+      const field = new Map<number, { card: TableCard; owner: number; row: Ghost["row"]; index: number }>();
+      for (const p of s.players) {
+        const top = p.battlefield.filter((c) => c.attachedTo === undefined);
+        top.filter((c) => c.creature).forEach((c, i) => field.set(c.id, { card: c, owner: p.id, row: "creatures", index: i }));
+        top.filter((c) => !c.creature && !c.land).forEach((c, i) => field.set(c.id, { card: c, owner: p.id, row: "others", index: i }));
+      }
+      const gone: Ghost[] = [];
+      if (!first) {
+        for (const [cid, was] of prevField.current) {
+          if (field.has(cid) || onField.has(cid)) continue;
+          const zone = (k: "graveyard" | "exile" | "hand" | "command") => s.players.some((p) => p[k].some((c) => c.id === cid));
+          const label: Ghost["label"] = zone("graveyard")
+            ? was.card.creature ? "Died" : "Destroyed"
+            : zone("exile") ? "Exiled"
+            : zone("hand") ? "Bounced"
+            : zone("command") ? (was.card.creature ? "Died" : "To command zone")
+            : was.card.token ? (was.card.creature ? "Died" : "Gone")
+            : "To library";
+          gone.push({ key: `${cid}-${t}`, card: was.card, owner: was.owner, label, row: was.row, index: was.index, at: t });
+        }
+      }
+      prevField.current = field;
+      if (gone.length) {
+        setGhosts((g) => [...g.filter((x) => t - x.at < 30_000 && !gone.some((y) => y.card.id === x.card.id)), ...gone]);
+        const dead = gone.filter((x) => x.card.creature);
+        if (dead.length) {
+          const cur = sweepRef.current;
+          const names = s.players.map((x) => x.name).sort((a, b) => b.length - a.length);
+          const raw = [...s.log].reverse().find((l) => /\b(cast|activated|triggered)\b/.test(l));
+          const next: Sweep = cur && t - cur.last < 2500 && cur.turn === s.turn
+            ? { ...cur, items: [...cur.items, ...gone], last: t }
+            : { id: t, turn: s.turn, cause: raw === undefined ? undefined : tidyLine(raw, names), items: gone, last: t };
+          sweepRef.current = next;
+          if (next.items.filter((x) => x.card.creature).length >= 3) {
+            setSweep(next);
+            // Hold the robots once the dust settles, so you can see what happened.
+            clearTimeout(sweepTimer.current);
+            sweepTimer.current = setTimeout(() => {
+              if (pauseOnSweepRef.current && !pausedRef.current) pauseNow();
+            }, 900);
+          }
+        }
+      }
       setState(s);
     });
     es.addEventListener("prompt", (e) => setPrompt(JSON.parse((e as MessageEvent).data) as TablePrompt));
@@ -373,7 +468,17 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const playing = info?.mode === "play";
   // Play advice for your main phase, from your deck's card data.
   const [hints, setHints] = useHints();
+  pausedRef.current = !!info?.paused;
+  // Ghosts wait while the game is paused, then fade on their usual clock once it goes on.
+  const wasPaused = useRef(false);
+  useEffect(() => {
+    if (wasPaused.current && !info?.paused) setGhosts((g) => g.map((x) => ({ ...x, at: Date.now() })));
+    wasPaused.current = !!info?.paused;
+  }, [info?.paused]);
   const [focus, setFocus] = useFocus();
+  const [spotlight, setSpotlight] = usePref("ct-spotlight");
+  const [pauseOnSweep, setPauseOnSweep] = usePref("ct-pause-sweep");
+  pauseOnSweepRef.current = pauseOnSweep;
   // Opponents' boards you opened yourself (focus mode); the rest open on their turn or when a choice involves them.
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const deckId = playing ? info?.seats[0]?.deckId : undefined;
@@ -1128,6 +1233,15 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return out;
   }, [focus, playing, state, info?.you, prompt, opened, combat]);
   const allFolded = folded.size > 0 && folded.size === (state?.players.length ?? 1) - 1;
+  // Spotlight (focus mode): on an opponent's turn their board takes the width, the others stack beside it.
+  const spot = (() => {
+    if (!focus || !spotlight || !playing || !state || info?.you == null) return undefined;
+    const opps = state.players.filter((p) => p.id !== info.you);
+    const a = state.activePlayer;
+    if (opps.length < 2 || a == null || a === info.you) return undefined;
+    return opps.filter((p) => p.id !== a).every((p) => folded.has(p.id)) ? a : undefined;
+  })();
+  const liveGhosts = ghosts.filter((g) => info?.paused || now - g.at < GHOST_MS);
 
   // The Coach: on wide screens it fills the right-hand column (the log is a tab there); otherwise it sits under the prompt.
   const coachPanel = playing ? (
@@ -1231,6 +1345,16 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   <input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} /> Focus
                 </label>
               )}
+              {playing && focus && (state?.players.length ?? 0) > 2 && (
+                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Spotlight: on an opponent's turn, their board gets the width and bigger cards; the others fold beside it">
+                  <input type="checkbox" checked={spotlight} onChange={(e) => setSpotlight(e.target.checked)} /> Spotlight
+                </label>
+              )}
+              {live && (
+                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="When 3 or more creatures leave the battlefield at once (a board wipe), hold the robots so you can see what happened">
+                  <input type="checkbox" checked={pauseOnSweep} onChange={(e) => setPauseOnSweep(e.target.checked)} /> Pause on wipes
+                </label>
+              )}
               {playing && (
                 <button onClick={() => setKeysOpen((o) => !o)} className="rounded border border-[var(--line)] px-2 py-0.5 text-xs" title="Keyboard shortcuts (?)">
                   ⌨ Keys
@@ -1300,24 +1424,55 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {/* Play tester: library tools */}
           {info?.goldfish && <TesterBar live={live} act={act} deckId={info.seats[0]?.deckId} tableId={info.id} />}
 
+          {sweep && state && sweep.turn === state.turn && (
+            <SweepStrip
+              sweep={sweep}
+              you={playing ? info?.you : undefined}
+              seatName={seatName}
+              paused={!!info?.paused}
+              onContinue={() => void control({ action: "resume" })}
+              onLog={() => {
+                if (sweep.cause) setHighlight(sweep.cause);
+                setLogOpen(true);
+                setSide("log");
+              }}
+              onClose={() => setSweep(null)}
+            />
+          )}
+
           {/* Board + log */}
           <div className={`grid min-h-0 gap-2 ${playing ? "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]" : "lg:grid-cols-[minmax(0,1fr)_260px]"}`}>
             <div
               className="relative grid min-h-0 gap-2"
               style={
                 playing
-                  ? { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
+                  ? spot !== undefined
+                    ? { gridTemplateColumns: "minmax(0, 1fr) minmax(220px, 300px)", gridTemplateRows: `${"auto ".repeat(Math.max(0, n - 3))}minmax(0, 1.3fr) minmax(0, 1fr) auto` }
+                    : { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) minmax(0, 1fr) auto" }
                   : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
               }
             >
-              {[...(state?.players ?? [])].sort((a, b) => (playing ? Number(a.id === info?.you) - Number(b.id === info?.you) : 0)).map((p) => {
+              {[...(state?.players ?? [])].sort((a, b) => (playing ? Number(a.id === info?.you) - Number(b.id === info?.you) : 0)).map((p, _i, all) => {
                 const fx = lifeFx.current.get(p.id);
+                const opps = n - 1;
+                const side = all.filter((x) => x.id !== info?.you && x.id !== spot);
+                const place: React.CSSProperties | undefined =
+                  spot === undefined
+                    ? undefined
+                    : p.id === spot
+                      ? { gridColumn: "1", gridRow: `1 / span ${opps - 1}` }
+                      : p.id === info?.you
+                        ? { gridColumn: "1 / -1", gridRow: `${opps}` }
+                        : { gridColumn: "2", gridRow: `${side.findIndex((x) => x.id === p.id) + 1}`, alignSelf: "start" };
                 return (
                   <Seat
                     key={p.id}
+                    place={place}
+                    big={p.id === spot}
+                    ghosts={liveGhosts.filter((g) => g.owner === p.id)}
                     you={playing && p.id === info?.you}
                     order={turnOrder.indexOf(p.id) + 1 || undefined}
-                    span={playing && p.id === info?.you ? Math.max(1, n - 1) : undefined}
+                    span={playing && p.id === info?.you && spot === undefined ? Math.max(1, n - 1) : undefined}
                     p={p}
                     name={playing && p.id === info?.you ? "You" : seatName(p.id)}
                     active={state!.activePlayer === p.id}
@@ -1368,7 +1523,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               </AnimatePresence>
               {playing && state && (() => {
                 const me = state.players.find((p) => p.id === info?.you);
-                return me ? <HandDock cards={me.hand} span={Math.max(1, n - 1)} quiet={focus} /> : null;
+                return me ? <HandDock cards={me.hand} span={spot !== undefined ? 2 : Math.max(1, n - 1)} quiet={focus} /> : null;
               })()}
               {!playing && state && state.stack.length > 0 && (
                 <div className="pointer-events-auto absolute left-1/2 top-1/2 z-10 w-[min(420px,90%)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-2 border-[var(--accent)] bg-[var(--panel)] p-2 shadow-2xl">
@@ -1550,7 +1705,13 @@ function Seat({
   folded = false,
   canFold = false,
   onFold,
+  place,
+  big = false,
+  ghosts = [],
 }: {
+  place?: React.CSSProperties;
+  big?: boolean;
+  ghosts?: Ghost[];
   folded?: boolean;
   canFold?: boolean;
   onFold?: (fold: boolean) => void;
@@ -1606,6 +1767,7 @@ function Seat({
       className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-[var(--panel)]"
       style={{
         ...(span ? { gridColumn: `span ${span} / span ${span}` } : {}),
+        ...place,
         borderLeftColor: active ? "var(--accent)" : "var(--line)",
         borderRightColor: active ? "var(--accent)" : "var(--line)",
         borderBottomColor: active ? "var(--accent)" : "var(--line)",
@@ -1740,7 +1902,7 @@ function Seat({
       )}
 
       {folded ? (
-        <FoldedBoard p={p} onOpen={() => onFold?.(false)} />
+        <FoldedBoard p={p} ghosts={ghosts} onOpen={() => onFold?.(false)} />
       ) : (
       <>
       {canFold && !folded && (
@@ -1789,9 +1951,9 @@ function Seat({
             <Zone label={play?.marks.get(p.libraryTop.id) === "play" ? "Top of library: playable" : "Top of library"}><CardRow cards={[p.libraryTop]} /></Zone>
           )}
           <div className="min-w-0 max-w-full">
-            <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" /></Zone>
+            <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "creatures")} /></Zone>
           </div>
-          {others.length > 0 && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} /></Zone></div>}
+          {(others.length > 0 || ghosts.some((g) => g.row === "others")) && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "others")} /></Zone></div>}
         </div>
         <Zone label={`Lands ${lands.length} (${lands.filter((l) => !l.tapped).length} untapped)`}>
           <div className="flex flex-wrap gap-1">
@@ -1810,7 +1972,7 @@ function Seat({
 }
 
 /** An opponent's board on one line (focus mode): what can hurt you, at a glance. Click to open it. */
-function FoldedBoard({ p, onOpen }: { p: Player; onOpen: () => void }) {
+function FoldedBoard({ p, onOpen, ghosts = [] }: { p: Player; onOpen: () => void; ghosts?: Ghost[] }) {
   const top = p.battlefield.filter((c) => c.attachedTo === undefined);
   const creatures = top.filter((c) => c.creature);
   const power = creatures.reduce((n, c) => n + Math.max(0, c.power ?? 0), 0);
@@ -1824,6 +1986,11 @@ function FoldedBoard({ p, onOpen }: { p: Player; onOpen: () => void }) {
       <span><b className="tabular-nums">{creatures.length}</b> creature{creatures.length === 1 ? "" : "s"}{creatures.length ? <> · power <b className="tabular-nums">{power}</b></> : null}</span>
       {names.length > 0 && <span className="min-w-0 truncate text-[var(--muted)]">{names.join(", ")}</span>}
       <span className="text-[var(--muted)]">{lands.length} land{lands.length === 1 ? "" : "s"} ({lands.filter((l) => !l.tapped).length} untapped){others.length ? ` · ${others.length} other` : ""}</span>
+      {ghosts.length > 0 && (
+        <span className="font-semibold text-[var(--bad)]" title={ghosts.map((g) => `${g.card.name}: ${g.label}`).join("\n")}>
+          ☠ {ghosts.length} just left: {ghosts.slice(0, 3).map((g) => g.card.name.split(",")[0]).join(", ")}{ghosts.length > 3 ? "…" : ""}
+        </span>
+      )}
       <span className="ml-auto text-[var(--accent)]">Show board ▾</span>
     </button>
   );
@@ -1838,21 +2005,98 @@ function Zone({ label, children }: { label: React.ReactNode; children: React.Rea
   );
 }
 
-function CardRow({ cards, size = "md", empty, attached }: { cards: TableCard[]; size?: "sm" | "md" | "lg"; empty?: string; attached?: Map<number, TableCard[]> }) {
-  if (!cards.length) return empty ? <span className="text-xs text-[var(--muted)]">{empty}</span> : null;
+function CardRow({ cards, size = "md", empty, attached, ghosts = [] }: { cards: TableCard[]; size?: "sm" | "md" | "lg"; empty?: string; attached?: Map<number, TableCard[]>; ghosts?: Ghost[] }) {
+  if (!cards.length && !ghosts.length) return empty ? <span className="text-xs text-[var(--muted)]">{empty}</span> : null;
+  // Ghosts go back where they stood, so the gap they leave is easy to spot.
+  const items: Array<{ c: TableCard; g?: undefined } | { g: Ghost; c?: undefined }> = cards.map((c) => ({ c }));
+  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, { g });
   return (
     <div className="flex items-end gap-1.5 overflow-x-auto pb-1.5 pt-4">
       <AnimatePresence initial={false}>
-        {cards.map((c) => (
-          <div key={c.id} className="flex shrink-0 flex-col items-center">
-            <CardTile card={c} size={size} />
-            <CombatLabel card={c} />
-            {attached?.get(c.id)?.map((a) => (
-              <span key={a.id} className="mt-0.5 max-w-[80px] truncate rounded bg-[var(--bg)] px-1 text-[10px]" title={a.name}>+ {a.name}</span>
-            ))}
-          </div>
-        ))}
+        {items.map(({ c, g }) =>
+          g ? (
+            <GhostTile key={`g-${g.key}`} ghost={g} size={size} />
+          ) : (
+            <div key={c.id} className="flex shrink-0 flex-col items-center">
+              <CardTile card={c} size={size} />
+              <CombatLabel card={c} />
+              {attached?.get(c.id)?.map((a) => (
+                <span key={a.id} className="mt-0.5 max-w-[80px] truncate rounded bg-[var(--bg)] px-1 text-[10px]" title={a.name}>+ {a.name}</span>
+              ))}
+            </div>
+          ),
+        )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+const GHOST_ICON: Record<Ghost["label"], string> = { Died: "☠", Destroyed: "✕", Exiled: "✦", Bounced: "↩", "To command zone": "⌂", "To library": "↧", Gone: "✕" };
+
+/** A card that just left: faded and outlined in red where it stood, saying where it went. */
+function GhostTile({ ghost, size }: { ghost: Ghost; size: "sm" | "md" | "lg" }) {
+  const preview = useCardPreview();
+  const w = size === "sm" ? 40 : size === "lg" ? 76 : 54;
+  const h = Math.round(w * 1.395);
+  const img = preview?.images.get(ghost.card.name)?.[0];
+  return (
+    <motion.div
+      initial={{ opacity: 1, scale: 1 }}
+      animate={{ opacity: 0.85 }}
+      exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.6 } }}
+      className="relative flex shrink-0 flex-col items-center"
+      title={`${ghost.card.name}: ${ghost.label.toLowerCase()}`}
+      aria-label={`${ghost.card.name} ${ghost.label}`}
+    >
+      <div className="relative overflow-hidden rounded-[4px] border-2 border-[var(--bad)]" style={{ width: w, height: h }}>
+        {img ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={img} alt="" width={w} height={h} className="h-full w-full object-cover" style={{ filter: "grayscale(1) brightness(0.55)" }} />
+        ) : (
+          <div className="h-full w-full bg-[var(--bg)] p-0.5 text-[8px] text-[var(--muted)]">{ghost.card.name}</div>
+        )}
+        <span className="absolute inset-0 flex items-center justify-center text-2xl text-white drop-shadow">{GHOST_ICON[ghost.label]}</span>
+      </div>
+      <span className="mt-0.5 rounded bg-[var(--bad)] px-1 text-[10px] font-semibold text-white">{ghost.label}</span>
+    </motion.div>
+  );
+}
+
+/** "Damnation: 7 creatures died" with who lost what, until the turn ends; holds the robots if you asked. */
+function SweepStrip({ sweep, you, seatName, paused, onContinue, onLog, onClose }: { sweep: Sweep; you?: number; seatName: (id: number) => string; paused: boolean; onContinue: () => void; onLog: () => void; onClose: () => void }) {
+  const dead = sweep.items.filter((x) => x.card.creature);
+  const labels = new Set(dead.map((x) => x.label));
+  const verb = labels.size === 1 ? ({ Died: "died", Exiled: "were exiled", Bounced: "were bounced", "To library": "went to the library" } as Record<string, string>)[[...labels][0] ?? ""] ?? "left the battlefield" : "left the battlefield";
+  const owners = [...new Set(sweep.items.map((x) => x.owner))].sort((a, b) => Number(b === you) - Number(a === you));
+  const others = sweep.items.length - dead.length;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-[var(--bad)] bg-[var(--panel)] px-3 py-2 text-sm">
+      <span className="font-bold text-[var(--bad)]">
+        ☠ {dead.length} creatures {verb}{others ? ` (and ${others} other permanent${others === 1 ? "" : "s"})` : ""}
+      </span>
+      {sweep.cause && (
+        <button onClick={onLog} className="min-w-0 truncate text-left text-[var(--muted)] hover:underline" title="Show it in the game log">
+          after: {sweep.cause}
+        </button>
+      )}
+      <span className="flex basis-full flex-wrap gap-x-4 gap-y-0.5 text-xs">
+        {owners.map((o) => {
+          const mine = sweep.items.filter((x) => x.owner === o);
+          return (
+            <span key={o} className="flex items-center gap-1">
+              <Dot seat={o} /> <b>{o === you ? "Yours" : seatName(o)}:</b> {mine.map((x) => x.card.name.split(",")[0]).join(", ")}
+            </span>
+          );
+        })}
+      </span>
+      <span className="ml-auto flex items-center gap-2">
+        {paused && (
+          <button onClick={onContinue} className="rounded-md bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--on-accent)]">
+            ▶ Continue
+          </button>
+        )}
+        <button onClick={onClose} className="text-[var(--muted)] hover:underline" aria-label="Dismiss">Dismiss</button>
+      </span>
     </div>
   );
 }

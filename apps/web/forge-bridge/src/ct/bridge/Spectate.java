@@ -62,6 +62,10 @@ public final class Spectate {
     /** Set when someone plays a seat (Play): only that player's hand is shown; others show a count. */
     static volatile Integer viewer = null;
 
+    static void setPaused(boolean on) {
+        paused = on;
+    }
+
     static void setDelay(int ms) {
         delayMs = ms;
     }
