@@ -8,7 +8,7 @@ import { CardNameInput } from "@/components/CardNameInput";
 import { ProgressBar } from "@/components/ProgressBar";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
-import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
+import { useAi, useModelChoice } from "@/components/useAi";
 import { panel } from "@/components/ui";
 
 interface Theme {
@@ -33,18 +33,12 @@ export default function BuildPage() {
   const [plan, setPlan] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [arenaOnly, setArenaOnly] = useState(false);
-  const [model, setModel] = useState(DEFAULT_TUNING_MODEL);
+  const [model, setModel] = useModelChoice();
+  const ai = useAi();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState({ pct: 0, stage: "Starting" });
   const [error, setError] = useState<string | null>(null);
   const names = [commander, showPartner ? partner : ""].map((s) => s.trim()).filter(Boolean);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("ct.tuningModel");
-      if (saved && TUNING_MODELS.some((m) => m.id === saved)) setModel(saved);
-    } catch {}
-  }, []);
 
   // Load EDHREC themes once the commander name settles.
   const key = names.join("|");
@@ -99,7 +93,6 @@ export default function BuildPage() {
     }
   }
 
-  const m = TUNING_MODELS.find((x) => x.id === model)!;
   return (
     <div className="max-w-3xl space-y-5">
       <div>
@@ -227,7 +220,7 @@ export default function BuildPage() {
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button disabled={busy || !commander.trim() || !!deckNameProblem(deckName, taken)} onClick={() => void build(model)} className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50">
-            Build with {m.label}
+            Build with {ai.models.find((x) => x.id === model)?.label ?? ai.Name}
           </button>
           <button disabled={busy || !commander.trim() || !!deckNameProblem(deckName, taken)} onClick={() => void build(null)} className="rounded-md border border-[var(--line)] px-4 py-2 text-sm disabled:opacity-50">
             Basic build (no AI)
@@ -237,16 +230,11 @@ export default function BuildPage() {
             <select
               value={model}
               disabled={busy}
-              onChange={(e) => {
-                setModel(e.target.value);
-                try {
-                  localStorage.setItem("ct.tuningModel", e.target.value);
-                } catch {}
-              }}
+              onChange={(e) => setModel(e.target.value)}
               className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
             >
-              {TUNING_MODELS.map((x) => (
-                <option key={x.id} value={x.id}>{x.label} · {x.blurb}</option>
+              {ai.models.map((x) => (
+                <option key={x.id} value={x.id}>{x.label}{x.blurb ? ` · ${x.blurb}` : ""}</option>
               ))}
             </select>
           </label>

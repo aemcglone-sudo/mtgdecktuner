@@ -53,6 +53,28 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 **Light or dark.** The switch in the header (top right) picks *Match my computer*, *Light* or *Dark*. The choice is
 remembered in this browser and applied before the page draws.
 
+## AI providers
+
+The AI features (tuning suggestions, primer, deck summary, builds, win-condition ideas, Ask why, game review) are
+optional; the Coach, simulations, play tester, audit and rankings need no AI. They work with Claude (the default) or any
+provider that offers an OpenAI-compatible API. Set it in `apps/web/.env.local`:
+
+| Provider | Settings |
+|---|---|
+| Claude (Anthropic) | `ANTHROPIC_API_KEY=…` (models chosen in the app) |
+| OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together | `AI_PROVIDER=openai` (or `gemini`, …), `AI_API_KEY=…`, `AI_MODELS=<model name>` |
+| Ollama or LM Studio (local, free) | `AI_PROVIDER=ollama` (or `lmstudio`), `AI_MODELS=<model you pulled>`; no key |
+| Anything else OpenAI-compatible | `AI_PROVIDER=custom`, `AI_BASE_URL=https://…/v1`, `AI_API_KEY=…`, `AI_MODELS=…` |
+
+`AI_MODELS` takes several names, comma separated (`a,b=Friendly name`); the first is the default and all of them show in
+the model pickers. Restart the app after changing these.
+
+How it works: every AI feature asks for an answer in a fixed JSON shape. Claude uses Anthropic's structured outputs. Other
+providers are asked with a JSON schema first; if one refuses that, the app falls back to JSON mode and then to plain
+instructions, and remembers what worked. Every answer is checked against the same schema, with one retry that tells the
+model what was wrong. Prices and costs are shown for Claude only. Small local models may fail the schema on the longer
+tasks (tuning, builds); a larger model fixes that. Settings and models in use: `GET /api/ai` (never shows the key).
+
 ## Scryfall usage
 
 - Descriptive `User-Agent` and `Accept` headers on every request (`SCRYFALL_USER_AGENT`).

@@ -36,7 +36,7 @@ import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { DEFAULT_NEVER_CUT, winConProtection, addCardToText, removeCardFromText } from "@commander-tuner/core";
 import { CardNameInput } from "@/components/CardNameInput";
 import { DeckCards, groupCards, type CardGroup, type CardView, type GroupBy } from "@/components/DeckCards";
-import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
+import { useModelChoice } from "@/components/useAi";
 
 interface DeckResponse {
   deck: DeckRow;
@@ -224,19 +224,7 @@ export default function DeckReportPage() {
   const [groupBy, setGroupBy] = useStoredChoice<GroupBy>("ct-cards-group", "role", ["role", "mv", "type"]);
   const [cardView, setCardView] = useStoredChoice<CardView>("ct-cards-view", "text", ["stacks", "images", "text"]);
   // Remembered per browser; storage can be unavailable (private mode), so guard every access.
-  const [model, setModel] = useState(DEFAULT_TUNING_MODEL);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("ct.tuningModel");
-      if (saved && TUNING_MODELS.some((m) => m.id === saved)) setModel(saved);
-    } catch {}
-  }, []);
-  const chooseModel = (id: string) => {
-    setModel(id);
-    try {
-      localStorage.setItem("ct.tuningModel", id);
-    } catch {}
-  };
+  const [model, chooseModel] = useModelChoice();
   // Simulation runs to learn from; "?sim=<id>" (from a simulation report) preselects one.
   const [simRuns, setSimRuns] = useState<SimRun[]>([]);
   const [simId, setSimId] = useState<number | null>(null);

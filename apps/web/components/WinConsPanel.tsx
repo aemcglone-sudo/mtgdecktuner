@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { type WinCon, cardsNamedIn, protectedByWinCon } from "@commander-tuner/core";
-import { TUNING_MODELS } from "@/lib/models";
 import { fetchJson } from "./fetchJson";
 import type { NearComboView } from "@/lib/nearCombos";
 import { CardName } from "./CardPreview";
 import { Badge, panel } from "./ui";
+import { useAi } from "@/components/useAi";
 
 const TONE = { strong: "ok", some: "accent", "a little": "muted" } as const;
 const LABEL = { strong: "built for this", some: "partly", "a little": "a little" } as const;
-const SOURCE = { app: "found by the app", claude: "Claude's idea", you: "written by you" } as const;
+const SOURCE = { app: "found by the app", claude: "the AI's idea", you: "written by you" } as const;
 
 function KeyCards({ names, label = "Key cards (never cut)" }: { names: string[]; label?: string }) {
   const [all, setAll] = useState(false);
@@ -156,6 +156,7 @@ export function WinConsPanel({
   model: string;
   onSave: (winCons: WinCon[]) => void;
 }) {
+  const ai = useAi();
   const [suggestions, setSuggestions] = useState<WinCon[] | null>(null);
   const [ideas, setIdeas] = useState<WinCon[]>([]);
   const [open, setOpen] = useState(chosen.length === 0);
@@ -174,7 +175,7 @@ export function WinConsPanel({
   const isChosen = (w: WinCon) => chosen.some((c) => c.id === w.id);
   const toggle = (w: WinCon) => onSave(isChosen(w) ? chosen.filter((c) => c.id !== w.id) : [...chosen, w]);
   const named = cardsNamedIn(`${title} ${how}`, deckNames);
-  const modelLabel = TUNING_MODELS.find((m) => m.id === model)?.label ?? "Claude";
+  const modelLabel = ai.models.find((m) => m.id === model)?.label ?? ai.Name;
 
   const askClaude = async () => {
     setAsking(true);

@@ -2,7 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { SWAP_ROLES, type ProposedSwap } from "@commander-tuner/core";
-import { type TuningModel, getTuningModel } from "./models";
+import { TUNING_MODELS, type TuningModel, getTuningModel } from "./models";
+import { AiSetupError, aiConfig } from "./aiConfig";
+import { askOpenAiCompatible } from "./openaiCompat";
 
 /** The JSON shape Claude must return. Validated by the SDK against this schema. */
 export const SwapPlanSchema = z.object({
@@ -20,7 +22,9 @@ export const SwapPlanSchema = z.object({
 });
 export type SwapPlan = z.infer<typeof SwapPlanSchema>;
 
-export class ClaudeSetupError extends Error {}
+/** The AI provider isn't set up (no key, unknown model…): shown to the user as a setup problem. */
+export const ClaudeSetupError = AiSetupError;
+export type ClaudeSetupError = AiSetupError;
 
 export interface SwapPlanResult {
   summary: string;
@@ -62,10 +66,17 @@ export async function askStructured<S extends z.ZodType>(
   client?: Anthropic,
   onProgress?: (p: ClaudeProgress) => void,
 ): Promise<StructuredResult<z.infer<S>>> {
-  if (!client && !process.env.ANTHROPIC_API_KEY) {
-    throw new ClaudeSetupError("No Anthropic API key found. Add ANTHROPIC_API_KEY to apps/web/.env.local.");
+  // Another provider (AI_PROVIDER): the OpenAI-compatible path. A passed-in client (tests) always means Anthropic.
+  const cfg = aiConfig();
+  if (!client && cfg.provider !== "anthropic") {
+    if (!cfg.configured) throw new AiSetupError(cfg.problem);
+    const id = cfg.models.some((m) => m.id === model.id) ? model.id : cfg.defaultModel;
+    return askOpenAiCompatible(prompt, schema, cfg, id, onProgress);
   }
-  const anthropic = client ?? new Anthropic();
+  if (!client && !cfg.apiKey) throw new AiSetupError(cfg.problem);
+  // A model name saved while another provider was set up: fall back to the default Claude model.
+  if (!TUNING_MODELS.some((m) => m.id === model.id)) model = { ...getTuningModel(undefined), effort: model.effort };
+  const anthropic = client ?? new Anthropic({ apiKey: cfg.apiKey });
   const started = Date.now();
   let phase: ClaudeProgress["phase"] = "waiting";
   let chars = 0;
@@ -102,8 +113,8 @@ export async function askStructured<S extends z.ZodType>(
     res = await stream.finalMessage();
   } catch (err) {
     if (stopped) throw new Error(`${stopped} Try again, or pick a faster model (Sonnet or Haiku).`);
-    if (err instanceof Anthropic.AuthenticationError) throw new ClaudeSetupError("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in apps/web/.env.local.");
-    if (err instanceof Anthropic.PermissionDeniedError) throw new ClaudeSetupError("This API key is not allowed to use the model. Check your Anthropic Console settings.");
+    if (err instanceof Anthropic.AuthenticationError) throw new AiSetupError("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in apps/web/.env.local.");
+    if (err instanceof Anthropic.PermissionDeniedError) throw new AiSetupError("This API key is not allowed to use the model. Check your Anthropic Console settings.");
     if (err instanceof Anthropic.RateLimitError) throw new Error("Anthropic rate limit reached. Wait a minute and try again.");
     if (err instanceof Anthropic.APIError) throw new Error(`Anthropic API error ${err.status ?? ""}: ${err.message}`);
     throw err;

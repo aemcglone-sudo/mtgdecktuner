@@ -22,8 +22,21 @@ export const TUNING_MODELS: TuningModel[] = [
 
 export const DEFAULT_TUNING_MODEL = "claude-sonnet-5-5";
 
+/**
+ * A Claude model from the table, or, for another provider's model name (AI_PROVIDER), a plain entry with that name
+ * (no prices: costs aren't shown for other providers). No name: the default Claude model.
+ */
 export function getTuningModel(id: string | undefined): TuningModel {
-  return TUNING_MODELS.find((m) => m.id === id) ?? TUNING_MODELS.find((m) => m.id === DEFAULT_TUNING_MODEL)!;
+  const known = TUNING_MODELS.find((m) => m.id === id);
+  if (known) return known;
+  if (id && !id.startsWith("claude-")) return { id, label: id, blurb: "", inputPerM: 0, outputPerM: 0, effort: "medium", fallbacks: false };
+  return TUNING_MODELS.find((m) => m.id === DEFAULT_TUNING_MODEL)!;
+}
+
+/** A model's name for the screen: the Claude label when known, else the name as the provider gives it. */
+export function modelLabel(id: string | undefined): string {
+  if (!id) return "";
+  return TUNING_MODELS.find((m) => id.startsWith(m.id))?.label ?? id;
 }
 
 /** Cost in USD from actual token usage (output includes thinking tokens). */

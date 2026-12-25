@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { BuildNotes } from "@/lib/build";
-import { TUNING_MODELS, formatUsd, runCost } from "@/lib/models";
+import { formatUsd, modelLabel, runCost } from "@/lib/models";
 import { Badge, panel } from "./ui";
 import { CardName } from "./CardPreview";
 import { fetchJson } from "./fetchJson";
@@ -38,7 +38,7 @@ export function BuildNotesPanel({ deckId }: { deckId: string }) {
         </button>
       </div>
       <p className="text-sm text-[var(--muted)]">
-        {b.model ? `Picks by ${TUNING_MODELS.find((m) => b.model!.startsWith(m.id))?.label ?? b.model}` : "Basic build (no AI): picks by EDHREC popularity and synergy"}
+        {b.model ? `Picks by ${modelLabel(b.model)}` : "Basic build (no AI): picks by EDHREC popularity and synergy"}
         {cost !== undefined && ` (cost about ${formatUsd(cost)})`} from {b.poolSize} verified candidates
         {b.edhrec && (
           <>

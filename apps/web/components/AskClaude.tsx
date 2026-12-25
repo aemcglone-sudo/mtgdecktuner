@@ -2,18 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { GameRecord, GameReview } from "@commander-tuner/core";
-import { DEFAULT_TUNING_MODEL, TUNING_MODELS, formatUsd } from "@/lib/models";
+import { formatUsd, modelLabel } from "@/lib/models";
 import type { ClaudeReview, CoachWhy } from "@/lib/coachAi";
-
-/** The model picked on the deck page (Claude features share one choice), else the default. */
-function savedModel(): string {
-  try {
-    const m = localStorage.getItem("ct.tuningModel");
-    if (m && TUNING_MODELS.some((x) => x.id === m)) return m;
-  } catch {}
-  return DEFAULT_TUNING_MODEL;
-}
-const label = (id: string) => TUNING_MODELS.find((m) => id.startsWith(m.id))?.label ?? id;
+import { useAi, useModelChoice } from "@/components/useAi";
 
 async function post<T>(url: string, body: unknown): Promise<{ data: T; model: string; cost?: number }> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -36,6 +27,9 @@ function Spinner({ text }: { text: string }) {
  * play. Only runs when you press the button. `spot` resets the answer when the game moves on (a new turn or phase).
  */
 export function AskClaudeWhy({ tableId, spot, coachText, prompt, log, plan }: { tableId: number; spot: string; coachText: () => string; prompt?: string; log: string[]; plan?: string }) {
+  const ai = useAi();
+  const [model] = useModelChoice();
+  const label = (id: string) => ai.models.find((m) => m.id === id)?.label ?? modelLabel(id);
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +40,7 @@ export function AskClaudeWhy({ tableId, spot, coachText, prompt, log, plan }: { 
     setBusy(true);
     setError(null);
     try {
-      const r = await post<CoachWhy>(`/api/table/${tableId}/why`, { coachSays: coachText(), prompt, question, log: log.slice(-60), plan, model: savedModel() });
+      const r = await post<CoachWhy>(`/api/table/${tableId}/why`, { coachSays: coachText(), prompt, question, log: log.slice(-60), plan, model });
       setAnswer({ ...r, spot });
     } catch (e) {
       setError((e as Error).message);
@@ -58,8 +52,8 @@ export function AskClaudeWhy({ tableId, spot, coachText, prompt, log, plan }: { 
   return (
     <div className="mt-2 border-t border-[var(--coach)]/30 pt-2 text-sm">
       {!open && !answer ? (
-        <button onClick={() => setOpen(true)} className="text-xs font-medium text-[var(--coach)] hover:underline" title="Claude looks at the board, your hand and the Coach's advice, and explains it or suggests something better">
-          Ask Claude why…
+        <button onClick={() => setOpen(true)} className="text-xs font-medium text-[var(--coach)] hover:underline" title={`${ai.Name} looks at the board, your hand and the Coach's advice, and explains it or suggests something better`}>
+          Ask {ai.name} why…
         </button>
       ) : (
         <div className="space-y-1.5">
@@ -70,24 +64,24 @@ export function AskClaudeWhy({ tableId, spot, coachText, prompt, log, plan }: { 
               onKeyDown={(e) => e.key === "Enter" && !busy && ask()}
               placeholder="Why this play? (or ask anything about this spot)"
               className="min-w-0 flex-1 rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs"
-              aria-label="Question for Claude"
+              aria-label="Question for the AI"
             />
             <button onClick={ask} disabled={busy} className="rounded bg-[var(--coach)] px-2 py-1 text-xs font-medium text-white disabled:opacity-50">
-              {busy ? "Asking…" : "Ask Claude"}
+              {busy ? "Asking…" : `Ask ${ai.name}`}
             </button>
           </div>
-          {busy && <Spinner text={`${label(savedModel())} is looking at the board…`} />}
+          {busy && <Spinner text={`${label(model)} is looking at the board…`} />}
           {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
           {answer && (
-            <div className={`rounded-md bg-[var(--coach-soft)] p-2 ${stale ? "opacity-60" : ""}`} aria-label="Claude's answer">
+            <div className={`rounded-md bg-[var(--coach-soft)] p-2 ${stale ? "opacity-60" : ""}`} aria-label="AI answer">
               <div className="mb-0.5 text-xs font-semibold" style={{ color: answer.data.verdict === "differ" ? "var(--warn)" : "var(--coach)" }}>
-                {answer.data.verdict === "agree" ? "Claude agrees with the Coach" : answer.data.verdict === "differ" ? "Claude would play it differently" : "Claude's take"}
+                {answer.data.verdict === "agree" ? `${ai.Name} agrees with the Coach` : answer.data.verdict === "differ" ? `${ai.Name} would play it differently` : `${ai.Name}'s take`}
                 {stale && <span className="ml-1 font-normal text-[var(--muted)]">(for an earlier spot)</span>}
               </div>
               <p>{answer.data.explanation}</p>
               {answer.data.instead && <p className="mt-1"><b>Instead:</b> {answer.data.instead}</p>}
               {answer.data.watchOut && <p className="mt-1 text-xs"><b>Watch out:</b> {answer.data.watchOut}</p>}
-              <p className="mt-1 text-[10px] text-[var(--muted)]">{label(answer.model)}{answer.cost != null ? ` · ${formatUsd(answer.cost)}` : ""} · Claude can be wrong too.</p>
+              <p className="mt-1 text-[10px] text-[var(--muted)]">{label(answer.model)}{answer.cost != null ? ` · ${formatUsd(answer.cost)}` : ""} · {ai.Name} can be wrong too.</p>
             </div>
           )}
         </div>
@@ -98,6 +92,9 @@ export function AskClaudeWhy({ tableId, spot, coachText, prompt, log, plan }: { 
 
 /** After the game: a review written by Claude from your decisions, the Coach's review and the log. On request only. */
 export function ClaudeGameReview({ record, review, log, deckName, plan }: { record: GameRecord; review: GameReview; log: string[]; deckName?: string; plan?: string }) {
+  const ai = useAi();
+  const [model] = useModelChoice();
+  const label = (id: string) => ai.models.find((m) => m.id === id)?.label ?? modelLabel(id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [res, setRes] = useState<{ data: ClaudeReview; model: string; cost?: number } | null>(null);
@@ -105,7 +102,7 @@ export function ClaudeGameReview({ record, review, log, deckName, plan }: { reco
     setBusy(true);
     setError(null);
     try {
-      setRes(await post<ClaudeReview>("/api/coach/review", { record, review, log, deckName, plan, model: savedModel() }));
+      setRes(await post<ClaudeReview>("/api/coach/review", { record, review, log, deckName, plan, model }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -113,17 +110,17 @@ export function ClaudeGameReview({ record, review, log, deckName, plan }: { reco
     }
   };
   return (
-    <section className="mt-2 rounded-lg border border-[var(--coach)]/40 bg-[var(--panel)] p-3 text-sm" aria-label="Claude's review">
+    <section className="mt-2 rounded-lg border border-[var(--coach)]/40 bg-[var(--panel)] p-3 text-sm" aria-label="AI review">
       <div className="flex items-center gap-2">
-        <h3 className="font-semibold">Claude's review</h3>
+        <h3 className="font-semibold">{ai.provider === "anthropic" ? "Claude's review" : "AI review"}</h3>
         {!res && (
           <button onClick={run} disabled={busy} className="ml-auto rounded bg-[var(--coach)] px-2 py-1 text-xs font-medium text-white disabled:opacity-50">
-            {busy ? "Writing…" : "Ask Claude to review this game"}
+            {busy ? "Writing…" : `Ask ${ai.name} to review this game`}
           </button>
         )}
       </div>
       {!res && !busy && !error && <p className="mt-1 text-xs text-[var(--muted)]">What you did well, the turns that decided the game, and what to try next time.</p>}
-      {busy && <div className="mt-2"><Spinner text={`${label(savedModel())} is reading the game (this can take a minute)…`} /></div>}
+      {busy && <div className="mt-2"><Spinner text={`${label(model)} is reading the game (this can take a minute)…`} /></div>}
       {error && <p className="mt-1 text-xs text-[var(--bad)]">{error}</p>}
       {res && (
         <div className="mt-2 space-y-2">

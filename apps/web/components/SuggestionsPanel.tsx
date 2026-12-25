@@ -8,7 +8,8 @@ import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { Badge, StatusPill, panel } from "./ui";
 import { CardName, useCardPreview } from "./CardPreview";
 import { ProgressBar } from "./ProgressBar";
-import { TUNING_MODELS, formatUsd, runCost } from "@/lib/models";
+import { formatUsd, modelLabel, runCost } from "@/lib/models";
+import { useAi } from "@/components/useAi";
 
 export interface SimRun {
   id: number;
@@ -65,6 +66,7 @@ export function SuggestionsPanel({
   simId?: number | null;
   onSimChange?: (id: number | null) => void;
 }) {
+  const ai = useAi();
   const [filter, setFilter] = useState<string | null>(null);
   const cost = suggestion ? runCost(suggestion.model, suggestion.usage) : undefined;
   const ok = suggestion?.swaps.filter((s) => s.status === "ok") ?? [];
@@ -78,7 +80,7 @@ export function SuggestionsPanel({
       <div>
         <h2 className="font-display text-lg font-bold">Get card swaps</h2>
         <p className="text-sm text-[var(--muted)] max-w-2xl">
-          Claude suggests cards to cut and add. It can only add cards the app found that fit your colors, legality and bracket; anything
+          {ai.Name} suggests cards to cut and add. It can only add cards the app found that fit your colors, legality and bracket; anything
           else is rejected automatically. You accept or reject each swap.
         </p>
       </div>
@@ -151,9 +153,9 @@ export function SuggestionsPanel({
             className="rounded border border-[var(--line)] bg-[var(--panel)] px-1 py-0.5 text-[var(--ink)]"
             title="Prices per million tokens; a suggestion uses about 10–30 thousand."
           >
-            {TUNING_MODELS.map((m) => (
+            {ai.models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label} ({m.blurb})
+                {m.label}{m.blurb ? ` (${m.blurb})` : ""}
               </option>
             ))}
           </select>
@@ -163,7 +165,7 @@ export function SuggestionsPanel({
       {settingsSlot && (
         <details className="rounded-lg border border-[var(--line)] px-3 py-2">
           <summary className="cursor-pointer text-sm">
-            <span className="font-medium">Rules Claude follows</span>
+            <span className="font-medium">Rules {ai.Name} follows</span>
             {settingsSummary && <span className="text-[var(--muted)]"> · {settingsSummary}</span>}
           </summary>
           <div className="mt-3">{settingsSlot}</div>
@@ -179,11 +181,11 @@ export function SuggestionsPanel({
         <>
           {generating && (
             <p className="text-sm text-[var(--muted)]">
-              Below are your previous swaps from {new Date(suggestion.createdAt).toLocaleString()}; the new ones replace them when Claude finishes.
+              Below are your previous swaps from {new Date(suggestion.createdAt).toLocaleString()}; the new ones replace them when {ai.name} finishes.
             </p>
           )}
           <div className={`rounded bg-[var(--bg)] p-3 text-sm ${generating ? "opacity-60" : ""}`}>
-            <span className="font-medium">Claude&apos;s summary: </span>
+            <span className="font-medium">Summary: </span>
             {suggestion.summary}
             {suggestion.sim && (
               <span className="block mt-1 text-xs">
@@ -200,7 +202,7 @@ export function SuggestionsPanel({
             )}
             {suggestion.sim && anyAccepted && <RepeatRun simId={suggestion.sim.id} />}
             <span className="block mt-1 text-xs text-[var(--muted)]">
-              {TUNING_MODELS.find((m) => suggestion.model.startsWith(m.id))?.label ?? suggestion.model}
+              {modelLabel(suggestion.model)}
               {cost !== undefined && ` · this run cost about ${formatUsd(cost)}`}
             </span>
           </div>
@@ -416,7 +418,7 @@ function SwapRow({
             <CardName name={cut} /> <span className="text-[var(--muted)]">→</span> <CardName name={add} className="font-semibold" />
           </span>
           <Badge tone="muted">{s.role}</Badge>
-          {s.computed && <Badge tone="accent" title="Worked out by the app from your mana sources, not chosen by Claude">computed by the app</Badge>}
+          {s.computed && <Badge tone="accent" title="Worked out by the app from your mana sources, not chosen by the AI">computed by the app</Badge>}
           {s.weak && s.decision === "pending" && <Badge tone="warn" title={s.weak}>weak evidence</Badge>}
           {s.decision === "accepted" && <Badge tone="ok">applied</Badge>}
           {s.decision === "rejected" && <Badge tone="muted">rejected by you</Badge>}
@@ -441,7 +443,7 @@ function SwapRow({
                 <q className="italic">{s.verifiedQuote}</q> <span className="text-xs text-[var(--muted)]">(Scryfall text)</span>
               </>
             ) : (
-              <span className="text-[var(--muted)]">{s.quoteRejected ? "Claude's quote did not match the card, so it is not shown." : "No quote given."}</span>
+              <span className="text-[var(--muted)]">{s.quoteRejected ? "The quoted text did not match the card, so it is not shown." : "No quote given."}</span>
             )}{" "}
             <button className="text-xs text-[var(--accent)] hover:underline" onClick={() => setShowText(!showText)}>
               {showText ? "hide card text" : "show full card text"}

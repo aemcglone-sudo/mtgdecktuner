@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { DeckSummary as Saved, SummaryFacts } from "@/lib/deckSummary";
-import { TUNING_MODELS } from "@/lib/models";
+import { modelLabel as modelLabelOf } from "@/lib/models";
 import { fetchJson } from "./fetchJson";
 import { CardName } from "./CardPreview";
+import { useAi } from "@/components/useAi";
 
 type Section = "wins" | "gc" | "combos" | "sims";
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -29,6 +30,7 @@ function Cards({ names, sep = ", " }: { names: string[]; sep?: string }) {
  * version and latest run, then saved), plus sections of facts the app counts itself.
  */
 export function DeckSummary({ deckId, model, refreshKey }: { deckId: number; model: string; refreshKey: string }) {
+  const ai = useAi();
   const [facts, setFacts] = useState<SummaryFacts | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [current, setCurrent] = useState(false);
@@ -81,7 +83,7 @@ export function DeckSummary({ deckId, model, refreshKey }: { deckId: number; mod
   const prose = saved?.prose;
   const gc = facts.gameChangers;
   const s = facts.sim;
-  const modelLabel = saved ? (TUNING_MODELS.find((m) => saved.model.startsWith(m.id))?.label ?? saved.model) : "";
+  const savedModelLabel = saved ? modelLabelOf(saved.model) : "";
   const pills: Array<{ id: Section; label: string; tone?: string }> = [
     { id: "wins", label: `How it wins${prose?.winRoutes.length ? ` · ${prose.winRoutes.length}` : ""}` },
     { id: "gc", label: `Game Changers · ${gc.cards.length}${gc.cap !== null ? ` / ${gc.cap}` : ""}`, tone: gc.cap !== null && gc.cards.length > gc.cap ? "var(--bad)" : undefined },
@@ -98,7 +100,7 @@ export function DeckSummary({ deckId, model, refreshKey }: { deckId: number; mod
             "Writing the summary…"
           ) : saved ? (
             <>
-              {current ? "Written" : "Written for an earlier version"} {when(saved.createdAt)} · {modelLabel} ·{" "}
+              {current ? "Written" : "Written for an earlier version"} {when(saved.createdAt)} · {savedModelLabel} ·{" "}
               <button type="button" onClick={() => void write(false)} className="text-[var(--accent)] hover:underline">
                 {current ? "Rewrite" : "Update"}
               </button>
@@ -119,7 +121,7 @@ export function DeckSummary({ deckId, model, refreshKey }: { deckId: number; mod
         <p className="mt-1 text-sm text-[var(--muted)]">
           {facts.commanders.join(" + ")}
           {facts.plan ? `: ${facts.plan}` : ""}
-          {!writing && " · Claude writes a short summary here once per deck version."}
+          {!writing && ` · ${ai.Name} writes a short summary here once per deck version.`}
         </p>
       )}
       {error && <p className="mt-1 text-xs text-[var(--warn)]">{error}</p>}

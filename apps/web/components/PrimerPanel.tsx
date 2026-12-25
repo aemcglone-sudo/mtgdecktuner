@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import type { Primer } from "@/lib/primer";
-import { TUNING_MODELS, formatUsd, getTuningModel, runCost } from "@/lib/models";
+import { formatUsd, getTuningModel, modelLabel, runCost } from "@/lib/models";
 import { panel } from "./ui";
 import { ProgressBar } from "./ProgressBar";
 import { readNdjson } from "./ndjson";
 import { fetchJson } from "./fetchJson";
+import { useAi } from "@/components/useAi";
 
 /** Generate and export a Moxfield primer (markdown with [[Card]] links). */
 export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckName: string; model: string }) {
+  const ai = useAi();
   const [primer, setPrimer] = useState<Primer | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState({ pct: 0, stage: "Starting" });
@@ -56,7 +58,7 @@ export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckN
     el.click();
     URL.revokeObjectURL(url);
   };
-  const m = getTuningModel(model);
+  const m = ai.models.find((x) => x.id === model) ?? getTuningModel(model);
   const cost = primer?.meta.model && primer.meta.usage ? runCost(primer.meta.model, primer.meta.usage) : undefined;
 
   return (
@@ -65,7 +67,7 @@ export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckN
         <div>
           <h2 className="font-semibold">Moxfield primer</h2>
           <p className="text-sm text-[var(--muted)] max-w-2xl">
-            Markdown with <code>[[Card Name]]</code> links. Card groups, combos and all numbers are written by the app. With Claude, it also
+            Markdown with <code>[[Card Name]]</code> links. Card groups, combos and all numbers are written by the app. With {ai.name}, it also
             writes the idea, how the deck wins, the game plan and a mulligan guide from your deck plan. Every card link is checked
             against the list.
           </p>
@@ -79,13 +81,13 @@ export function PrimerPanel({ deckId, deckName, model }: { deckId: string; deckN
           </button>
         </div>
       </div>
-      <p className="text-xs text-[var(--muted)]">Model: change it in Tuning suggestions ({TUNING_MODELS.map((x) => x.label.replace("Claude ", "")).join(", ")}).</p>
+      <p className="text-xs text-[var(--muted)]">Model: change it in Tuning suggestions ({ai.models.map((x) => x.label.replace("Claude ", "")).join(", ")}).</p>
       {busy && <ProgressBar pct={progress.pct} stage={progress.stage} />}
       {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
       {primer && (
         <>
           <p className="text-xs text-[var(--muted)]">
-            {primer.meta.kind === "claude" ? `Written with ${TUNING_MODELS.find((x) => primer.meta.model?.startsWith(x.id))?.label ?? primer.meta.model}` : "Basic primer (no AI)"}
+            {primer.meta.kind === "claude" ? `Written with ${modelLabel(primer.meta.model)}` : "Basic primer (no AI)"}
             {cost !== undefined && ` · cost about ${formatUsd(cost)}`} · {new Date(primer.createdAt).toLocaleString()}
           </p>
           {primer.meta.unknownLinks.length > 0 && (
