@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { exportDecklist, parseDecklist, resolveDecklist, withCommanders, withFirstLineCommander } from "@commander-tuner/core";
+import { EXPORT_FORMATS, exportDecklist, parseDecklist, resolveDecklist, withCommanders, withFirstLineCommander } from "@commander-tuner/core";
 import { getDb } from "@/lib/db";
 import { getDeck } from "@/lib/decks";
 import { getScryfall } from "@/lib/scryfall";
@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** The current list in Moxfield-importable text, plus a change log of accepted swaps. */
+/** The current list as text for Moxfield, Arena, MTGO and plain text, plus a change log of accepted swaps. */
 export async function GET(_req: Request, { params }: Ctx) {
   const id = Number((await params).id);
   const deck = getDeck(getDb(), id);
@@ -28,5 +28,6 @@ export async function GET(_req: Request, { params }: Ctx) {
     const urls = card?.faceImageUris?.length ? card.faceImageUris : card?.imageUri ? [card.imageUri] : [];
     if (urls.length) images[n] = urls;
   }
-  return NextResponse.json({ name: deck.name, text: exportDecklist(entries), changes, changelog, images });
+  const texts = Object.fromEntries(EXPORT_FORMATS.map((f) => [f, exportDecklist(entries, f)]));
+  return NextResponse.json({ name: deck.name, text: texts.moxfield, texts, changes, changelog, images });
 }

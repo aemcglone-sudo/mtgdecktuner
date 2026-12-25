@@ -5,18 +5,28 @@ import { panel } from "./ui";
 import { CardName, CardPreviewProvider } from "./CardPreview";
 import { fetchJson } from "./fetchJson";
 
+type Format = "moxfield" | "arena" | "mtgo" | "plain";
+const FORMATS: Array<{ id: Format; label: string; how: string; file: string }> = [
+  { id: "moxfield", label: "Moxfield", how: "In Moxfield: Create deck → Import → paste.", file: "" },
+  { id: "arena", label: "Arena", how: "In MTG Arena: Decks → Import (it reads the clipboard). Cards Arena doesn't have are left out.", file: " (Arena)" },
+  { id: "mtgo", label: "MTGO", how: "In MTGO: Collection → Import, or open the downloaded file. The commander is in the sideboard, as MTGO expects.", file: " (MTGO)" },
+  { id: "plain", label: "Plain text", how: "One card per line, commander first: for a message or a note.", file: " (list)" },
+];
+
 interface ExportData {
   name: string;
   text: string;
+  texts?: Partial<Record<Format, string>>;
   changes: Array<{ cut: string; add: string; reason: string; role: string }>;
   changelog: string;
   images?: Record<string, string[]>;
 }
 
-/** Moxfield-importable list with Copy / Download, and the accepted-swap change log. */
+/** The list for Moxfield, Arena, MTGO or plain text (one click copies it), a download, and the accepted-swap change log. */
 export function ExportPanel({ deckId, version, ready }: { deckId: string; version: string; ready: boolean }) {
   const [data, setData] = useState<ExportData | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [format, setFormat] = useState<Format>("moxfield");
   useEffect(() => {
     fetchJson<ExportData>(`/api/decks/${deckId}/export`)
       .then(setData)
@@ -40,7 +50,7 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
     a.click();
     URL.revokeObjectURL(url);
   };
-  const safeName = (data?.name ?? "deck").replace(/[^\w\- ]+/g, "").trim() || "deck";
+  const safeName = (data?.name ?? "deck").replace(/[^\w\- ]+/g, "").replace(/\s+/g, " ").trim() || "deck";
 
   return (
     <section className={`${panel} p-4 space-y-3`}>
@@ -55,19 +65,36 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-sm font-medium">Decklist</span>
-              <span className="text-xs text-[var(--muted)]">Moxfield-importable · commander first, then A–Z</span>
-            </div>
-            <textarea readOnly value={data.text} rows={14} className="w-full rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-xs" onFocus={(e) => e.target.select()} />
-            <div className="flex gap-2 text-sm">
-              <button className="rounded bg-[var(--accent)] px-3 py-1 text-[var(--on-accent)]" onClick={() => copy("list", data.text)}>
-                {copied === "list" ? "Copied ✓" : "Copy list"}
-              </button>
-              <button className="rounded border border-[var(--line)] px-3 py-1" onClick={() => download(`${safeName}.txt`, data.text)}>
-                Download .txt
-              </button>
-            </div>
+            {(() => {
+              const f = FORMATS.find((x) => x.id === format)!;
+              const text = data.texts?.[format] ?? data.text;
+              return (
+                <>
+                  <div className="mb-1 text-sm font-medium">Decklist</div>
+                  <div className="flex gap-3">
+                    <textarea readOnly value={text} rows={14} aria-label={`Decklist for ${f.label}`} className="min-w-0 flex-1 rounded border border-[var(--line)] bg-[var(--bg)] p-2 font-mono text-xs" onFocus={(e) => e.target.select()} />
+                    <div className="flex w-44 shrink-0 flex-col gap-2">
+                      {FORMATS.map((x) => (
+                        <button
+                          key={x.id}
+                          onClick={() => {
+                            setFormat(x.id);
+                            void copy(x.id, data.texts?.[x.id] ?? data.text);
+                          }}
+                          className={`rounded-md px-3 py-1.5 text-left text-sm ${format === x.id ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]" : "border border-[var(--line)] hover:border-[var(--accent)]"}`}
+                        >
+                          {copied === x.id ? "Copied ✓" : `⧉ Copy for ${x.label}`}
+                        </button>
+                      ))}
+                      <button className="mt-2 rounded-md border border-[var(--line)] px-3 py-1.5 text-left text-sm hover:border-[var(--accent)]" onClick={() => download(`${safeName}${f.file}.txt`, text)}>
+                        ⤓ Download for {f.label}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--muted)]">{f.how}</p>
+                </>
+              );
+            })()}
           </div>
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -100,7 +127,7 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
               <p className="text-sm text-[var(--muted)]">No accepted swaps yet.</p>
             )}
           </div>
-          {copied && copied !== "list" && copied !== "log" && <p className="text-sm text-[var(--warn)] md:col-span-2">{copied}</p>}
+          {copied && !["moxfield", "arena", "mtgo", "plain", "log"].includes(copied) && <p className="text-sm text-[var(--warn)] md:col-span-2">{copied}</p>}
         </div>
       )}
     </section>

@@ -48,7 +48,7 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
   *Export → Copy as plain text* and paste that instead. Cards listed under another printed name (e.g. *Wild Rose
   Rebellion* for Counterspell) resolve to the real card.
 - A deck's page has tabs: **Overview** (checks, failing first; combos; land target; curve and colors), **Cards** (by role,
-  decklist editing), **Tune**, **Simulate**, **Versions & export**. Links can open a tab directly, e.g. `/decks/3#tuning`.
+  decklist editing), **Tune**, **Simulate**, **Progress**, **Versions**, **Share & print**. Links can open a tab directly, e.g. `/decks/3#tuning`.
 
 **Light or dark.** The switch in the header (top right) picks *Match my computer*, *Light* or *Dark*. The choice is
 remembered in this browser and applied before the page draws.
@@ -267,6 +267,9 @@ on** checkbox (remembered in this browser).
 - **Add and remove cards** (deck page, Cards tab): type a name (it looks cards up as you type) and press Add; ✕ on a
   card removes one copy. Going over 100 is fine: a notice above the tabs says how many to cut. A card outside your
   colors or already in the deck is flagged.
+- **Export** (Share & print tab): Copy for Moxfield, Arena, MTGO or Plain text copies the list in that app's format in
+  one click and shows it; Download saves the shown format. Arena gets "Commander" and "Deck" sections and front-face
+  names; MTGO gets the commander in the sideboard and split cards as "Fire/Ice".
 - **Card views** (Cards tab): group by Role, Mana value or Type, and show them as Stacks (name bars overlapped; hover a
   card to open it in place), full Images, or Text. Both choices are remembered. ✕ on any card (on hover in the image
   views) removes it.
@@ -421,7 +424,7 @@ noted. It shows:
   average round, and how many of those games were won. Numbers are counted by code; Claude writes only the
   prose, once per deck version and latest run (it is saved, so page loads cost nothing). The stamp shows
   when and with which model it was written; Rewrite asks again.
-- **Print proxies** (Versions & export tab): a PDF of the deck at real card size (63 × 88 mm) with a 1.5 mm black
+- **Print proxies** (Share & print tab): a PDF of the deck at real card size (63 × 88 mm) with a 1.5 mm black
   bleed and cut guides, laid out like MTG Print (8 per page, landscape) or 9 per page portrait; US Letter or A4;
   commanders first. **Choose printings** shows every card with the art it will print; click one to see all its
   paper printings (newest first, both faces of double-faced cards, crossover art can be hidden) and pick one. Picks
@@ -601,7 +604,7 @@ sure the app is; runs under 16 games are flagged as a small sample.
 - **Versions list** with the cards out and in, what the swaps aimed to fix, and *Go back to vN* (the current list is
   saved first). Without a benchmark yet, earlier runs are grouped by version as a rough guide (different tables).
 
-### Which version is better? (deck page → Versions & export)
+### Which version is better? (deck page → Versions)
 
 Pick two versions (saved versions or the current list) and play both on the **same test suite**: the same
 tables of varied opponents at your power and the same shuffles, 40 or 80 games each. Version A plays

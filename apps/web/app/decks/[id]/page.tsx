@@ -62,14 +62,15 @@ const ROLE_SECTIONS: Array<{ role: Role | "other"; metric: string }> = [
 const checkRank = (c: { status: string; direction?: string }) =>
   c.status === "fail" && !c.direction ? 0 : c.direction === "below" ? 1 : c.direction === "above" ? 2 : c.status === "warn" ? 3 : c.status === "pass" ? 4 : 5;
 
-type Tab = "overview" | "cards" | "tuning" | "simulate" | "progress" | "history";
+type Tab = "overview" | "cards" | "tuning" | "simulate" | "progress" | "history" | "share";
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "cards", label: "Cards" },
   { id: "tuning", label: "Tune" },
   { id: "simulate", label: "Simulate" },
   { id: "progress", label: "Progress" },
-  { id: "history", label: "Versions & export" },
+  { id: "history", label: "Versions" },
+  { id: "share", label: "Share & print" },
 ];
 const tabFromHash = (): Tab => {
   const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
@@ -843,13 +844,17 @@ export default function DeckReportPage() {
 
       {tab === "history" && (
         <>
+        <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
+
+        <VersionTestPanel deckId={id} deckVersion={deck.updatedAt} />
+        </>
+      )}
+
+      {tab === "share" && (
+        <>
         <ExportPanel deckId={id} version={deck.updatedAt} ready={a.gate.ready} />
 
         <ProxyPanel deckId={id} deckName={deck.name} />
-
-        <VersionTestPanel deckId={id} deckVersion={deck.updatedAt} />
-
-        <VersionsPanel deckId={id} deckVersion={deck.updatedAt} onRestored={() => void load()} />
 
         <PrimerPanel deckId={id} deckName={deck.name} model={model} />
         </>
