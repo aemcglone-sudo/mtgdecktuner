@@ -1,3 +1,7 @@
+// PodLab bridge to Forge. Copyright (C) 2026 The PodLab contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is free software under the GNU GPL v3 or later; see apps/web/forge-bridge/LICENSE.
+
 package ct.bridge;
 
 import forge.deck.Deck;

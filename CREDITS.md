@@ -15,7 +15,8 @@ stay free to use: the policy doesn't allow charging for access.
 - **[Forge](https://github.com/Card-Forge/forge)**: the open-source rules engine and computer players behind
   simulations and the play table. Forge is licensed under the GNU GPL v3. It is **not included** in this repository:
   you download it from its own releases, and the app runs it as a separate program. The small bridge in
-  `apps/web/forge-bridge` is compiled against your Forge download on your machine.
+  `apps/web/forge-bridge` is compiled against your Forge download on your machine; because it plugs into Forge's
+  code, it is licensed like Forge, under the GNU GPL v3 or later.
 - **[Commander Spellbook](https://commanderspellbook.com)**: combo data and bracket estimates.
 - **[EDHREC](https://edhrec.com)**: what players run with each commander, for the deck builder and the gauntlet. Read
   from EDHREC's public pages at 1 request per second and cached; set `EDHREC_DISABLED=true` to turn it off.
@@ -27,5 +28,6 @@ stay free to use: the policy doesn't allow charging for access.
 
 ## License
 
-The PodLab code is under the [MIT License](LICENSE). That license covers this repository's code only, not
-the card data, images or the third-party services above, which keep their own terms.
+The PodLab code is under the [MIT License](LICENSE), except the bridge to Forge in `apps/web/forge-bridge`, which is
+under the [GNU GPL v3 or later](apps/web/forge-bridge/LICENSE) like Forge itself. These licenses cover this
+repository's code only, not the card data, images or the third-party services above, which keep their own terms.
