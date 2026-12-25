@@ -9,6 +9,7 @@ export * from "./decklist/parse";
 export * from "./decklist/resolve";
 export * from "./decklist/export";
 export * from "./decklist/compose";
+export * from "./decklist/edit";
 export * from "./decklist/diff";
 export * from "./decklist/moxfield";
 export * from "./rules/predicate";

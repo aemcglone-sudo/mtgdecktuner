@@ -264,6 +264,9 @@ on** checkbox (remembered in this browser).
   When 3 or more creatures go at once (a board wipe), a strip sums it up until the turn ends: what caused it and
   whose creatures went. With "Pause on wipes" (on by default) the robots wait until you press Continue, and the ghosts
   stay while paused.
+- **Add and remove cards** (deck page, Cards tab): type a name (it looks cards up as you type) and press Add; ✕ on a
+  card removes one copy. Going over 100 is fine: a notice above the tabs says how many to cut. A card outside your
+  colors or already in the deck is flagged.
 - **Games page** (`/games`, **Games** in the menu): the games in progress (play tester, your games, robot games), with the turn, how long ago it
   started and whether a tab has it open, plus Open, Stop and Stop all. The header shows "N games running" (it links
   there), and the Play page lists them at the top. Games keep running when you close their page.

@@ -33,7 +33,8 @@ import { SimulationPanel } from "@/components/SimulationPanel";
 import { readNdjson } from "@/components/ndjson";
 import { fetchJson } from "@/components/fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
-import { DEFAULT_NEVER_CUT, winConProtection } from "@commander-tuner/core";
+import { DEFAULT_NEVER_CUT, winConProtection, addCardToText, removeCardFromText } from "@commander-tuner/core";
+import { CardNameInput } from "@/components/CardNameInput";
 import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
 
 interface DeckResponse {
@@ -411,6 +412,16 @@ export default function DeckReportPage() {
         </ul>
       )}
 
+      {a.validation.sizeDelta !== 0 && (
+        <p className="rounded-md border border-[var(--warn)]/50 bg-[var(--panel)] px-3 py-2 text-sm">
+          <b className="text-[var(--warn)]">{a.validation.totalCards} cards</b>{" "}
+          {a.validation.sizeDelta > 0
+            ? `· ${a.validation.sizeDelta} over ${a.validation.expectedSize}: remove ${a.validation.sizeDelta === 1 ? "a card" : `${a.validation.sizeDelta} cards`} to get back to ${a.validation.expectedSize}.`
+            : `· ${-a.validation.sizeDelta} short of ${a.validation.expectedSize}: add ${a.validation.sizeDelta === -1 ? "a card" : `${-a.validation.sizeDelta} cards`}.`}{" "}
+          {tab !== "cards" && <button className="text-[var(--accent)] hover:underline" onClick={() => chooseTab("cards")}>Go to Cards</button>}
+        </p>
+      )}
+
       <DeckTabs tab={tab} onTab={chooseTab} counts={{ failing: r.checks.filter((c) => c.status === "fail").length, pending: suggestion?.swaps.filter((x) => x.status === "ok" && x.decision === "pending").length ?? 0 }} />
 
       {tab === "overview" && (
@@ -608,6 +619,16 @@ export default function DeckReportPage() {
             <h2 className="font-semibold">Cards by role</h2>
             <span className="text-xs text-[var(--muted)]">A card can fill several roles. Use “edit” to override; overrides are saved with the deck.</span>
           </div>
+          <AddCard
+            busy={busy}
+            issues={a.validation.issues.map((i) => i.message)}
+            onAdd={async (name) => {
+              const res = addCardToText(deck.text, name);
+              if (!res.ok) return res.reason;
+              await load({ text: res.text });
+              return null;
+            }}
+          />
           <div className="grid gap-5 md:grid-cols-2">
             {ROLE_SECTIONS.map(({ role, metric }) => {
               const m = r.metrics[metric];
@@ -663,6 +684,20 @@ export default function DeckReportPage() {
                             <button className="text-xs text-[var(--accent)] hover:underline shrink-0" onClick={() => setEditing(editing === `${role}:${ref.name}` ? null : `${role}:${ref.name}`)}>
                               edit
                             </button>
+                            {!c?.isCommander && (
+                              <button
+                                className="shrink-0 text-xs text-[var(--muted)] hover:text-[var(--bad)]"
+                                disabled={busy}
+                                title={ref.qty > 1 ? `Remove one ${ref.name}` : `Remove ${ref.name} from the deck`}
+                                aria-label={`Remove ${ref.name}`}
+                                onClick={() => {
+                                  const res = removeCardFromText(deck.text, ref.name);
+                                  if (res.ok) void load({ text: res.text });
+                                }}
+                              >
+                                ✕
+                              </button>
+                            )}
                           </div>
                           {editing === `${role}:${ref.name}` && c && (
                             <RoleEditor
@@ -846,5 +881,39 @@ function LandTargetForm({ value, onSave }: { value?: { min?: number; max?: numbe
         </button>
       )}
     </span>
+  );
+}
+
+/** Add a card by name (with name lookup). The deck may go over 100; a notice says so, and ✕ on a card removes it. */
+function AddCard({ busy, issues, onAdd }: { busy: boolean; issues: string[]; onAdd: (name: string) => Promise<string | null> }) {
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
+  const [last, setLast] = useState<string | null>(null);
+  const add = async () => {
+    const n = name.trim();
+    if (!n) return;
+    const problem = await onAdd(n);
+    if (problem) setMsg({ bad: true, text: problem });
+    else {
+      setMsg({ bad: false, text: `Added ${n}.` });
+      setLast(n);
+      setName("");
+    }
+  };
+  // Problems the new card brought (outside your colors, banned…), from the re-check after adding.
+  const lastIssues = last ? issues.filter((i) => i.includes(last)) : [];
+  return (
+    <div className="mb-4 flex flex-wrap items-start gap-2">
+      <div className="w-72" onKeyDown={(e) => e.key === "Enter" && !e.defaultPrevented && void add()}>
+        <CardNameInput value={name} onChange={setName} placeholder="Add a card: start typing a name" />
+      </div>
+      <button disabled={busy || !name.trim()} onClick={() => void add()} className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50">
+        {busy ? "Saving…" : "Add"}
+      </button>
+      {msg && <span className={`self-center text-sm ${msg.bad ? "text-[var(--bad)]" : "text-[var(--ok)]"}`}>{msg.text}</span>}
+      {lastIssues.map((i) => (
+        <span key={i} className="basis-full text-sm text-[var(--bad)]">⚠ {i}</span>
+      ))}
+    </div>
   );
 }
