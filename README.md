@@ -278,6 +278,11 @@ on** checkbox (remembered in this browser).
   there), and the Play page lists them at the top. Games keep running when you close their page.
 - **Rituals** (Dark Ritual, Cabal Ritual): the Coach suggests one only when its mana lets you cast something you
   couldn't otherwise this turn, and says what. It never counts a ritual as a reason to spend mana or hold it open.
+- **Ask Claude why** (Coach box, play mode): sends Claude the board, your hand, the card texts, the recent log and what
+  the Coach says now. Claude says whether it agrees, why, and what it would play instead. You can type your own question.
+  It runs only when you press the button, on the model picked on the deck page, at low effort so the answer is quick.
+- **Claude's review** (after a game): a written review from your recorded decisions, the Coach's review and the game
+  log: how it went, what you did well, the turning points, and what to try next game. Only on request.
 - **Equipment and auras**: shown as small cards under the creature they're on, and clickable like any other card.
   To move equipment, click it and use Equip again on another creature (there's no "unattach" in the rules; it also
   falls off if the creature leaves).

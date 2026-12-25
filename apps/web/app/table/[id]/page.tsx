@@ -4,6 +4,7 @@ import { createContext, use, useContext, useEffect, useMemo, useRef, useState } 
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
+import { AskClaudeWhy, ClaudeGameReview } from "@/components/AskClaude";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
@@ -1081,9 +1082,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   onActRef.current = playing ? recorder.onAct : undefined;
   const gameOver = info?.status === "finished";
   // Built in an effect, after the recorder's own effects have taken in the final state.
-  const [review, setReview] = useState<ReturnType<typeof reviewGame> | undefined>();
+  const [review, setReview] = useState<{ review: ReturnType<typeof reviewGame>; record: ReturnType<typeof recorder.record> } | undefined>();
   useEffect(() => {
-    if (gameOver && playing && state) setReview(reviewGame(recorder.record(info?.winner == null ? null : info.winner === "You", plan)));
+    if (gameOver && playing && state) {
+      const record = recorder.record(info?.winner == null ? null : info.winner === "You", plan);
+      setReview({ review: reviewGame(record), record });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOver, playing, plan, info?.winner, state]);
   // Keyboard shortcuts while you play (press ? for the list).
@@ -1298,12 +1302,13 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const liveGhosts = ghosts.filter((g) => info?.paused || now - g.at < GHOST_MS);
 
   // The Coach: on wide screens it fills the right-hand column (the log is a tab there); otherwise it sits under the prompt.
+  const coachTextRef = useRef<HTMLDivElement>(null);
   const coachPanel = playing ? (
           <>
             {adviceMap && info?.status !== "finished" && (
               hints ? (
                 <CoachFrame className={wide ? "" : "max-h-[34vh] overflow-y-auto"} right={<label className="flex items-center gap-1 text-xs text-[var(--muted)]"><input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Coach on</label>}>
-                  <div className="min-w-0 text-sm">
+                  <div ref={coachTextRef} className="min-w-0 text-sm">
                     {checklist && !sylvan && !(focus && checklist.items.every((i) => i.status === "done" || i.status === "skip")) && <TurnChecklist title={checklist.title} items={checklist.items} compact={focus} />}
                     {nextDraw && <div className="mb-0.5 text-xs text-[var(--muted)]">Top of your library: <span className="font-semibold text-[var(--ink)]">{nextDraw}</span></div>}
                     {radNote && <div className="mb-0.5 text-xs" style={{ color: radNote.on ? "var(--warn)" : "var(--muted)" }}>{radNote.text}</div>}
@@ -1349,6 +1354,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                       </div>
                     )}
                   </div>
+                  {state && <AskClaudeWhy tableId={Number(id)} spot={`${state.turn}|${state.phase}|${state.activePlayer}`} coachText={() => coachTextRef.current?.innerText ?? ""} prompt={ask?.title ?? prompt?.message} log={log} plan={plan ? JSON.stringify(plan).slice(0, 3000) : undefined} />}
                 </CoachFrame>
               ) : (
                 <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--muted)]">
@@ -1357,7 +1363,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )
             )}
-            {review && <GameReviewView review={review} deckHref={deckId ? `/decks/${deckId}` : undefined} />}
+            {review && <GameReviewView review={review.review} deckHref={deckId ? `/decks/${deckId}` : undefined} />}
+            {review && <ClaudeGameReview record={review.record} review={review.review} log={log} deckName={info?.seats[0]?.name} plan={plan ? JSON.stringify(plan).slice(0, 3000) : undefined} />}
           </>
   ) : null;
 
