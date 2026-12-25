@@ -276,6 +276,9 @@ on** checkbox (remembered in this browser).
 - **Games page** (`/games`, **Games** in the menu): the games in progress (play tester, your games, robot games), with the turn, how long ago it
   started and whether a tab has it open, plus Open, Stop and Stop all. The header shows "N games running" (it links
   there), and the Play page lists them at the top. Games keep running when you close their page.
+- **Equipment and auras**: shown as small cards under the creature they're on, and clickable like any other card.
+  To move equipment, click it and use Equip again on another creature (there's no "unattach" in the rules; it also
+  falls off if the creature leaves).
 - **Card pictures in questions**: each row of a choice box (the order of simultaneous triggers, pick a card…) shows a
   small picture of the card it's about (for an ability, its source); hover it for the full card.
 - **Counters in the log**: Forge doesn't log counters, so the bridge writes them in: "Essence Channeler gets a +1/+1

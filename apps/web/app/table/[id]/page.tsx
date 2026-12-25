@@ -2094,9 +2094,16 @@ function CardRow({ cards, size = "md", empty, attached, ghosts = [] }: { cards: 
             <div key={c.id} className="flex shrink-0 flex-col items-center">
               <CardTile card={c} size={size} />
               <CombatLabel card={c} />
-              {attached?.get(c.id)?.map((a) => (
-                <span key={a.id} className="mt-0.5 max-w-[80px] truncate rounded bg-[var(--bg)] px-1 text-[10px]" title={a.name}>+ {a.name}</span>
-              ))}
+              {/* Equipment and auras on it: real cards, so you can click them (e.g. Equip again to move a Lightning Greaves). */}
+              {!!attached?.get(c.id)?.length && (
+                <div className="mt-1 flex gap-1" aria-label={`Attached to ${c.name}`}>
+                  {attached.get(c.id)!.map((a) => (
+                    <div key={a.id} className="flex flex-col items-center" title={`${a.name} (attached to ${c.name}): click to use it`}>
+                      <CardTile card={a} size="sm" />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ),
         )}
