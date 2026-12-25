@@ -273,10 +273,9 @@ on** checkbox (remembered in this browser).
   counter (now 2)", "You get a rad counter (now 3)". The board is also sent the moment a counter changes.
 - **Counters**: when a permanent gets or loses counters it glows (green for added, red for removed) and what changed
   floats up off it ("+1/+1 ×2", "−1 loyalty"). Its badge reads "+3" for +1/+1 counters, "−2" for −1/−1, "4 loy"…
-- **Table view** (focus mode, 2 or 3 opponents; the "Table" checkbox): you sit at the bottom and the opponents around
-  the far side. Whoever's turn it is sits at the head (top, wide, bigger cards); the next player waits on the left and
-  slides up when the turn passes, the one who just went moves to the right, so the boards turn clockwise. On your turn
-  nothing moves.
+- **Grow turn** (header checkbox, 3+ players): every board keeps its spot (opponents along the top in turn order after
+  you, you along the bottom), and the board of the player whose turn it is grows to about 60% of the screen, with bigger
+  cards. On your turn, your board takes the larger share of the height.
 - **Looping robots**: Forge's robots can repeat a combo forever (Kinnan and Basalt Monolith for endless mana, then
   bouncing and recasting creatures) without ever winning. When the log shows one robot repeating a few actions 8+
   times in a row, a banner names the loop and offers "Call it" (the game ends with that robot as the winner) or

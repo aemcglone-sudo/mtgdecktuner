@@ -514,8 +514,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     wasPaused.current = !!info?.paused;
   }, [info?.paused]);
   const [focus, setFocus] = useFocus();
-  const [tableView, setTableView] = usePref("ct-table");
-  const ringRef = useRef<{ left: number; top: number; right?: number } | null>(null);
+  const [grow, setGrow] = usePref("ct-grow");
   const [pauseOnSweep, setPauseOnSweep] = usePref("ct-pause-sweep");
   pauseOnSweepRef.current = pauseOnSweep;
   // Opponents' boards you opened yourself (focus mode); the rest open on their turn or when a choice involves them.
@@ -1273,27 +1272,23 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return out;
   }, [focus, playing, state, info?.you, prompt, opened, combat]);
   const allFolded = folded.size > 0 && folded.size === (state?.players.length ?? 1) - 1;
-  // Table view (focus mode, 2+ opponents): you sit at the bottom, the opponents around the far side. The player whose
-  // turn it is sits at the head (top, wide); the next one waits on the left and slides up when the turn passes, as the
-  // boards turn clockwise. On your turn nothing moves.
+  // Grow the active board (2+ opponents): every board keeps its spot (opponents along the top in turn order after you,
+  // you along the bottom); the board of the player whose turn it is widens to about 60% of the screen.
   const ring = (() => {
-    if (!focus || !tableView || !playing || !state || info?.you == null) return null;
+    if (!grow || !playing || !state || info?.you == null) return null;
     const ids = state.players.map((p) => p.id);
     const k = ids.indexOf(info.you);
     const opps = [...ids.slice(k + 1), ...ids.slice(0, k)];
-    if (opps.length < 2 || opps.length > 3) return null;
-    let ai = state.activePlayer == null ? -1 : opps.indexOf(state.activePlayer);
-    if (ai < 0) {
-      const kept = ringRef.current;
-      if (kept && opps.includes(kept.top) && opps.includes(kept.left)) return kept;
-      ai = opps.length - 1; // before anyone has played: as if the player before you just went
-    }
-    const len = opps.length;
-    const r = { top: opps[ai]!, left: opps[(ai + 1) % len]!, right: len === 3 ? opps[(ai + len - 1) % len] : undefined };
-    ringRef.current = r;
-    return r;
+    if (opps.length < 2) return null;
+    const active = state.activePlayer ?? -1;
+    // Active opponent: 60% of the row (3fr of 5 with 3 opponents, 1.5fr of 2.5 with 2).
+    const wide = (opps.length - 1) * 1.5;
+    const cols = opps.map((id) => (id === active ? `minmax(0, ${wide}fr)` : "minmax(0, 1fr)")).join(" ");
+    // Your turn: your board takes about 60% of the height.
+    const rows = allFolded ? "auto minmax(0, 1fr) auto" : active === info.you ? "minmax(0, 1fr) minmax(0, 1.5fr) auto" : "minmax(0, 1.6fr) minmax(0, 1fr) auto";
+    return { opps, active, cols, rows };
   })();
-  const ringCols = ring ? (ring.right === undefined ? 2 : 3) : 0;
+  const ringCols = ring ? ring.opps.length : 0;
   const sweepOn = !!(sweep && state && sweep.turn === state.turn);
   const liveGhosts = ghosts.filter((g) => info?.paused || now - g.at < GHOST_MS);
 
@@ -1407,9 +1402,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   <input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} /> Focus
                 </label>
               )}
-              {playing && focus && (state?.players.length ?? 0) > 2 && (
-                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Table view: you at the bottom, opponents around the table. Whoever's turn it is sits at the head (top, wide, bigger cards); the boards turn clockwise as the turn passes.">
-                  <input type="checkbox" checked={tableView} onChange={(e) => setTableView(e.target.checked)} /> Table
+              {playing && (state?.players.length ?? 0) > 2 && (
+                <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Every board keeps its spot; the board of the player whose turn it is grows to about 60% of the screen, with bigger cards.">
+                  <input type="checkbox" checked={grow} onChange={(e) => setGrow(e.target.checked)} /> Grow turn
                 </label>
               )}
               {live && playing && info?.paused && (
@@ -1514,31 +1509,32 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
               style={
                 playing
                   ? ring
-                    ? { gridTemplateColumns: ring.right === undefined ? "minmax(0, 1fr) minmax(0, 1.8fr)" : "minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr)", gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1.6fr) minmax(0, 1fr) auto" }
+                    ? { gridTemplateColumns: ring.cols, gridTemplateRows: ring.rows, transition: "grid-template-columns 0.5s ease, grid-template-rows 0.5s ease" }
                     : { gridTemplateColumns: `repeat(${Math.max(1, n - 1)}, minmax(0, 1fr))`, gridTemplateRows: allFolded ? "auto minmax(0, 1fr) auto" : "minmax(0, 1.6fr) minmax(0, 1fr) auto" }
                   : { gridTemplateColumns: n > 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0,1fr)", gridTemplateRows: `repeat(${n > 2 ? 2 : Math.max(1, n)}, minmax(0, 1fr))` }
               }
             >
               {[...(state?.players ?? [])].sort((a, b) => (playing ? Number(a.id === info?.you) - Number(b.id === info?.you) : 0)).map((p) => {
                 const fx = lifeFx.current.get(p.id);
-                const at = !ring ? undefined : p.id === info?.you ? "you" : p.id === ring.top ? "top" : p.id === ring.left ? "left" : "right";
+                const col = ring ? ring.opps.indexOf(p.id) : -1;
+                const at = !ring ? undefined : p.id === info?.you ? "you" : "opp";
                 const place: React.CSSProperties | undefined =
                   at === undefined
                     ? undefined
                     : at === "you"
                       ? { gridColumn: "1 / -1", gridRow: "2" }
                       : {
-                          gridColumn: at === "left" ? "1" : at === "top" ? "2" : "3",
+                          gridColumn: String(col + 1),
                           gridRow: "1",
-                          // A folded side board is one line: let it sit at the top of its side.
-                          ...(at !== "top" && folded.has(p.id) ? { alignSelf: "start" } : {}),
+                          // A folded board is one line: let it sit at the top of its spot.
+                          ...(folded.has(p.id) ? { alignSelf: "start" } : {}),
                         };
                 return (
                   <Seat
                     key={p.id}
                     place={place}
                     seatAt={at}
-                    big={at === "top" && state!.activePlayer === p.id}
+                    big={at === "opp" && state!.activePlayer === p.id}
                     ghosts={liveGhosts.filter((g) => g.owner === p.id)}
                     you={playing && p.id === info?.you}
                     order={turnOrder.indexOf(p.id) + 1 || undefined}
@@ -1786,7 +1782,7 @@ function Seat({
 }: {
   place?: React.CSSProperties;
   /** Where this seat sits at the table (table view), so it slides when the table turns. */
-  seatAt?: "you" | "top" | "left" | "right";
+  seatAt?: "you" | "opp";
   big?: boolean;
   ghosts?: Ghost[];
   folded?: boolean;
@@ -1841,7 +1837,6 @@ function Seat({
 
   return (
     <motion.section
-      layout={seatAt ? "position" : undefined}
       transition={{ layout: { duration: 0.5, ease: [0.4, 0, 0.2, 1] } }}
       className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border bg-[var(--panel)]"
       style={{
