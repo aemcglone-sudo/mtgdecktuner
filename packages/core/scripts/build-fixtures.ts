@@ -20,7 +20,7 @@ for (const f of readdirSync(dir).filter((x) => x.startsWith("edhrec-") && x.ends
 }
 
 const cache = new MemoryCardCache();
-const client = new ScryfallClient({ userAgent: "CommanderTuner/0.1 (fixture builder)", cache });
+const client = new ScryfallClient({ userAgent: "PodLab/0.1 (fixture builder)", cache });
 const res = await client.resolveNames([...names]);
 if (res.notFound.length) {
   console.error("Not found:", res.notFound);

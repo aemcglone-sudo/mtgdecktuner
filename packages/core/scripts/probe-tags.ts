@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { MemoryCardCache, ScryfallClient, fetchCardTags, parseDecklist, resolveDecklist } from "../src/index";
 const file = process.argv[2]!;
 const cards = JSON.parse(readFileSync(new URL("../test/fixtures/cards.json", import.meta.url), "utf8"));
-const client = new ScryfallClient({ userAgent: "CommanderTuner/0.1 (tag probe)", cache: new MemoryCardCache(cards), maxAgeMs: Infinity });
+const client = new ScryfallClient({ userAgent: "PodLab/0.1 (tag probe)", cache: new MemoryCardCache(cards), maxAgeMs: Infinity });
 const { entries } = await resolveDecklist(parseDecklist(readFileSync(file, "utf8")), client, { suggest: false });
 const list = entries.filter((e) => e.card && !e.card.typeLine.startsWith("Basic")).map((e) => e.card!);
 const t0 = Date.now();

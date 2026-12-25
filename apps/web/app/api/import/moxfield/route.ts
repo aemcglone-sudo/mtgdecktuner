@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const fallback = "Instead, open the deck on Moxfield, choose More → Export → Copy as plain text, and paste it here.";
   try {
     const res = await fetch(`https://api2.moxfield.com/v3/decks/all/${id}`, {
-      headers: { "User-Agent": process.env.MOXFIELD_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)", Accept: "application/json" },
+      headers: { "User-Agent": process.env.MOXFIELD_USER_AGENT || "PodLab/0.1 (personal deck tool)", Accept: "application/json" },
       signal: AbortSignal.timeout(15_000),
     });
     if (res.status === 404) return NextResponse.json({ error: `Moxfield has no public deck at that link. If it's private or unlisted-only, make it public first. ${fallback}` }, { status: 404 });

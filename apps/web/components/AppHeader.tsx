@@ -57,7 +57,7 @@ export function AppHeader() {
   return (
     <header className="border-b border-[var(--line)] bg-[var(--panel)]">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-7 gap-y-2 px-4 py-3">
-        <Link href="/" className="font-display text-lg font-bold tracking-tight">Commander Tuner</Link>
+        <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold tracking-tight"><img src="/icon.svg" alt="" width={26} height={26} className="rounded-md" />PodLab</Link>
         <nav aria-label="Main" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {NAV.map((n) => (
             <Link

@@ -37,7 +37,7 @@ describe("Commander Spellbook data", () => {
   it("client posts canonical names with headers and caches the result", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     const c = new SpellbookClient({
-      userAgent: "CommanderTuner/test",
+      userAgent: "PodLab/test",
       cache: new MemoryCardCache(),
       sleep: async () => {},
       fetch: async (url, init) => {
@@ -50,7 +50,7 @@ describe("Commander Spellbook data", () => {
     const b = await c.estimateBracket(["Atraxa, Praetors' Voice"], main);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe("https://backend.commanderspellbook.com/estimate-bracket");
-    expect((calls[0]!.init!.headers as Record<string, string>)["User-Agent"]).toBe("CommanderTuner/test");
+    expect((calls[0]!.init!.headers as Record<string, string>)["User-Agent"]).toBe("PodLab/test");
     expect(JSON.parse(String(calls[0]!.init!.body)).main[0].card).toBe("Archangel Avacyn // Avacyn, the Purifier");
     expect(b).toEqual(a);
   });

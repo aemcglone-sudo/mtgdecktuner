@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup on macOS: run Commander Tuner in the background at every login,
+# One-time setup on macOS: run PodLab in the background at every login,
 # auto-updating from GitHub (scripts/dev-sync.sh). Undo with scripts/uninstall-mac-autostart.sh.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,7 +60,7 @@ if [ -z "$loaded" ]; then
   fi
 fi
 
-echo "Starting Commander Tuner in the background (log: $LOG)…"
+echo "Starting PodLab in the background (log: $LOG)…"
 for _ in $(seq 1 90); do
   if curl -s -o /dev/null http://localhost:3000; then
     echo "Running. It will start automatically at every login and update itself from GitHub."

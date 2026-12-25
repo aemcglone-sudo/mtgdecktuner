@@ -7,8 +7,8 @@ import { themeScript } from "@/components/ThemeToggle";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Commander Tuner",
-  description: "Audit and tune Commander decks against verified Scryfall data.",
+  title: "PodLab",
+  description: "Build, test and play your Commander decks.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

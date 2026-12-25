@@ -123,7 +123,7 @@ export function assemblePrimer(input: PrimerInput): { markdown: string; unknownL
   parts.push(
     `## By the numbers\n\n| Check | Value | Target | |\n|---|---|---|---|\n${rows.join("\n")}\n\nAverage mana value ${audit.curve.average.toFixed(2)} across ${audit.curve.nonlandCount} nonland cards. Curve: ${audit.curve.buckets.map((b) => `${b.label}: ${b.count}`).join(" · ")}.`,
   );
-  parts.push(`---\n*Card data from Scryfall · combos from Commander Spellbook · numbers computed by Commander Tuner.*`);
+  parts.push(`---\n*Card data from Scryfall · combos from Commander Spellbook · numbers computed by PodLab.*`);
 
   return { ...finish(parts.join("\n\n") + "\n", names) };
 }

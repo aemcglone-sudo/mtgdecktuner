@@ -32,7 +32,7 @@ export function card(name: string): Card {
 /** A client backed only by fixtures; any network call fails the test. */
 export function offlineClient() {
   return new ScryfallClient({
-    userAgent: "CommanderTuner/test",
+    userAgent: "PodLab/test",
     cache: new MemoryCardCache(fixtureCards),
     maxAgeMs: Number.POSITIVE_INFINITY,
     sleep: async () => {},

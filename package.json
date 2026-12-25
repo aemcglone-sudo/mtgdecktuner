@@ -1,5 +1,5 @@
 {
-  "name": "commander-tuner",
+  "name": "pod-lab",
   "private": true,
   "workspaces": [
     "packages/*",

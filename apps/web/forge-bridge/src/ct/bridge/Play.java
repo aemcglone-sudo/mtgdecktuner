@@ -33,7 +33,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Commander Tuner bridge, phase 2: you play seat 1 yourself, Forge's AI plays the others. The table is
+ * PodLab bridge, phase 2: you play seat 1 yourself, Forge's AI plays the others. The table is
  * streamed like Spectate (your hand only; opponents' hands as counts), plus your prompts and dialogs
  * through WebGui. Commands on stdin, one per line: "card <id>", "player <id>", "ok", "cancel",
  * "mana <W|U|B|R|G|C>", "answer <askId> <value>", "speed <ms>", "concede", "stop".

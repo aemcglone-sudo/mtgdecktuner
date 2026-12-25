@@ -2,7 +2,7 @@
   "name": "@commander-tuner/web",
   "version": "0.1.0",
   "private": true,
-  "description": "Commander Tuner web app (deck audit, tuning and simulations)",
+  "description": "PodLab web app (deck audit, tuning and simulations)",
   "type": "module",
   "scripts": {
     "dev": "next dev",

@@ -46,7 +46,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Commander Tuner bridge, phase 1: plays a Commander game between Forge AI players and streams the
+ * PodLab bridge, phase 1: plays a Commander game between Forge AI players and streams the
  * table as JSON lines ("CT>{...}") on stdout so the app can draw it. Commands on stdin, one per line:
  * "speed <ms>", "pause", "resume", "stop".
  *
@@ -99,7 +99,7 @@ public final class Spectate {
         }
         GameRules rules = new GameRules(GameType.Commander);
         rules.setAppliedVariants(EnumSet.of(GameType.Commander));
-        Match match = new Match(rules, players, "Commander Tuner");
+        Match match = new Match(rules, players, "PodLab");
         Game game = match.createGame();
         game.setNoGUIUser();
         game.subscribeToEvents(new Listener(game));

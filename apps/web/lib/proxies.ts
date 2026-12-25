@@ -62,7 +62,7 @@ const CELL_W = TRIM_W + 2 * BLEED;
 const CELL_H = TRIM_H + 2 * BLEED;
 const PAPER = { letter: [612, 792], a4: [595.28, 841.89] } as const;
 
-const UA = () => process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)";
+const UA = () => process.env.SCRYFALL_USER_AGENT || "PodLab/0.1 (personal deck tool)";
 const g = globalThis as unknown as { __ctPrintings?: Map<string, Printing>; __ctPrintList?: Map<string, Printing[]> };
 /** Classic default printing per card name. */
 const classicCache = (g.__ctPrintings ??= new Map());
@@ -283,7 +283,7 @@ export async function buildProxyPdf(deckId: number, opts: ProxyOptions): Promise
   const bytes = await pool(urls, 6, (url) => imageBytes(url));
   const doc = await PDFDocument.create();
   doc.setTitle(`${deckName} (proxies)`);
-  doc.setCreator("Commander Tuner");
+  doc.setCreator("PodLab");
   const images = new Map<string, PDFImage>();
   for (const [i, url] of urls.entries()) images.set(url, await doc.embedJpg(bytes[i]!));
 

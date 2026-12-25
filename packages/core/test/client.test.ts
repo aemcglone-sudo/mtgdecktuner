@@ -47,10 +47,10 @@ const collection = (body: any) => ({
 describe("ScryfallClient", () => {
   it("sends User-Agent and Accept headers", async () => {
     const m = mockFetch((_u, b) => collection(b));
-    const c = new ScryfallClient({ userAgent: "CommanderTuner/test (me)", fetch: m.fetch, sleep: m.sleep });
+    const c = new ScryfallClient({ userAgent: "PodLab/test (me)", fetch: m.fetch, sleep: m.sleep });
     await c.resolveNames(["Sol Ring"]);
     const h = m.calls[0]!.init!.headers as Record<string, string>;
-    expect(h["User-Agent"]).toBe("CommanderTuner/test (me)");
+    expect(h["User-Agent"]).toBe("PodLab/test (me)");
     expect(h["Accept"]).toBe("application/json");
   });
 

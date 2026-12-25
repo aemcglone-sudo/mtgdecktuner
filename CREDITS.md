@@ -2,7 +2,7 @@
 
 ## Unofficial fan content
 
-Commander Tuner is unofficial Fan Content permitted under the
+PodLab is unofficial Fan Content permitted under the
 [Wizards of the Coast Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). It is not approved
 or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 Magic: The Gathering, card names, card text and card images belong to Wizards of the Coast. The app is free and must
@@ -27,5 +27,5 @@ stay free to use: the policy doesn't allow charging for access.
 
 ## License
 
-The Commander Tuner code is under the [MIT License](LICENSE). That license covers this repository's code only, not
+The PodLab code is under the [MIT License](LICENSE). That license covers this repository's code only, not
 the card data, images or the third-party services above, which keep their own terms.

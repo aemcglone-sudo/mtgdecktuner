@@ -5,7 +5,7 @@ import { MemoryCardCache, ScryfallClient, parseDecklist, resolveDecklist } from 
 
 const dir = join(import.meta.dirname, "../test/fixtures");
 const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));
-const client = new ScryfallClient({ userAgent: "CommanderTuner/0.1 (fixture builder)", cache: new MemoryCardCache(cards), maxAgeMs: Infinity });
+const client = new ScryfallClient({ userAgent: "PodLab/0.1 (fixture builder)", cache: new MemoryCardCache(cards), maxAgeMs: Infinity });
 const { entries } = await resolveDecklist(parseDecklist(readFileSync(join(dir, "decklists/combo-test.txt"), "utf8")), client, { suggest: false });
 const body = {
   commanders: entries.filter((e) => e.isCommander).map((e) => ({ card: e.card!.name })),
@@ -13,7 +13,7 @@ const body = {
 };
 const res = await fetch("https://backend.commanderspellbook.com/estimate-bracket", {
   method: "POST",
-  headers: { "User-Agent": "CommanderTuner/0.1 (fixture builder)", Accept: "application/json", "Content-Type": "application/json" },
+  headers: { "User-Agent": "PodLab/0.1 (fixture builder)", Accept: "application/json", "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
 const raw = await res.json();

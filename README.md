@@ -1,4 +1,4 @@
-# Commander Tuner
+# PodLab
 
 A free app you run on your own computer to build, test and get better at Magic: The Gathering Commander decks.
 
@@ -40,7 +40,7 @@ Works on macOS and Linux; on Windows, use WSL. To add AI features, put a key in 
 | Tuning suggestions, Build, Primer, Deck summary, Ask why, AI review | + an AI provider key (or a local model) |
 | Tournament decks in the Gauntlet | + a free TopDeck.gg API key |
 
-Credits, data sources and the fine print: [CREDITS.md](CREDITS.md). Code license: [MIT](LICENSE). Commander Tuner is
+Credits, data sources and the fine print: [CREDITS.md](CREDITS.md). Code license: [MIT](LICENSE). PodLab is
 unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy, not approved or endorsed by Wizards.
 
 ---

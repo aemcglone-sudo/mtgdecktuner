@@ -14,7 +14,7 @@ export function getScryfall(): ScryfallClient {
     g.__ctScryfallVersion = CLIENT_VERSION;
   }
   return (g.__ctScryfall ??= new ScryfallClient({
-    userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
+    userAgent: process.env.SCRYFALL_USER_AGENT || "PodLab/0.1 (personal deck tool)",
     cache: new SqliteCardCache(getDb()),
   }));
 }
@@ -28,7 +28,7 @@ export function getSpellbook(): SpellbookClient {
     gs.__ctSpellbookVersion = CLIENT_VERSION;
   }
   return (gs.__ctSpellbook ??= new SpellbookClient({
-    userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
+    userAgent: process.env.SCRYFALL_USER_AGENT || "PodLab/0.1 (personal deck tool)",
     cache: new SqliteCardCache(getDb()),
   }));
 }
@@ -46,7 +46,7 @@ export function getEdhrec(): EdhrecClient | undefined {
     ge.__ctEdhrecVersion = CLIENT_VERSION;
   }
   return (ge.__ctEdhrec ??= new EdhrecClient({
-    userAgent: process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)",
+    userAgent: process.env.SCRYFALL_USER_AGENT || "PodLab/0.1 (personal deck tool)",
     cache: new SqliteCardCache(getDb()),
   }));
 }

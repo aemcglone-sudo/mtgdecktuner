@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup for Commander Tuner on macOS or Linux (on Windows, run it in WSL).
+# One-time setup for PodLab on macOS or Linux (on Windows, run it in WSL).
 # Checks what you need, installs the app's packages and creates your settings file. Safe to run again.
 set -u
 cd "$(dirname "$0")/.."
@@ -8,7 +8,7 @@ ok() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$1"; }
 fail() { printf '  \033[31m✗\033[0m %s\n' "$1"; }
 
-echo "Commander Tuner setup"
+echo "PodLab setup"
 echo
 
 # 1. Node.js 22.12 or newer (required).

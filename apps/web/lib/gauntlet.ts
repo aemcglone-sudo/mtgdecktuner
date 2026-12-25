@@ -20,7 +20,7 @@ export interface GauntletSource {
   allBrackets?: boolean;
 }
 
-const ua = () => process.env.SCRYFALL_USER_AGENT || "CommanderTuner/0.1 (personal deck tool)";
+const ua = () => process.env.SCRYFALL_USER_AGENT || "PodLab/0.1 (personal deck tool)";
 export const edhrecDecks = () => new EdhrecDecks({ userAgent: ua(), cache: new SqliteCardCache(getDb()) });
 export function topdeck(): TopdeckClient | undefined {
   const key = process.env.TOPDECK_API_KEY;
