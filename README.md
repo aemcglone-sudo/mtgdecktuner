@@ -1,9 +1,51 @@
 # Commander Tuner
 
-Audit and tune Magic: The Gathering Commander decks against **verified card data**.
-Card text, mana values, color identity, legality and Game Changer status always come
-from the Scryfall API, and every number the app shows is computed in code. The model
-(Claude, from Milestone 4) only chooses among candidates the app has already verified.
+A free app you run on your own computer to build, test and get better at Magic: The Gathering Commander decks.
+
+- **Audit a deck** against verified card data: lands, ramp, draw, removal, curve, colors, combos and your bracket's
+  rules. Card facts always come from Scryfall, and every number is computed by the app.
+- **Simulate games** against other decks with Forge's computer players, and see win rates, why you lose and whether a
+  change helped.
+- **Play it yourself** at a game table against robots or a goldfish, with a rule-based Coach that suggests plays,
+  attacks, blocks and mulligans, and reviews your game afterwards.
+- **Tune and build** with AI (optional): card swaps chosen from cards the app already checked, a deck from just a
+  commander, a primer, and "Ask why" on any spot in a game. Works with Claude or any OpenAI-compatible provider,
+  including free local models.
+- Import from a Moxfield link, export for Moxfield, MTG Arena or MTGO, print proxies, compare decks in Rankings.
+
+Everything stays on your machine. The only things it sends out are card and deck lookups (Scryfall, EDHREC, Commander
+Spellbook, a Moxfield link you paste) and, if you set one up, requests to your AI provider.
+
+## Quick start
+
+You need **Node.js 22.12+** ([nodejs.org](https://nodejs.org), the LTS download). For simulations and the game table you
+also need **Java 17+** ([adoptium.net](https://adoptium.net)) and **[Forge](https://github.com/Card-Forge/forge/releases)**
+(download the desktop release and unpack it in your home folder or Applications; the app finds it).
+
+```bash
+git clone https://github.com/aemcglone-sudo/mtgdecktuner.git
+cd mtgdecktuner
+npm run setup        # checks Node, Java and Forge, installs packages, creates apps/web/.env.local
+npm run start:app    # builds and starts the app at http://localhost:3000
+```
+
+Works on macOS and Linux; on Windows, use WSL. To add AI features, put a key in `apps/web/.env.local`
+(see [AI providers](#ai-providers)); the rest of the app works without one. Update later with `git pull` and
+`npm run start:app` again.
+
+| Feature | Needs |
+|---|---|
+| Import, audit, card views, export, proxies, Rankings | Node only |
+| Simulations, Gauntlet, Play table, Play tester, Coach | + Java 17 and Forge |
+| Tuning suggestions, Build, Primer, Deck summary, Ask why, AI review | + an AI provider key (or a local model) |
+| Tournament decks in the Gauntlet | + a free TopDeck.gg API key |
+
+Credits, data sources and the fine print: [CREDITS.md](CREDITS.md). Code license: [MIT](LICENSE). Commander Tuner is
+unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy, not approved or endorsed by Wizards.
+
+---
+
+The rest of this file is the detailed manual and developer notes.
 
 ## Layout
 
@@ -13,9 +55,9 @@ packages/core   Pure TypeScript, no UI or DB: parser, Scryfall client, validator
 apps/web        Next.js (App Router) UI + API routes, SQLite cache (better-sqlite3), Tailwind.
 ```
 
-## Setup
+## Developer setup
 
-Requires Node 22.12+.
+Requires Node 22.12+. `npm run dev` runs the app in development mode (reloads on every change).
 
 ```bash
 npm install

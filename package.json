@@ -10,7 +10,9 @@
     "dev:sync": "bash scripts/dev-sync.sh",
     "build": "npm run build -w @commander-tuner/web",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "setup": "bash scripts/setup.sh",
+    "start:app": "npm run build && npm run start -w @commander-tuner/web"
   },
   "engines": {
     "node": ">=22.12"

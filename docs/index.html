@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commander Tuner: build, test and play your Commander decks</title>
+<meta name="description" content="A free app you run on your own computer to audit, simulate, play and tune Magic: The Gathering Commander decks.">
+<style>
+  :root { --bg: #f6f5f2; --panel: #fff; --ink: #1c1b22; --muted: #5d5b66; --line: #e3e0da; --accent: #6d44d1; --on-accent: #fff; --code: #efedf6; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15141a; --panel: #1e1d25; --ink: #ecebf2; --muted: #a3a1ad; --line: #2e2c37; --accent: #9b7bff; --on-accent: #15141a; --code: #26242f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 64px 0 32px; }
+  h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+  h2 { font-size: 28px; margin: 56px 0 12px; letter-spacing: -0.01em; }
+  h3 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 20px; color: var(--muted); max-width: 720px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .shot { width: 100%; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0,0,0,.12); display: block; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card p { color: var(--muted); font-size: 16px; margin: 0; }
+  .feature { display: grid; grid-template-columns: 1fr 1.4fr; gap: 32px; align-items: center; margin-top: 40px; }
+  .feature:nth-of-type(even) { grid-template-columns: 1.4fr 1fr; }
+  .feature:nth-of-type(even) .text { order: 2; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } .feature, .feature:nth-of-type(even) { grid-template-columns: 1fr; } .feature:nth-of-type(even) .text { order: 0; } }
+  .feature p { color: var(--muted); }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; font-size: 15px; line-height: 1.5; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 16px; }
+  td, th { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  a { color: var(--accent); }
+  footer { margin: 72px 0 0; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Build, test and play your Commander decks.</h1>
+    <p class="lede">Commander Tuner is a free app you run on your own computer. It checks your deck against real card data, plays it in simulated games against other decks, lets you play it yourself with a coach at your side, and helps you tune it with the AI of your choice.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/aemcglone-sudo/mtgdecktuner#quick-start">Get it on GitHub</a>
+      <a class="btn" href="#install">How to install</a>
+    </div>
+  </header>
+
+  <img class="shot" src="img/table.jpg" alt="The game table: your board, your hand, and the Coach's checklist for the turn">
+
+  <div class="grid">
+    <div class="card"><h3>Audit</h3><p>Lands, ramp, draw, removal, curve, colors, combos and your bracket's rules, from Scryfall data. Every number is computed, never guessed.</p></div>
+    <div class="card"><h3>Simulate</h3><p>Four-player games against real decks with Forge's computer players. Win rates with honest ranges, why you lost, and whether a change helped.</p></div>
+    <div class="card"><h3>Play and learn</h3><p>Play it yourself against robots or a goldfish. The Coach suggests plays, attacks, blocks and mulligans, then reviews your game.</p></div>
+    <div class="card"><h3>Tune with AI (optional)</h3><p>Card swaps chosen only from cards the app has checked, a deck from just a commander, a primer, and "Ask why" on any spot in a game.</p></div>
+  </div>
+
+  <h2>See it</h2>
+  <div class="feature">
+    <div class="text"><h3>Know your deck</h3><p>Each deck gets a report: what's failing for its bracket, how it wins, its combos, mana and curve. Import straight from a Moxfield link; export for Moxfield, MTG Arena or MTGO.</p></div>
+    <img class="shot" src="img/deck.jpg" alt="A deck's overview page" loading="lazy">
+  </div>
+  <div class="feature">
+    <div class="text"><h3>Find out in games</h3><p>Run tables against EDHREC average decks and tournament lists near your power level, or a "store night" with a new table every few games. Reports show who beat you and how.</p></div>
+    <img class="shot" src="img/sim.jpg" alt="A simulation report with win rates and ranges" loading="lazy">
+  </div>
+  <div class="feature">
+    <div class="text"><h3>Compare everything</h3><p>Rankings puts all your decks side by side, with how each one wins. Track a deck's progress version by version.</p></div>
+    <img class="shot" src="img/rankings.jpg" alt="Rankings of decks by win rate" loading="lazy">
+  </div>
+
+  <h2 id="install">Install</h2>
+  <p>You need <a href="https://nodejs.org">Node.js 22</a> or newer. For simulations and the game table, also <a href="https://adoptium.net">Java 17+</a> and <a href="https://github.com/Card-Forge/forge/releases">Forge</a> (download the desktop release and unpack it in your home folder; the app finds it). Works on macOS and Linux; on Windows, use WSL.</p>
+<pre><code>git clone https://github.com/aemcglone-sudo/mtgdecktuner.git
+cd mtgdecktuner
+npm run setup       # checks what you have, installs, creates your settings file
+npm run start:app   # then open http://localhost:3000</code></pre>
+
+  <h2>Bring your own AI</h2>
+  <p>The AI features are optional, and you choose the provider. Put your key in <code>apps/web/.env.local</code>:</p>
+  <table>
+    <tr><th>Provider</th><th>Settings</th></tr>
+    <tr><td>Claude (Anthropic)</td><td><code>ANTHROPIC_API_KEY=…</code></td></tr>
+    <tr><td>OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together</td><td><code>AI_PROVIDER=openai</code> (or <code>gemini</code>, …), <code>AI_API_KEY=…</code>, <code>AI_MODELS=&lt;model&gt;</code></td></tr>
+    <tr><td>Ollama or LM Studio (free, on your computer)</td><td><code>AI_PROVIDER=ollama</code>, <code>AI_MODELS=&lt;model&gt;</code></td></tr>
+    <tr><td>Anything OpenAI-compatible</td><td><code>AI_PROVIDER=custom</code>, <code>AI_BASE_URL=…/v1</code>, <code>AI_API_KEY=…</code>, <code>AI_MODELS=…</code></td></tr>
+  </table>
+  <p style="margin-top:12px;color:var(--muted)">Your decks, games and keys stay on your machine. The app only reaches out for card and deck data (Scryfall, EDHREC, Commander Spellbook) and to the AI provider you set up.</p>
+
+  <footer>
+    Commander Tuner is free and open source under the MIT License. Card data and images from <a href="https://scryfall.com">Scryfall</a>; games run on <a href="https://github.com/Card-Forge/forge">Forge</a> (GPL v3, downloaded separately); combos from <a href="https://commanderspellbook.com">Commander Spellbook</a>; deck data from <a href="https://edhrec.com">EDHREC</a> and <a href="https://topdeck.gg">TopDeck.gg</a>. See <a href="https://github.com/aemcglone-sudo/mtgdecktuner/blob/main/CREDITS.md">credits</a>.<br><br>
+    Commander Tuner is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+  </footer>
+</div>
+</body>
+</html>
