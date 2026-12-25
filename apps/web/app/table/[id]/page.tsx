@@ -8,7 +8,7 @@ import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, SylvanBox, type SylvanStep, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
-import { type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, detectLoop, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
+import { isRitual, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, detectLoop, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
@@ -951,6 +951,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [advice, state?.turn]);
+  // A ritual (Dark Ritual) only makes mana: on its own it's never a reason to spend mana or hold it open.
+  const ritual = (name: string) => {
+    const c = adviceMap?.get(name);
+    return !!c && isRitual(c);
+  };
   // Before you pass the turn with mana unspent and something still castable, the Coach asks once.
   const unspent = useMemo(() => {
     if (!hints || !mana?.ready || !state || !prompt || info?.you == null || state.activePlayer !== info.you || state.stack.length) return undefined;
@@ -961,7 +966,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const held = new Set([...(advice?.hold ?? []).map((h) => h.name), ...(advice?.waiting ?? []).filter((w) => /has X in its cost/.test(w.why)).map((w) => w.name)]);
     // Graveyard casts (retrace) count only while you hold a land card to discard.
     const fuel = me.hand.some((c) => c.land);
-    const names = [...me.hand, ...me.command, ...(fuel ? me.graveyard : []), ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name)).map((c) => c.name);
+    const names = [...me.hand, ...me.command, ...(fuel ? me.graveyard : []), ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name) && !ritual(c.name)).map((c) => c.name);
     const castable = [...new Set(names)];
     if (!castable.length) return undefined;
     const main2 = /main.*(2|post)|postcombat|end of turn|^end/i.test(state.phase ?? "");
@@ -996,7 +1001,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (state.activePlayer !== me.id) {
       // Their turn: what you can still do.
       const items: CheckItem[] = [];
-      const castable = me.hand.filter((c) => prompt?.actionable.includes(c.id) && !c.land).map((c) => c.name);
+      const castable = me.hand.filter((c) => prompt?.actionable.includes(c.id) && !c.land && !ritual(c.name)).map((c) => c.name);
       items.push(
         castable.length
           ? { key: "instant", label: `You can respond with ${castable.join(", ")}`, detail: `${open} mana open`, status: "todo" }
@@ -1057,7 +1062,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     );
     // 4. Mana: spend it, or keep it open on purpose.
     const late = idx >= MAIN2;
-    const spendable = [...me.hand, ...me.command, ...me.graveyard, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id));
+    const spendable = [...me.hand, ...me.command, ...me.graveyard, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id) && !ritual(c.name));
     const planLeft = items.some((i) => i.key.startsWith("cast-") && i.status !== "done");
     items.push(
       open === 0

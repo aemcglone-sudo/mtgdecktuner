@@ -276,6 +276,8 @@ on** checkbox (remembered in this browser).
 - **Games page** (`/games`, **Games** in the menu): the games in progress (play tester, your games, robot games), with the turn, how long ago it
   started and whether a tab has it open, plus Open, Stop and Stop all. The header shows "N games running" (it links
   there), and the Play page lists them at the top. Games keep running when you close their page.
+- **Rituals** (Dark Ritual, Cabal Ritual): the Coach suggests one only when its mana lets you cast something you
+  couldn't otherwise this turn, and says what. It never counts a ritual as a reason to spend mana or hold it open.
 - **Equipment and auras**: shown as small cards under the creature they're on, and clickable like any other card.
   To move equipment, click it and use Equip again on another creature (there's no "unattach" in the rules; it also
   falls off if the creature leaves).

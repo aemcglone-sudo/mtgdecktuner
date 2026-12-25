@@ -243,3 +243,30 @@ describe("X spells", () => {
     expect(a.summary).toMatch(/Astral Cornucopia \(X=2\)/);
   });
 });
+
+describe("rituals", () => {
+  const r = new Map(cards);
+  for (const c of [
+    C("Swamp", "", "Basic Land — Swamp", { producedMana: ["B"], roles: ["land"] }),
+    C("Dark Ritual", "{B}", "Instant", { producedMana: ["B"], oracleText: "Add {B}{B}{B}.", roles: ["ramp"] }),
+    C("Phyrexian Arena", "{1}{B}{B}", "Enchantment", { roles: ["draw"] }),
+    C("Doom Whisperer", "{3}{B}{B}", "Creature — Nightmare Demon"),
+  ])
+    r.set(c.name, c);
+  const field = (n: number) => Array.from({ length: n }, () => ({ name: "Swamp", tapped: false }));
+
+  it("doesn't cast a ritual with nothing to spend it on", () => {
+    const a = recommendPlays({ turn: 5, hand: ["Dark Ritual", "Swamp"], battlefield: field(3), command: [], landPlayed: true }, r, ["B"]);
+    expect(a.casts).toEqual([]);
+    expect(a.waiting.find((w) => w.name === "Dark Ritual")?.why).toMatch(/only makes mana/);
+  });
+  it("casts it when its mana pays for a bigger spell, and says which", () => {
+    const a = recommendPlays({ turn: 3, hand: ["Dark Ritual", "Doom Whisperer"], battlefield: field(3), command: [], landPlayed: true }, r, ["B"]);
+    expect(a.casts.map((c) => c.name)).toEqual(["Dark Ritual", "Doom Whisperer"]);
+    expect(a.casts[0]!.why).toMatch(/pays for Doom Whisperer/);
+  });
+  it("skips it when the spell is castable without it", () => {
+    const a = recommendPlays({ turn: 3, hand: ["Dark Ritual", "Phyrexian Arena"], battlefield: field(3), command: [], landPlayed: true }, r, ["B"]);
+    expect(a.casts.map((c) => c.name)).toEqual(["Phyrexian Arena"]);
+  });
+});

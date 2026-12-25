@@ -148,6 +148,11 @@ const colorsOf = (c: AdviceCard, identity: Color[]): Color[] => {
 };
 /** A permanent that makes mana right away when it resolves (rocks; not creatures, which are summoning sick). */
 const fastRock = (c: AdviceCard) => !isLand(c) && /\bArtifact\b/.test(c.typeLine) && !/\bCreature\b/.test(c.typeLine) && c.producedMana.length > 0 && !entersTapped(c);
+/** A one-shot mana spell (Dark Ritual, Cabal Ritual): its mana is gone at the end of the step, so it's only worth casting
+ * when it pays for something else this turn. */
+export const isRitual = (c: AdviceCard) => !isLand(c) && /\b(Instant|Sorcery)\b/.test(c.typeLine.split(" // ")[0]!) && c.producedMana.length > 0 && /\badd \{/.test(text(c));
+/** What casting a ritual costs you on its own: the card. */
+const RITUAL_SCORE = -2;
 const WORDS: Record<string, number> = { an: 1, one: 1, two: 2, three: 3 };
 /** Extra land plays a card gives you (Azusa: 2, Exploration: 1). */
 export function extraLandPlays(c: AdviceCard | undefined): number {
@@ -371,7 +376,10 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       const picks = proactive.filter((_, i) => mask & (1 << i));
       if (picks.filter((p) => p.fromGrave).length > fuel) continue;
       // Rocks are cast first and then add their mana.
-      const ordered = [...picks].sort((a, b) => Number(fastRock(b.c)) - Number(fastRock(a.c)) || costTotal(a.cost) - costTotal(b.cost));
+      // Rituals only on top of something else: on their own they waste a card.
+      if (picks.every((p) => isRitual(p.c))) continue;
+      const first = (c: AdviceCard) => Number(fastRock(c) || isRitual(c));
+      const ordered = [...picks].sort((a, b) => first(b.c) - first(a.c) || costTotal(a.cost) - costTotal(b.cost));
       let avail = sources.slice();
       let total: Cost = { generic: 0, pips: {}, hybrid: [] };
       let feasible = true;
@@ -381,7 +389,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
           feasible = false;
           break;
         }
-        if (fastRock(p.c) && !p.cost.x) avail = [...avail, { colors: colorsOf(p.c, identity), amount: manaAmount(p.c) }];
+        if ((fastRock(p.c) || isRitual(p.c)) && !p.cost.x) avail = [...avail, { colors: colorsOf(p.c, identity), amount: manaAmount(p.c) }];
       }
       if (!feasible) continue;
       // An X spell takes the mana left over (one per plan), and only when X reaches MIN_X.
@@ -395,9 +403,11 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
         if (xVal < MIN_X) continue;
         total = { ...total, generic: total.generic + xVal * per };
       }
-      const used = costTotal(total);
+      // Mana spent on rituals comes straight back, so it doesn't count as using your mana.
+      const used = costTotal(total) - picks.filter((p) => isRitual(p.c)).reduce((n, p) => n + costTotal(p.cost), 0);
       // A graveyard cast also spends a land card, so a hand card of the same worth goes first.
-      const value = picks.reduce((a, p) => a + score(p.kind, p.c.mv + (p.cost.x ? xVal * p.cost.x : 0), input.turn) - (p.fromGrave ? 0.5 : 0), 0) + used * 1.5;
+      const value =
+        picks.reduce((a, p) => a + (isRitual(p.c) ? RITUAL_SCORE : score(p.kind, p.c.mv + (p.cost.x ? xVal * p.cost.x : 0), input.turn)) - (p.fromGrave ? 0.5 : 0), 0) + used * 1.5;
       if (value > best.value || (value === best.value && used > best.used)) best = { picks: ordered, value, used, x: xVal };
     }
     return best;
@@ -527,7 +537,10 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       return { name: p.c.name, why: `Cast ${p.c.name} from your graveyard with retrace: pay its mana and discard ${discard ?? "a land card"}.`, fromGrave: true, ...(discard ? { discard } : {}) };
     }
     const xNote = p.cost.x ? ` Cast it with X=${best.x} (${best.x * p.cost.x} mana for the X).` : "";
-    return { name: p.c.name, why: WHY[p.kind](p.c.name, input.turn) + xNote, ...(p.c.manaCost.includes("{X}") ? { x: best.x } : {}), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) };
+    const why = isRitual(p.c)
+      ? `${p.c.name}'s mana pays for ${best.picks.filter((q) => !isRitual(q.c)).map((q) => q.c.name).join(" and ")} this turn: cast it right before them (the mana is gone at the end of the step).`
+      : WHY[p.kind](p.c.name, input.turn);
+    return { name: p.c.name, why: why + xNote, ...(p.c.manaCost.includes("{X}") ? { x: best.x } : {}), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) };
   });
   const chosen = new Set(best.picks.map((p) => p.c.name));
   const hold = spells
@@ -545,7 +558,9 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     .map((s) => {
       const colorsMissing = [...Object.keys(s.cost.pips)].filter((c) => !haveColors.has(c as Color));
       const xMin = s.cost.x ? costTotal(s.cost) + MIN_X * s.cost.x : 0;
-      const why = colorsMissing.length
+      const why = isRitual(s.c) && !colorsMissing.length
+        ? "only makes mana for this step: keep it for a turn when it lets you cast something you otherwise couldn't"
+        : colorsMissing.length
         ? `needs ${colorsMissing.map((c) => `{${c}}`).join("")} and you have no source of it yet`
         : xMin && xMin > manaAvailable
           ? `has X in its cost: worth casting at X=${MIN_X} or more, which takes ${xMin} mana; you have ${manaAvailable}`
