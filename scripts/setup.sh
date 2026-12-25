@@ -40,7 +40,7 @@ if [ -n "$SET_DIR" ] && ls "$SET_DIR"/forge-gui-desktop-*-jar-with-dependencies.
 for root in /Applications "$HOME/Applications" "$HOME" "$HOME/Downloads" "$HOME/Desktop"; do
   [ -n "$FORGE" ] && break
   [ -d "$root" ] || continue
-  hit=$(find "$root" -maxdepth 3 -name 'forge-gui-desktop-*-jar-with-dependencies.jar' 2>/dev/null | sort | tail -1)
+  hit=$(find -L "$root" -maxdepth 3 -name 'forge-gui-desktop-*-jar-with-dependencies.jar' 2>/dev/null | sort | tail -1)
   if [ -n "$hit" ]; then FORGE=$(dirname "$hit"); break; fi
 done
 if [ -n "$FORGE" ]; then ok "Forge found in $FORGE"

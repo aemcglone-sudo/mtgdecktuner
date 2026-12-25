@@ -93,7 +93,9 @@ async function once(cfg: AiConfig, modelId: string, messages: Msg[], mode: Mode,
       if (res.status === 404) throw new AiSetupError(`${cfg.label} doesn't know the model "${modelId}" (${msg}). Check AI_MODELS in apps/web/.env.local.`);
       if (res.status === 429) throw new Error(`${cfg.label} rate limit reached (${msg}). Wait a minute and try again.`);
       // A 400/422 with a JSON setting on is most often "this model doesn't support that": try the next mode.
-      if ((res.status === 400 || res.status === 422) && mode !== "none") throw new RefusedMode(msg);
+      // Some local servers (llama.cpp's Python server) answer a setting they don't know with a 500 that names it.
+      if ((res.status === 400 || res.status === 422 || (res.status >= 500 && /response_format|json_schema|json_object/i.test(msg))) && mode !== "none")
+        throw new RefusedMode(msg);
       throw new Error(`${cfg.label} API error ${res.status}: ${msg}`);
     }
     let text = "";

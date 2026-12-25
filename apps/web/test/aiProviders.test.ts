@@ -91,6 +91,19 @@ describe("askOpenAiCompatible", () => {
     await askOpenAiCompatible({ system: "s", user: "u" }, Schema, cfg("m2"), "m2");
     expect(seen).toHaveLength(1);
   });
+  it("also falls back when a local server answers an unknown JSON setting with a 500 (llama.cpp)", async () => {
+    seen.length = 0;
+    reply = (b) =>
+      (b.response_format as { type?: string } | undefined)?.type === "json_schema"
+        ? { status: 500, error: "Input should be 'text' or 'json_object' (response_format.type)" }
+        : { text: '{"verdict":"agree","why":"ok"}' };
+    const r = await askOpenAiCompatible({ system: "s", user: "u" }, Schema, cfg("m6"), "m6");
+    expect(r.data.verdict).toBe("agree");
+    expect(seen.map((b) => (b.response_format as { type?: string } | undefined)?.type)).toEqual(["json_schema", "json_object"]);
+    // A 500 that isn't about the JSON setting is a real error, not a reason to switch modes.
+    reply = () => ({ status: 500, error: "out of memory" });
+    await expect(askOpenAiCompatible({ system: "s", user: "u" }, Schema, cfg("m7"), "m7")).rejects.toThrow(/500/);
+  });
   it("retries once with the problems when the answer doesn't fit the schema", async () => {
     seen.length = 0;
     reply = (_b, n) => ({ text: n === 1 ? '{"verdict":"maybe"}' : '{"verdict":"agree","why":"fixed"}' });

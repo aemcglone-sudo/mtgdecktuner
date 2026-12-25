@@ -114,8 +114,12 @@ the model pickers. Restart the app after changing these.
 How it works: every AI feature asks for an answer in a fixed JSON shape. Claude uses Anthropic's structured outputs. Other
 providers are asked with a JSON schema first; if one refuses that, the app falls back to JSON mode and then to plain
 instructions, and remembers what worked. Every answer is checked against the same schema, with one retry that tells the
-model what was wrong. Prices and costs are shown for Claude only. Small local models may fail the schema on the longer
-tasks (tuning, builds); a larger model fixes that. Settings and models in use: `GET /api/ai` (never shows the key).
+model what was wrong. Prices and costs are shown for Claude only.
+
+Local models: tested with Qwen 2.5 through llama.cpp's OpenAI-compatible server (the same path Ollama and LM Studio use).
+A 1.5B model couldn't fill in the answer's shape; a 3B model wrote a usable deck summary in under a minute on a laptop
+CPU, but got card details wrong. For advice you can trust, use a 7B-or-larger model, or a hosted model. Local models
+also have a smaller context window: if the longer tasks (tuning, builds) fail, raise it (Ollama: `num_ctx`). Settings and models in use: `GET /api/ai` (never shows the key).
 
 ## Scryfall usage
 
