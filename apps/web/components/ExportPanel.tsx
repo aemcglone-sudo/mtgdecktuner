@@ -43,12 +43,17 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
     }
   };
   const download = (filename: string, text: string) => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
+    // In the page and released a little later: Safari drops a download whose file is released straight away.
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setCopied(`Saved ${filename} to your Downloads folder.`);
+    setTimeout(() => setCopied(null), 4000);
   };
   const safeName = (data?.name ?? "deck").replace(/[^\w\- ]+/g, "").replace(/\s+/g, " ").trim() || "deck";
 
@@ -127,7 +132,7 @@ export function ExportPanel({ deckId, version, ready }: { deckId: string; versio
               <p className="text-sm text-[var(--muted)]">No accepted swaps yet.</p>
             )}
           </div>
-          {copied && !["moxfield", "arena", "mtgo", "plain", "log"].includes(copied) && <p className="text-sm text-[var(--warn)] md:col-span-2">{copied}</p>}
+          {copied && !["moxfield", "arena", "mtgo", "plain", "log"].includes(copied) && <p className={`text-sm md:col-span-2 ${copied.startsWith("Saved") ? "text-[var(--ok)]" : "text-[var(--warn)]"}`}>{copied}</p>}
         </div>
       )}
     </section>
