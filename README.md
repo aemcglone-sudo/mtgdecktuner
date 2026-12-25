@@ -267,6 +267,9 @@ on** checkbox (remembered in this browser).
 - **Add and remove cards** (deck page, Cards tab): type a name (it looks cards up as you type) and press Add; ✕ on a
   card removes one copy. Going over 100 is fine: a notice above the tabs says how many to cut. A card outside your
   colors or already in the deck is flagged.
+- **Card views** (Cards tab): group by Role, Mana value or Type, and show them as Stacks (name bars overlapped; hover a
+  card to open it in place), full Images, or Text. Both choices are remembered. ✕ on any card (on hover in the image
+  views) removes it.
 - **Games page** (`/games`, **Games** in the menu): the games in progress (play tester, your games, robot games), with the turn, how long ago it
   started and whether a tab has it open, plus Open, Stop and Stop all. The header shows "N games running" (it links
   there), and the Play page lists them at the top. Games keep running when you close their page.

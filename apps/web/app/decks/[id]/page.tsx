@@ -35,6 +35,7 @@ import { fetchJson } from "@/components/fetchJson";
 import type { Suggestion, StoredSwap } from "@/lib/tune";
 import { DEFAULT_NEVER_CUT, winConProtection, addCardToText, removeCardFromText } from "@commander-tuner/core";
 import { CardNameInput } from "@/components/CardNameInput";
+import { DeckCards, groupCards, type CardGroup, type CardView, type GroupBy } from "@/components/DeckCards";
 import { DEFAULT_TUNING_MODEL, TUNING_MODELS } from "@/lib/models";
 
 interface DeckResponse {
@@ -219,6 +220,8 @@ export default function DeckReportPage() {
   const [sgProgress, setSgProgress] = useState({ pct: 0, stage: "Starting" });
   const [sgError, setSgError] = useState<string | null>(null);
   const [busySwap, setBusySwap] = useState<string | null>(null);
+  const [groupBy, setGroupBy] = useStoredChoice<GroupBy>("ct-cards-group", "role", ["role", "mv", "type"]);
+  const [cardView, setCardView] = useStoredChoice<CardView>("ct-cards-view", "text", ["stacks", "images", "text"]);
   // Remembered per browser; storage can be unavailable (private mode), so guard every access.
   const [model, setModel] = useState(DEFAULT_TUNING_MODEL);
   useEffect(() => {
@@ -334,6 +337,20 @@ export default function DeckReportPage() {
   const settings = deck.settings;
   const overrides = settings.overrides ?? {};
   const cardsByName = new Map(r.cards.map((c) => [c.name, c]));
+  const removeCard = (name: string) => {
+    const res = removeCardFromText(deck.text, name);
+    if (res.ok) void load({ text: res.text });
+  };
+  const cardGroups = (): CardGroup[] => {
+    if (groupBy !== "role") return groupCards(a.entries, groupBy);
+    const byCard = new Map(a.entries.filter((e) => e.card).map((e) => [e.card!.name, e]));
+    const cmd = a.entries.filter((e) => e.isCommander);
+    const roles = ROLE_SECTIONS.flatMap(({ role, metric }) => {
+      const es = (r.metrics[metric]?.cards ?? []).map((ref) => byCard.get(ref.name)).filter((e): e is NonNullable<typeof e> => !!e);
+      return es.length ? [{ key: role, label: role === "other" ? "Other" : ROLE_LABELS[role], entries: es }] : [];
+    });
+    return [...(cmd.length ? [{ key: "commander", label: "Commander", entries: cmd }] : []), ...roles];
+  };
 
   const toggleKeep = (name: string, keep: boolean) => {
     const cur = new Set(settings.keep ?? []);
@@ -616,9 +633,15 @@ export default function DeckReportPage() {
         <>
         <section className={`${panel} p-4`}>
           <div className="flex items-baseline justify-between mb-3">
-            <h2 className="font-semibold">Cards by role</h2>
-            <span className="text-xs text-[var(--muted)]">A card can fill several roles. Use “edit” to override; overrides are saved with the deck.</span>
+            <h2 className="font-semibold">{groupBy === "role" ? "Cards by role" : groupBy === "mv" ? "Cards by mana value" : "Cards by type"}</h2>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <Segmented label="Group by" value={groupBy} onChange={setGroupBy} options={[["role", "Role"], ["mv", "Mana value"], ["type", "Type"]]} />
+              <Segmented label="Show" value={cardView} onChange={setCardView} options={[["stacks", "Stacks"], ["images", "Images"], ["text", "Text"]]} />
+            </div>
           </div>
+          {groupBy === "role" && cardView === "text" && (
+            <p className="mb-3 text-xs text-[var(--muted)]">A card can fill several roles. Use “edit” to override; overrides are saved with the deck.</p>
+          )}
           <AddCard
             busy={busy}
             issues={a.validation.issues.map((i) => i.message)}
@@ -629,6 +652,9 @@ export default function DeckReportPage() {
               return null;
             }}
           />
+          {!(groupBy === "role" && cardView === "text") ? (
+            <DeckCards groups={cardGroups()} view={cardView} onRemove={removeCard} busy={busy} />
+          ) : (
           <div className="grid gap-5 md:grid-cols-2">
             {ROLE_SECTIONS.map(({ role, metric }) => {
               const m = r.metrics[metric];
@@ -715,6 +741,7 @@ export default function DeckReportPage() {
               );
             })}
           </div>
+          )}
           {r.unverified.length > 0 && (
             <div className="mt-4 text-sm">
               <h3 className="font-semibold">Unverified (excluded from all counts)</h3>
@@ -915,5 +942,36 @@ function AddCard({ busy, issues, onAdd }: { busy: boolean; issues: string[]; onA
         <span key={i} className="basis-full text-sm text-[var(--bad)]">⚠ {i}</span>
       ))}
     </div>
+  );
+}
+
+/** A choice kept in localStorage (per browser), e.g. how the Cards tab groups and shows cards. */
+function useStoredChoice<T extends string>(key: string, initial: T, allowed: T[]): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(initial);
+  useEffect(() => {
+    const saved = localStorage.getItem(key) as T | null;
+    if (saved && allowed.includes(saved)) setV(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return [v, (x: T) => { setV(x); localStorage.setItem(key, x); }];
+}
+
+function Segmented<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: Array<[T, string]> }) {
+  return (
+    <span className="flex items-center gap-1.5" role="group" aria-label={label}>
+      <span className="text-xs text-[var(--muted)]">{label}</span>
+      <span className="flex overflow-hidden rounded-md border border-[var(--line)]">
+        {options.map(([k, l]) => (
+          <button
+            key={k}
+            aria-pressed={value === k}
+            onClick={() => onChange(k)}
+            className={`px-2.5 py-1 text-xs ${value === k ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]" : "hover:bg-[var(--bg)]"}`}
+          >
+            {l}
+          </button>
+        ))}
+      </span>
+    </span>
   );
 }
