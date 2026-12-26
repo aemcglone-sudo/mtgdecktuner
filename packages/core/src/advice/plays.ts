@@ -667,7 +667,8 @@ export function adviseKeep(input: KeepInput, cards: Map<string, AdviceCard>, ide
   const keepSize = input.hand.length - (input.toBottom ?? 0);
   const lands = hand.filter(isLand);
   const spells = hand.filter((c) => !isLand(c));
-  const producers = spells.filter((c) => c.producedMana.length > 0 || c.roles.includes("ramp"));
+  // A ritual's mana lasts one step: it doesn't grow your mana for the turns ahead, so it's not ramp for a keep.
+  const producers = spells.filter((c) => !isRitual(c) && (c.producedMana.length > 0 || c.roles.includes("ramp")));
   const cheapRamp = producers.filter((c) => c.mv <= 2);
   const roles = (c: AdviceCard) => c.roles;
   const base = judgeHand(

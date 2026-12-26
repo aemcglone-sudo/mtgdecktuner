@@ -182,6 +182,71 @@ public final class Spectate {
     }
 
     /** "Essence Channeler gets a +1/+1 counter (now 3)", "You get 2 rad counters (now 2)". */
+    private static final java.util.Set<Integer> lossNoted = new java.util.HashSet<>();
+
+    /** One line per player who just lost: how (life, commander damage, poison, an empty library, a card, conceding). */
+    static void noteLosses(Game game) {
+        for (Player p : game.getRegisteredPlayers()) {
+            if (!p.hasLost() || !lossNoted.add(p.getId())) continue;
+            var out = p.getOutcome();
+            var why = out == null || out.lossState == null ? null : out.lossState;
+            String how;
+            if (why == forge.game.player.GameLossReason.CommanderDamage) {
+                String from = "a commander";
+                int most = 0;
+                for (var e : p.getCommanderDamage()) if (e.getValue() > most) { most = e.getValue(); from = e.getKey().getName(); }
+                how = "took " + most + " combat damage from " + from + " (21 from one commander is lethal)";
+            } else if (why == forge.game.player.GameLossReason.LifeReachedZero) how = "life reached " + p.getLife();
+            else if (why == forge.game.player.GameLossReason.Poisoned) how = "has " + p.getPoisonCounters() + " poison counters";
+            else if (why == forge.game.player.GameLossReason.Milled) how = "had to draw from an empty library";
+            else if (why == forge.game.player.GameLossReason.SpellEffect) how = "lost to " + (out.loseConditionSpell == null ? "a card's effect" : out.loseConditionSpell);
+            else if (why == forge.game.player.GameLossReason.Conceded) how = "conceded";
+            else how = why == null ? "is out of the game" : why.toString();
+            game.getGameLog().add(GameLogEntryType.GAME_OUTCOME, p.getName() + " lost the game: " + how + ".");
+        }
+    }
+
+    private static final java.util.Set<String> taxNoted = new java.util.HashSet<>();
+
+    /** After attackers are declared: what each player paid to attack someone with an attack tax in play. */
+    static void noteAttackTaxes(Game game) {
+        var combat = game.getCombat();
+        if (combat == null) return;
+        int turn = game.getPhaseHandler().getTurn();
+        Map<forge.game.GameEntity, List<Card>> byDefender = new LinkedHashMap<>();
+        for (Card a : combat.getAttackers()) {
+            var d = combat.getDefenderByAttacker(a);
+            if (d != null && taxNoted.add(turn + ":" + a.getId())) byDefender.computeIfAbsent(d, k -> new ArrayList<>()).add(a);
+        }
+        for (var e : byDefender.entrySet()) {
+            int total = 0;
+            boolean allMana = true;
+            String each = null;
+            int taxed = 0;
+            for (Card a : e.getValue()) {
+                var cost = forge.game.combat.CombatUtil.getAttackCost(game, a, e.getKey());
+                if (cost == null || cost.isFree()) continue;
+                taxed++;
+                each = cost.toSimpleString();
+                if (cost.isOnlyManaCost()) total += cost.getTotalMana().getCMC();
+                else allMana = false;
+            }
+            if (taxed == 0) continue;
+            // The cards asking for it: attack taxes on the battlefield (Ghostly Prison, Propaganda, Sphere of Safety…).
+            List<String> sources = new ArrayList<>();
+            Player defending = e.getKey() instanceof Player pl0 ? pl0 : e.getKey() instanceof Card pw ? pw.getController() : null;
+            for (Card c : game.getCardsIn(ZoneType.Battlefield))
+                if (defending == null || c.getController() == defending)
+                    for (var st : c.getStaticAbilities())
+                        if (st.checkMode(forge.game.staticability.StaticAbilityMode.CantAttackUnless) && !sources.contains(c.getName())) sources.add(c.getName());
+            String who = combat.getAttackingPlayer() == null ? "The attacker" : combat.getAttackingPlayer().getName();
+            String target = e.getKey() instanceof Player pl ? pl.getName() : e.getKey().getName();
+            String paid = allMana ? "{" + total + "}" : each + " for each";
+            game.getGameLog().add(GameLogEntryType.COMBAT, who + " paid " + paid + " to attack " + target + " with " + taxed + (taxed == 1 ? " creature" : " creatures")
+                    + (sources.isEmpty() ? "" : " (" + String.join(", ", sources) + ")") + ".");
+        }
+    }
+
     static String counterLine(String who, forge.game.card.CounterType type, int from, int to) {
         int d = to - from;
         String name = type.getName();
@@ -205,6 +270,10 @@ public final class Spectate {
                     snapshot(game, "undo", true);
                     return;
                 }
+                // Attack taxes (Ghostly Prison, Propaganda) are paid as mana, which the log leaves out: say what was paid.
+                if (ev instanceof GameEventAttackersDeclared) noteAttackTaxes(game);
+                // Forge's log doesn't say why a player is out: write it in, with the totals that did it.
+                noteLosses(game);
                 // Forge doesn't log counters: write them into its game log, so the log says what each trigger did.
                 if (ev instanceof forge.game.event.GameEventCardCounters cc && cc.newValue() != cc.oldValue()) {
                     game.getGameLog().add(forge.game.GameLogEntryType.INFORMATION, counterLine(cc.card().getName(), cc.type(), cc.oldValue(), cc.newValue()));

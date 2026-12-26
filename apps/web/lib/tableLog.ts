@@ -81,6 +81,9 @@ export class TableLog {
   }
 
   /** A message from the bridge (Forge's side). */
+  private vitals = new Map<number, string>();
+  private noted = new Set<string>();
+
   fromForge(msg: { type: string; [k: string]: unknown }) {
     switch (msg.type) {
       case "state": {
@@ -97,6 +100,20 @@ export class TableLog {
             stack: s.stack.length,
             kb: Math.round(JSON.stringify(msg).length / 1024),
           });
+        }
+        // Life, poison and loss changes, and Forge's own lines on why someone lost or what an attack cost.
+        const s2 = s as unknown as { players: Array<Player & { life: number; poison?: number; lost?: boolean }>; log?: string[] };
+        for (const p of s2.players) {
+          const now = `${p.life}|${p.poison ?? 0}|${p.lost ? 1 : 0}`;
+          const was = this.vitals.get(p.id);
+          if (was !== now) {
+            this.vitals.set(p.id, now);
+            if (was !== undefined) this.write("life", { p: p.id, name: p.name, life: p.life, poison: p.poison || undefined, lost: p.lost || undefined });
+          }
+        }
+        for (const l of s2.log ?? []) if (/ lost the game: | paid .* to attack /.test(l) && !this.noted.has(l)) {
+          this.noted.add(l);
+          this.write("game", { text: l });
         }
         this.answered("state");
         break;

@@ -265,6 +265,10 @@ describe("rituals", () => {
     expect(a.casts.map((c) => c.name)).toEqual(["Dark Ritual", "Doom Whisperer"]);
     expect(a.casts[0]!.why).toMatch(/pays for Doom Whisperer/);
   });
+  it("doesn't count it as ramp when judging an opening hand", () => {
+    const k = adviseKeep({ hand: ["Swamp", "Swamp", "Dark Ritual", "Doom Whisperer", "Phyrexian Arena", "Doom Whisperer", "Phyrexian Arena"], library: [], command: [], mulligans: 0 }, r, ["B"]);
+    expect(JSON.stringify(k)).not.toMatch(/Dark Ritual for mana/);
+  });
   it("skips it when the spell is castable without it", () => {
     const a = recommendPlays({ turn: 3, hand: ["Dark Ritual", "Phyrexian Arena"], battlefield: field(3), command: [], landPlayed: true }, r, ["B"]);
     expect(a.casts.map((c) => c.name)).toEqual(["Phyrexian Arena"]);

@@ -208,6 +208,8 @@ function LogText({ line }: { line: string }) {
       </span>
     );
   }
+  if (/ lost the game: /.test(line)) return <span className="font-bold text-[var(--bad)]">{line}</span>;
+  if (/ paid .* to attack /.test(line)) return <span className="font-semibold">{line}</span>;
   if (/deals \d+ .*damage/i.test(line)) return <span className="font-semibold">{line}</span>;
   return <>{line}</>;
 }
@@ -1200,7 +1202,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     // Anything you could do: a card from hand, command zone or the top of your library, or a non-mana ability.
     const handIds = new Set([...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].map((c) => c.id));
     const manaOnly = new Set(me.battlefield.filter((c) => c.land || (adviceMap?.get(c.name)?.producedMana.length ?? 0) > 0).map((c) => c.id));
-    const something = prompt.actionable.some((cid) => handIds.has(cid) || !manaOnly.has(cid));
+    // A ritual (Dark Ritual) is castable at every step but only makes mana: never a reason to stop.
+    const rituals = new Set([...me.hand, ...me.command].filter((c) => ritual(c.name)).map((c) => c.id));
+    const something = prompt.actionable.some((cid) => !rituals.has(cid) && (handIds.has(cid) || !manaOnly.has(cid)));
     if (something) return;
     const t = setTimeout(() => {
       if (autoPassed.current === prompt) return;
@@ -1964,8 +1968,12 @@ function Seat({
         </button>
         {p.commanders.map((c) => c.casts > 0 && <span key={c.name} title="Commander tax: {2} per previous cast">{c.name.split(",")[0]} cast {c.casts}×</span>)}
         {p.commanderDamage.map((d) => (
-          <span key={d.from + d.fromPlayer} className="flex items-center gap-1" title={`Commander damage from ${d.from} (${seatName(d.fromPlayer)}); 21 loses`}>
-            <Dot seat={d.fromPlayer} /> {d.amount}/21
+          <span
+            key={d.from + d.fromPlayer}
+            className={`flex items-center gap-1 ${d.amount >= 14 ? "font-bold text-[var(--bad)]" : ""}`}
+            title={`Combat damage taken from the commander ${d.from} (${seatName(d.fromPlayer)}). 21 from one commander loses the game, whatever your life total.`}
+          >
+            <Dot seat={d.fromPlayer} /> {d.from.split(",")[0]}: {d.amount}/21 commander damage
           </span>
         ))}
       </div>
@@ -2136,7 +2144,7 @@ function CardRow({ cards, size = "md", empty, attached, ghosts = [], stack = fal
               {!!attached?.get(c.id)?.length && (
                 <div className="mt-1 flex gap-1" aria-label={`Attached to ${c.name}`}>
                   {attached.get(c.id)!.map((a) => (
-                    <div key={a.id} className="flex flex-col items-center" title={`${a.name} (attached to ${c.name}): click to use it`}>
+                    <div key={a.id} className="flex flex-col items-center" title={`${a.name} (attached to ${c.name}): click to use it. Equipment can only be moved, with Equip, onto another creature you control: Magic has no way to just take it off, so with no other creature it stays here.`}>
                       <CardTile card={a} size="sm" />
                     </div>
                   ))}
