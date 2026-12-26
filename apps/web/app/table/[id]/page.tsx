@@ -3,6 +3,7 @@
 import { createContext, use, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
+import { idleTrigger } from "@/lib/stackRules";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { AskClaudeWhy, ClaudeGameReview } from "@/components/AskClaude";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
@@ -1190,7 +1191,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const mine = state.activePlayer === me.id;
     const phase = PHASES.find((ph) => ph.key.test(state.phase ?? ""));
     if (mine && phase?.type === "MAIN1") return;
-    if (state.stack[0] && state.stack[0].player === me.id) return;
+    // Your own spells and abilities stop, so you can respond, except a trigger that will do nothing: an Equipment's or
+    // Aura's "equipped/enchanted creature" ability while it isn't attached (Sting, the Glinting Dagger, every combat).
+    const idle = idleTrigger(state);
+    if (state.stack[0] && state.stack[0].player === me.id && !idle) return;
     // A stop you added yourself always holds; smart passing only covers the standard ones (and their spells).
     if (!state.stack.length && phase?.type && !DEFAULT_STOPS[mine ? "mine" : "theirs"].includes(phase.type)) return;
     // Anything you could do: a card from hand, command zone or the top of your library, or a non-mana ability.
@@ -1202,7 +1206,10 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       if (autoPassed.current === prompt) return;
       autoPassed.current = prompt;
       act({ kind: "ok" });
-      setSkipped({ at: Date.now(), text: `Passed ${state.stack.length ? `on ${state.stack[0]?.card ?? "their spell"}` : (phase?.label ?? "this step")}: nothing to do` });
+      setSkipped({
+        at: Date.now(),
+        text: idle ? `Let ${idle} resolve: it isn't attached to anything, so it does nothing` : `Passed ${state.stack.length ? `on ${state.stack[0]?.card ?? "their spell"}` : (phase?.label ?? "this step")}: nothing to do`,
+      });
     }, 450);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
