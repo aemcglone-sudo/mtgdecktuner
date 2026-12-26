@@ -322,7 +322,9 @@ on** checkbox (remembered in this browser).
   turn it is (yours: both main phases; theirs: declare attackers and end of turn). Click a step to add or remove a
   stop; the rest pass on their own. Your choice is remembered in this browser. **Smart pass** (on by default) also
   passes a standard stop when you can't do anything there, the way Arena does, and says so briefly ("Passed Main 2:
-  nothing to do"). Your first main phase, your own spells on the stack and stops you added yourself always hold.
+  nothing to do"). Your first main phase, your own spells on the stack and stops you added yourself always hold, except
+  a trigger that can't do anything: an Equipment's or Aura's "equipped/enchanted creature" ability while it's attached
+  to nothing (Sting, the Glinting Dagger triggers every combat) resolves on its own.
 - **Focus mode** (the Focus box in the top bar, on by default): with two or more opponents, each opponent's board folds to
   one line (creatures, total power, the biggest threats, lands) and opens on its own on their turn, when they attack
   you, or when you're picking one of their cards; click "Show board" to open one yourself. The turn checklist shows only
@@ -357,6 +359,9 @@ on** checkbox (remembered in this browser).
   It runs only when you press the button, on the model picked on the deck page, at low effort so the answer is quick.
 - **Claude's review** (after a game): a written review from your recorded decisions, the Coach's review and the game
   log: how it went, what you did well, the turning points, and what to try next game. Only on request.
+- **Tokens**: identical tokens show as one card with a count (×5). They have to match in everything you can see
+  (tapped, attacking or blocking, summoning sickness, counters, damage, power and toughness), so when two of five
+  Soldiers attack you see ×3 at home and ×2 attacking. A click uses one token: the one Forge wants picked, else the next.
 - **Equipment and auras**: shown as small cards under the creature they're on, and clickable like any other card.
   To move equipment, click it and use Equip again on another creature (there's no "unattach" in the rules; it also
   falls off if the creature leaves).

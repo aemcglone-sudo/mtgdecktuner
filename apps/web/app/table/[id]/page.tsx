@@ -3,7 +3,7 @@
 import { createContext, use, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
-import { idleTrigger } from "@/lib/stackRules";
+import { groupTokens, idleTrigger } from "@/lib/stackRules";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { AskClaudeWhy, ClaudeGameReview } from "@/components/AskClaude";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
@@ -2045,9 +2045,9 @@ function Seat({
             <Zone label={play?.marks.get(p.libraryTop.id) === "play" ? "Top of library: playable" : "Top of library"}><CardRow cards={[p.libraryTop]} /></Zone>
           )}
           <div className="min-w-0 max-w-full">
-            <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "creatures")} /></Zone>
+            <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "creatures")} stack /></Zone>
           </div>
-          {(others.length > 0 || ghosts.some((g) => g.row === "others")) && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "others")} /></Zone></div>}
+          {(others.length > 0 || ghosts.some((g) => g.row === "others")) && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "others")} stack /></Zone></div>}
         </div>
         <Zone label={`Lands ${lands.length} (${lands.filter((l) => !l.tapped).length} untapped)`}>
           <div className="flex flex-wrap gap-1">
@@ -2099,20 +2099,38 @@ function Zone({ label, children }: { label: React.ReactNode; children: React.Rea
   );
 }
 
-function CardRow({ cards, size = "md", empty, attached, ghosts = [] }: { cards: TableCard[]; size?: "sm" | "md" | "lg"; empty?: string; attached?: Map<number, TableCard[]>; ghosts?: Ghost[] }) {
+function CardRow({ cards, size = "md", empty, attached, ghosts = [], stack = false }: { cards: TableCard[]; size?: "sm" | "md" | "lg"; empty?: string; attached?: Map<number, TableCard[]>; ghosts?: Ghost[]; stack?: boolean }) {
+  const play = useContext(PlayCtx);
   if (!cards.length && !ghosts.length) return empty ? <span className="text-xs text-[var(--muted)]">{empty}</span> : null;
   // Ghosts go back where they stood, so the gap they leave is easy to spot.
-  const items: Array<{ c: TableCard; g?: undefined } | { g: Ghost; c?: undefined }> = cards.map((c) => ({ c }));
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const items: Array<{ c: TableCard; ids: number[]; g?: undefined } | { g: Ghost; c?: undefined; ids?: undefined }> = (stack ? groupTokens(cards, attached) : cards.map((c) => ({ c, ids: [c.id] }))).map((x) => {
+    // A group shows (and a click uses) the token Forge wants picked or can use now, else the first one.
+    const pick = x.ids.find((i) => play?.marks.get(i) === "pick") ?? x.ids.find((i) => play?.marks.get(i) === "chosen") ?? x.ids.find((i) => play?.marks.get(i) === "play");
+    return { c: pick !== undefined ? byId.get(pick)! : x.c, ids: x.ids };
+  });
   for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, { g });
   return (
     <div className="flex items-end gap-1.5 overflow-x-auto pb-1.5 pt-4">
       <AnimatePresence initial={false}>
-        {items.map(({ c, g }) =>
+        {items.map(({ c, g, ids }) =>
           g ? (
             <GhostTile key={`g-${g.key}`} ghost={g} size={size} />
           ) : (
-            <div key={c.id} className="flex shrink-0 flex-col items-center">
-              <CardTile card={c} size={size} />
+            <div key={ids.length > 1 ? `grp-${ids[0]}` : c.id} className="flex shrink-0 flex-col items-center">
+              {ids.length > 1 ? (
+                <div className="relative">
+                  <CardTile card={c} size={size} fly={false} />
+                  <span
+                    className="pointer-events-none absolute bottom-0.5 left-0.5 z-[2] rounded-full bg-[var(--ink)] px-1.5 text-[12px] font-bold tabular-nums text-[var(--bg)] shadow"
+                    title={`${ids.length} identical ${c.name} tokens. A click uses one of them.`}
+                  >
+                    ×{ids.length}
+                  </span>
+                </div>
+              ) : (
+                <CardTile card={c} size={size} />
+              )}
               <CombatLabel card={c} />
               {/* Equipment and auras on it: real cards, so you can click them (e.g. Equip again to move a Lightning Greaves). */}
               {!!attached?.get(c.id)?.length && (
