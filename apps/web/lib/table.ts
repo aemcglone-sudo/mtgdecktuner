@@ -9,6 +9,8 @@ import { getDeck } from "./decks";
 import { analyze } from "./analyze";
 import { forgeStatus } from "./forge";
 import { imagesFor } from "./simReport";
+import { TableLog } from "./tableLog";
+import { currentVersion } from "./version";
 
 /**
  * Game tables: live games run by Forge's engine through our bridge (apps/web/forge-bridge), streamed to
@@ -151,6 +153,8 @@ interface Session extends TableInfo {
   ask?: TableAsk;
   listeners: Set<(event: string, data: unknown) => void>;
   dir: string;
+  /** The game's log file (data/game-logs), for looking into problems afterwards. */
+  log?: TableLog;
 }
 
 const g = globalThis as unknown as { __ctTables?: Map<number, Session>; __ctTableSeq?: number };
@@ -248,6 +252,19 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     dir,
   };
   tables.set(id, session);
+  try {
+    session.log = new TableLog(id, {
+      mode: session.mode,
+      goldfish: session.goldfish ?? false,
+      seats: seats.map((x) => ({ seat: x.seat, deck: x.name })),
+      forge: st.jar,
+      app: currentVersion()?.sha,
+      delayMs: session.delayMs,
+      seed: opts.seed ?? null,
+    });
+  } catch {
+    /* no log is better than no game */
+  }
 
   const java = process.env.FORGE_JAVA || "java";
   const mem = process.env.FORGE_MEMORY || "3g";
@@ -273,6 +290,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       } catch {
         continue;
       }
+      session.log?.fromForge(msg);
       if (msg.type === "state") {
         session.state = msg as unknown as TableState;
         if (session.status !== "running") {
@@ -315,6 +333,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   });
   child.stderr!.on("data", (c: Buffer) => {
     errTail = (errTail + c.toString()).slice(-3000);
+    session.log?.stderr(c.toString());
   });
   child.on("error", (err) => {
     session.status = "failed";
@@ -323,6 +342,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   });
   child.on("close", (code) => {
     rmSync(dir, { recursive: true, force: true });
+    session.log?.close(code);
     if (session.status === "running" || session.status === "starting") {
       session.status = code === 0 ? "finished" : "failed";
       if (code !== 0) session.message = `Forge stopped (exit ${code}). ${errTail.split("\n").filter((l) => /exception|error/i.test(l)).slice(-2).join(" ")}`;
@@ -376,6 +396,24 @@ export const TESTER_ACTIONS = ["draw", "peek", "scry", "surveil", "tutor", "shuf
 /** Your move in play mode: a click, a button, or an answer to a question. */
 export function actOnTable(id: number, a: TableAction): boolean {
   const s = tables.get(id);
+  const ok = sendAction(s, a);
+  s?.log?.fromYou(a as unknown as { kind: string }, ok);
+  return ok;
+}
+
+/** What the page reports about itself (freezes, errors), for the game's log. */
+export function logFromPage(id: number, events: Array<{ kind: string; ms?: number; message?: string; ago?: number }>): boolean {
+  const s = tables.get(id);
+  if (!s?.log) return false;
+  s.log.fromPage(events);
+  return true;
+}
+
+export function tableLogName(id: number): string | undefined {
+  return tables.get(id)?.log?.name;
+}
+
+function sendAction(s: Session | undefined, a: TableAction): boolean {
   if (!s || s.mode !== "play" || !s.child?.stdin?.writable || s.status !== "running") return false;
   const int = (n: unknown) => String(Math.trunc(Number(n)) || 0);
   if ((TESTER_ACTIONS as readonly string[]).includes(a.kind)) {
@@ -413,6 +451,7 @@ export function controlTable(id: number, cmd: { action: "pause" | "resume" | "sp
   const s = tables.get(id);
   if (!s) return undefined;
   const send = (line: string) => s.child?.stdin?.writable && s.child.stdin.write(line + "\n");
+  s.log?.control(cmd.action, cmd.delayMs);
   if (cmd.action === "pause") {
     s.paused = true;
     send("pause");

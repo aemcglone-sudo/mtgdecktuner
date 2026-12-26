@@ -1,3 +1,4 @@
+import { GameLogs } from "@/components/GameLogs";
 import { RunningGames } from "@/components/RunningGames";
 
 export const metadata = { title: "Games in progress" };
@@ -12,6 +13,7 @@ export default function GamesPage() {
         </p>
       </div>
       <RunningGames />
+      <GameLogs />
     </div>
   );
 }

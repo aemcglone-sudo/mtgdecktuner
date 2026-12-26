@@ -344,6 +344,12 @@ on** checkbox (remembered in this browser).
 - **Games page** (`/games`, **Games** in the menu): the games in progress (play tester, your games, robot games), with the turn, how long ago it
   started and whether a tab has it open, plus Open, Stop and Stop all. The header shows "N games running" (it links
   there), and the Play page lists them at the top. Games keep running when you close their page.
+- **Game logs** (Games page → Game logs): every game on the table writes a log, one JSON line per event: your clicks
+  and buttons, what Forge asked for, how long Forge took to answer (`reply`, when 0.5 s or more), clicks Forge never
+  answered and what it was waiting for instead (`no-reply`), each turn and phase with hand, battlefield and library
+  sizes and the state's size, questions, warnings, Java errors, and moments the page itself froze (`page-freeze`).
+  Saved in `data/game-logs` (never in git; the newest 100 kept, 25 MB each at most). Download one with
+  **Download log** to send in a game that hung or misbehaved.
 - **Rituals** (Dark Ritual, Cabal Ritual): the Coach suggests one only when its mana lets you cast something you
   couldn't otherwise this turn, and says what. It never counts a ritual as a reason to spend mana or hold it open.
 - **Ask Claude why** (Coach box, play mode): sends Claude the board, your hand, the card texts, the recent log and what

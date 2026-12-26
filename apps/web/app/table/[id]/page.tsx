@@ -505,6 +505,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .then((r) => r.json())
       .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4))));
   const playing = info?.mode === "play";
+  usePageLog(id, playing);
   // Play advice for your main phase, from your deck's card data.
   const [hints, setHints] = useHints();
   pausedRef.current = !!info?.paused;
@@ -2217,6 +2218,43 @@ function CombatLabel({ card }: { card: TableCard }) {
       {text}
     </motion.span>
   );
+}
+
+/**
+ * Reports the page's own trouble to the game's log: moments it froze (a timer that should tick every
+ * 250 ms ran late, which works in every browser) and script errors. Sent in batches every few seconds.
+ */
+function usePageLog(id: string, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const queue: Array<{ kind: string; ms?: number; message?: string; at: number }> = [];
+    let last = performance.now();
+    const tick = setInterval(() => {
+      const now = performance.now();
+      const late = now - last - 250;
+      // Hidden tabs are slowed down by the browser on purpose: that's not a freeze.
+      if (late > 400 && document.visibilityState === "visible") queue.push({ kind: "freeze", ms: late, at: Date.now() });
+      last = now;
+    }, 250);
+    const onError = (e: ErrorEvent) => queue.push({ kind: "error", message: e.message, at: Date.now() });
+    const onRejection = (e: PromiseRejectionEvent) => queue.push({ kind: "error", message: String(e.reason?.message ?? e.reason), at: Date.now() });
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    const send = () => {
+      if (!queue.length) return;
+      const now = Date.now();
+      const events = queue.splice(0).map(({ at, ...e }) => ({ ...e, ago: now - at }));
+      fetch(`/api/table/${id}/pagelog`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ events }), keepalive: true }).catch(() => {});
+    };
+    const flush = setInterval(send, 5000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(flush);
+      send();
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, [id, on]);
 }
 
 function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "sm" | "md" | "lg" | "xl"; fly?: boolean }) {

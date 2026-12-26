@@ -11,4 +11,5 @@ coverage/
 next-env.d.ts
 **/data/sync-status.json
 **/data/card-images/
+**/data/game-logs/
 **/data/dev-sync.pid
