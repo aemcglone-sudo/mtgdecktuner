@@ -1092,7 +1092,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, state, prompt, info?.you, info?.status, turnPlan, advice, mana]);
   // Record each decision for the after-game review: what the Coach said and what you did (even with the Coach off).
-  const recorder = useGameRecorder({ tableId: id, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.millEarly ? undefined : coach?.mill, shock, attack: combat?.attack, block: combat?.block });
+  const recorder = useGameRecorder({ game: info?.startedAt ? `${id}@${info.startedAt}` : undefined, state, prompt, you: playing ? info?.you : undefined, advice, keep: keepAdvice, mill: coach?.millEarly ? undefined : coach?.mill, shock, attack: combat?.attack, block: combat?.block });
   onActRef.current = playing ? recorder.onAct : undefined;
   const gameOver = info?.status === "finished";
   // Built in an effect, after the recorder's own effects have taken in the final state.

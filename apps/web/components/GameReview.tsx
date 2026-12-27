@@ -43,7 +43,8 @@ const PLAYED = /^You (?:played|plays) (.+?)\.?$/;
  * what you then did. Call `onAct` with every action you send so keep and mill answers are seen.
  */
 export function useGameRecorder(o: {
-  tableId: string;
+  /** One game, uniquely: the table id plus when it started (table ids start again at 1 when the app restarts). */
+  game: string | undefined;
   state: TableState | null;
   prompt: TablePrompt | null;
   you: number | undefined;
@@ -54,12 +55,18 @@ export function useGameRecorder(o: {
   attack?: AttackAdvice;
   block?: BlockAdvice;
 }) {
-  const key = `ct-review-${o.tableId}`;
+  const key = o.game ? `ct-review-${o.game}` : undefined;
   const tape = useRef<Tape>(blank());
-  const loaded = useRef(false);
-  if (!loaded.current && typeof window !== "undefined") {
-    loaded.current = true;
+  const loaded = useRef<string | undefined>(undefined);
+  if (key && loaded.current !== key && typeof window !== "undefined") {
+    // A new game starts from a blank tape: never from another game's (an earlier table with the same number).
+    loaded.current = key;
+    tape.current = blank();
     try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k?.startsWith("ct-review-") && k !== key) sessionStorage.removeItem(k);
+      }
       const s = sessionStorage.getItem(key);
       if (s) tape.current = { ...blank(), ...(JSON.parse(s) as Tape) };
     } catch {
@@ -67,6 +74,7 @@ export function useGameRecorder(o: {
     }
   }
   const save = () => {
+    if (!key) return;
     try {
       sessionStorage.setItem(key, JSON.stringify(tape.current));
     } catch {
@@ -86,7 +94,7 @@ export function useGameRecorder(o: {
   // Each new state: turns, your plays from the log, cards seen in hand, and what actually attacked or blocked.
   useEffect(() => {
     const s = o.state;
-    if (!s || o.you == null) return;
+    if (!s || o.you == null || !key) return;
     const me = s.players.find((p) => p.id === o.you);
     if (!me) return;
     if (s.turn !== t.lastTurn && s.turn >= 1) {
