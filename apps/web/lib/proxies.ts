@@ -7,7 +7,7 @@ import { analysisJob } from "./jobs";
 
 /**
  * Printable proxy sheets for a deck, laid out like MTG Print: real card size (63 × 88 mm) with a
- * 1.5 mm black bleed around each card and cut guides in the margins. You can pick the printing of
+ * 1.5 mm black bleed around each card, cut guides in the margins and white cut marks between the cards. You can pick the printing of
  * each card. Double-faced cards print both faces side by side in the same row (or the front only).
  * Images are Scryfall's "large" scans (about 270 dpi at card size), cached on disk.
  */
@@ -311,6 +311,23 @@ export async function buildProxyPdf(deckId: number, opts: ProxyOptions): Promise
         page.drawImage(images.get(url)!, { x: x + BLEED, y: y + BLEED, width: TRIM_W, height: TRIM_H });
       }),
     );
+    // Cut marks between the cards too: white lines in the black bleed where cards meet, along every cut line,
+    // so they're still there once the margins (and their guides) have been cut away.
+    const mark = rgb(1, 1, 1);
+    // Each mark runs 3 mm past the corner along the cut line (on the cut itself, so nothing of it is left on the card).
+    const EXT = 3 * MM;
+    const xs = Array.from({ length: cols }, (_, c) => [x0 + c * CELL_W + BLEED, x0 + (c + 1) * CELL_W - BLEED]).flat();
+    const ys = Array.from({ length: rowsPerPage }, (_, r) => [y0 + r * CELL_H + BLEED, y0 + (r + 1) * CELL_H - BLEED]).flat();
+    for (let k = 0; k <= rowsPerPage; k++) {
+      const by = y0 + k * CELL_H;
+      const [lo, hi] = [k === 0 ? by : by - BLEED - EXT, k === rowsPerPage ? by : by + BLEED + EXT];
+      for (const gx of xs) page.drawLine({ start: { x: gx, y: lo }, end: { x: gx, y: hi }, thickness: 0.5, color: mark });
+    }
+    for (let k = 0; k <= cols; k++) {
+      const bx = x0 + k * CELL_W;
+      const [lo, hi] = [k === 0 ? bx : bx - BLEED - EXT, k === cols ? bx : bx + BLEED + EXT];
+      for (const gy of ys) page.drawLine({ start: { x: lo, y: gy }, end: { x: hi, y: gy }, thickness: 0.5, color: mark });
+    }
     // Cut guides in the margins, lined up with every card edge.
     for (let col = 0; col < cols; col++)
       for (const gx of [x0 + col * CELL_W + BLEED, x0 + (col + 1) * CELL_W - BLEED]) {

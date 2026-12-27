@@ -515,7 +515,7 @@ noted. It shows:
   prose, once per deck version and latest run (it is saved, so page loads cost nothing). The stamp shows
   when and with which model it was written; Rewrite asks again.
 - **Print proxies** (Share & print tab): a PDF of the deck at real card size (63 × 88 mm) with a 1.5 mm black
-  bleed and cut guides, laid out like MTG Print (8 per page, landscape) or 9 per page portrait; US Letter or A4;
+  bleed, gray cut guides in the margins and white cut marks between the cards (still there after the first cuts), laid out like MTG Print (8 per page, landscape) or 9 per page portrait; US Letter or A4;
   commanders first. **Choose printings** shows every card with the art it will print; click one to see all its
   paper printings (newest first, both faces of double-faced cards, crossover art can be hidden) and pick one. Picks
   are saved per deck and don't count as a deck edit. Cards you haven't picked use *Default art*: classic printings
