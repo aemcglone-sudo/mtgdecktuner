@@ -459,6 +459,12 @@ Forge plays each card's rules; the table shows what they let you see and do:
   Future Sight; Courser of Kruphix…), it appears face up on your side under **Top of library**. When you may also
   play it (Muad'Dib with delirium), it gets the green ring and the zone reads **Top of library: playable**: click it
   like a card in hand.
+- **Playable from exile**: cards an effect lets you play from exile for a while (Rocco, Street Chef; Light Up the
+  Stage; Prosper; Jeska's Will) get their own row next to your hand, **Playable from exile**, with the green ring:
+  click one like a card in hand. Only the cards Forge says you can play right now are shown (the rest stay in the
+  Exile pile). The Coach counts them as cards you hold, plays them **first** because they expire (an exiled land
+  before the same land in hand, an exiled spell before early ramp from hand), and says so ("Play Forest from exile").
+  The turn checklist, the "mana unused" check and smart pass count them too.
 - **Delirium**: if your deck has delirium cards, your seat shows **Delirium 2/4** with four dots and the card types
   already in your graveyard (hover for the ones still missing), turning green as **Delirium ON** at four types. Your
   graveyard stays open as one line of card names (hover one for the card, **Show cards** for the pictures). When a

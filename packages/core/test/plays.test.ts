@@ -117,6 +117,25 @@ describe("play advice", () => {
     expect(b.casts[0]).toEqual(expect.objectContaining({ name: "Rhystic Study", fromTop: true }));
   });
 
+  it("plays cards from exile (Rocco, Light Up the Stage) before they expire", () => {
+    // An exiled land goes before the same land in hand, and the summary says where it comes from.
+    const a = recommendPlays({ turn: 3, hand: ["Island", "Craterhoof Behemoth"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [], landPlayed: false, exile: ["Forest"] }, cards, ["G", "U"]);
+    expect(a.land).toEqual(expect.objectContaining({ name: "Forest", fromExile: true }));
+    expect(a.summary).toMatch(/Play Forest from exile/);
+    expect(a.land!.why).toMatch(/land in your hand keeps/);
+    // The same land in hand and in exile: the exiled copy is the one to play.
+    const d = recommendPlays({ turn: 3, hand: ["Forest", "Craterhoof Behemoth"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [], landPlayed: false, exile: ["Forest"] }, cards, ["G", "U"]);
+    expect(d.land).toEqual(expect.objectContaining({ name: "Forest", fromExile: true }));
+    // An exiled spell is cast like one in hand, flagged, with a reminder that it won't stay.
+    const b = recommendPlays({ turn: 3, hand: ["Forest"], battlefield: [{ name: "Forest" }, { name: "Island" }, { name: "Island" }], command: [], landPlayed: true, exile: ["Rhystic Study"] }, cards, ["G", "U"]);
+    expect(b.casts[0]).toEqual(expect.objectContaining({ name: "Rhystic Study", fromExile: true }));
+    expect(b.casts[0]!.why).toMatch(/in exile/);
+    expect(b.summary).toMatch(/cast Rhystic Study from exile/i);
+    // Given the choice, the exiled card goes first: the one in hand keeps.
+    const c = recommendPlays({ turn: 4, hand: ["Arcane Signet"], battlefield: [{ name: "Forest" }, { name: "Island" }], command: [], landPlayed: true, exile: ["Kinnan, Bonder Prodigy"] }, cards, ["G", "U"]);
+    expect(c.casts.map((x) => x.name)).toEqual(["Kinnan, Bonder Prodigy"]);
+  });
+
   it("extra land drops: from the battlefield, from the rules engine, and after casting Azusa", () => {
     expect(extraLandPlays(cards.get("Azusa, Lost but Seeking"))).toBe(2);
     expect(extraLandPlays(cards.get("Exploration"))).toBe(1);

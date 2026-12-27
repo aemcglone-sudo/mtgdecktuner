@@ -544,9 +544,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const top = me.libraryTop && prompt.actionable.includes(me.libraryTop.id) ? me.libraryTop : undefined;
     // Retrace (Six, or the card's own): graveyard cards Forge says you can cast now.
     const grave = me.graveyard.filter((c) => prompt.actionable.includes(c.id) && !c.land);
-    const byId = new Map([...me.hand, ...me.command, ...(top ? [top] : []), ...grave].map((c) => [c.id, c.name]));
+    // Exiled cards Forge lets you play now (Rocco, Street Chef; Light Up the Stage).
+    const exiled = playableExile(me, prompt);
+    const byId = new Map([...me.hand, ...me.command, ...(top ? [top] : []), ...grave, ...exiled].map((c) => [c.id, c.name]));
     const playable = prompt.actionable.map((i) => byId.get(i)).filter((n): n is string => !!n);
-    const landPlayed = ![...me.hand, ...(top ? [top] : [])].some((c) => c.land && prompt.actionable.includes(c.id));
+    const landPlayed = ![...me.hand, ...(top ? [top] : []), ...exiled].some((c) => c.land && prompt.actionable.includes(c.id));
     return recommendPlays(
       {
         turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
@@ -560,6 +562,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         playable,
         top: top?.name,
         graveyard: grave.map((c) => c.name),
+        exile: exiled.map((c) => c.name),
       },
       adviceMap,
       deckData.identity,
@@ -868,7 +871,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (hints && advice && me) {
       const used = new Set<number>();
       adviceSteps(advice).forEach((st, i) => {
-        const pool = st.fromGrave ? me.graveyard : st.fromTop ? (me.libraryTop ? [me.libraryTop] : []) : st.fromCommand ? me.command : [...me.hand, ...me.command];
+        const pool = st.fromGrave ? me.graveyard : st.fromTop ? (me.libraryTop ? [me.libraryTop] : []) : st.fromExile ? me.exile : st.fromCommand ? me.command : [...me.hand, ...me.command];
         const c = pool.find((x) => x.name === st.name && !used.has(x.id));
         if (c) {
           used.add(c.id);
@@ -980,7 +983,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const held = new Set([...(advice?.hold ?? []).map((h) => h.name), ...(advice?.waiting ?? []).filter((w) => /has X in its cost/.test(w.why)).map((w) => w.name)]);
     // Graveyard casts (retrace) count only while you hold a land card to discard.
     const fuel = me.hand.some((c) => c.land);
-    const names = [...me.hand, ...me.command, ...(fuel ? me.graveyard : []), ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name) && !ritual(c.name)).map((c) => c.name);
+    const names = [...me.hand, ...me.command, ...(fuel ? me.graveyard : []), ...me.exile, ...(me.libraryTop ? [me.libraryTop] : [])].filter((c) => !c.land && prompt.actionable.includes(c.id) && !held.has(c.name) && !ritual(c.name)).map((c) => c.name);
     const castable = [...new Set(names)];
     if (!castable.length) return undefined;
     const main2 = /main.*(2|post)|postcombat|end of turn|^end/i.test(state.phase ?? "");
@@ -1034,7 +1037,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const landsNow = mine.filter((c) => c.land).length;
     if (landsAtStart.current?.turn !== state.turn) landsAtStart.current = { turn: state.turn, n: landsNow - (me.landsPlayed ?? 0) };
     const played = Math.max(me.landsPlayed ?? 0, landsNow - landsAtStart.current.n);
-    const landInHand = me.hand.some((c) => c.land) || !!(me.libraryTop?.land && prompt?.actionable.includes(me.libraryTop.id));
+    const landInHand = me.hand.some((c) => c.land) || !!(me.libraryTop?.land && prompt?.actionable.includes(me.libraryTop.id)) || (!!prompt && playableExile(me, prompt).some((c) => c.land));
     const which = turnPlan?.turn === state.turn && turnPlan.land ? turnPlan.land : undefined;
     items.push(
       played >= drops
@@ -1046,7 +1049,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     // 2. The Coach's plays for this turn, ticked off as each one leaves your hand.
     const plan = turnPlan?.turn === state.turn ? turnPlan.casts : [];
     if (plan.length) {
-      const inHand = [...me.hand.map((c) => c.name), ...me.command.map((c) => c.name), ...(me.libraryTop ? [me.libraryTop.name] : [])];
+      const inHand = [...me.hand.map((c) => c.name), ...me.command.map((c) => c.name), ...(me.libraryTop ? [me.libraryTop.name] : []), ...(prompt ? playableExile(me, prompt).map((c) => c.name) : [])];
       const left = [...inHand];
       const grave = me.graveyard.map((c) => c.name);
       for (const entry of plan) {
@@ -1077,7 +1080,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     );
     // 4. Mana: spend it, or keep it open on purpose.
     const late = idx >= MAIN2;
-    const spendable = [...me.hand, ...me.command, ...me.graveyard, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id) && !ritual(c.name));
+    const spendable = [...me.hand, ...me.command, ...me.graveyard, ...me.exile, ...(me.libraryTop ? [me.libraryTop] : [])].some((c) => !c.land && prompt?.actionable.includes(c.id) && !ritual(c.name));
     const planLeft = items.some((i) => i.key.startsWith("cast-") && i.status !== "done");
     items.push(
       open === 0
@@ -1210,7 +1213,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     // A stop you added yourself always holds; smart passing only covers the standard ones (and their spells).
     if (!state.stack.length && phase?.type && !DEFAULT_STOPS[mine ? "mine" : "theirs"].includes(phase.type)) return;
     // Anything you could do: a card from hand, command zone or the top of your library, or a non-mana ability.
-    const handIds = new Set([...me.hand, ...me.command, ...(me.libraryTop ? [me.libraryTop] : [])].map((c) => c.id));
+    const handIds = new Set([...me.hand, ...me.command, ...me.exile, ...(me.libraryTop ? [me.libraryTop] : [])].map((c) => c.id));
     const manaOnly = new Set(me.battlefield.filter((c) => c.land || (adviceMap?.get(c.name)?.producedMana.length ?? 0) > 0).map((c) => c.id));
     // A ritual (Dark Ritual) is castable at every step but only makes mana: never a reason to stop.
     const rituals = new Set([...me.hand, ...me.command].filter((c) => ritual(c.name)).map((c) => c.id));
@@ -2059,6 +2062,9 @@ function Seat({
           {you && p.graveyard.some((c) => play?.marks.get(c.id) === "play" && !c.land) && (
             <Zone label="Castable from graveyard (retrace: discard a land)"><CardRow cards={p.graveyard.filter((c) => play?.marks.get(c.id) === "play" && !c.land)} /></Zone>
           )}
+          {you && play && p.exile.some((c) => play.marks.get(c.id) === "play") && (
+            <Zone label="Playable from exile (only for a while: Rocco, impulse draw…)"><CardRow cards={p.exile.filter((c) => play.marks.get(c.id) === "play")} /></Zone>
+          )}
           {you && p.libraryTop && (
             <Zone label={play?.marks.get(p.libraryTop.id) === "play" ? "Top of library: playable" : "Top of library"}><CardRow cards={[p.libraryTop]} /></Zone>
           )}
@@ -2267,6 +2273,11 @@ function CombatLabel({ card }: { card: TableCard }) {
  * Reports the page's own trouble to the game's log: moments it froze (a timer that should tick every
  * 250 ms ran late, which works in every browser) and script errors. Sent in batches every few seconds.
  */
+/** Your exiled cards Forge says you can play right now (Rocco, Street Chef; Light Up the Stage; Prosper). */
+function playableExile(me: { exile: TableCard[] }, prompt: { actionable: number[] }): TableCard[] {
+  return me.exile.filter((c) => prompt.actionable.includes(c.id));
+}
+
 function usePageLog(id: string, on: boolean) {
   const queueRef = useRef<Array<{ kind: string; ms?: number; message?: string; at: number }>>([]);
   useEffect(() => {

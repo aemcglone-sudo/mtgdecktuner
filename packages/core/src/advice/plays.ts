@@ -39,19 +39,21 @@ export interface AdviceInput {
   maxLandPlays?: number;
   /** The top card of your library when an effect lets you play it (Muad'Dib with delirium, Future Sight). */
   top?: string;
+  /** Exiled cards you may play now (Rocco, Street Chef; Light Up the Stage; Prosper): played like cards in hand, before they expire. */
+  exile?: string[];
   /** Cards in your graveyard you may cast with retrace (their own, or Six's): each costs its mana plus a land card discarded from hand. */
   graveyard?: string[];
 }
 
 export interface Advice {
   /** The first land to play (same as lands[0]). */
-  land?: { name: string; why: string; fromTop?: boolean; afterCasts?: boolean; afterCast?: string };
+  land?: { name: string; why: string; fromTop?: boolean; fromExile?: boolean; afterCasts?: boolean; afterCast?: string };
   /**
    * Every land to play this turn, in order. afterCasts: once the spells that grant extra land plays are out.
    * afterCast: right after casting that spell (a landfall card cast first so the land triggers it).
    */
-  lands: Array<{ name: string; why: string; fromTop?: boolean; afterCasts?: boolean; afterCast?: string }>;
-  casts: Array<{ name: string; why: string; x?: number; fromCommand?: boolean; fromTop?: boolean; fromGrave?: boolean; discard?: string }>;
+  lands: Array<{ name: string; why: string; fromTop?: boolean; fromExile?: boolean; afterCasts?: boolean; afterCast?: string }>;
+  casts: Array<{ name: string; why: string; x?: number; fromCommand?: boolean; fromTop?: boolean; fromExile?: boolean; fromGrave?: boolean; discard?: string }>;
   hold: Array<{ name: string; why: string }>;
   /** Cards you can't cast yet, and what they need. */
   waiting: Array<{ name: string; why: string }>;
@@ -153,6 +155,8 @@ const fastRock = (c: AdviceCard) => !isLand(c) && /\bArtifact\b/.test(c.typeLine
 export const isRitual = (c: AdviceCard) => !isLand(c) && /\b(Instant|Sorcery)\b/.test(c.typeLine.split(" // ")[0]!) && c.producedMana.length > 0 && /\badd \{/.test(text(c));
 /** What casting a ritual costs you on its own: the card. */
 const RITUAL_SCORE = -2;
+/** A card in exile is now or never (a hand card keeps for later turns), so it beats even early ramp from hand. */
+const EXILE_BONUS = 20;
 const WORDS: Record<string, number> = { an: 1, one: 1, two: 2, three: 3 };
 /** Extra land plays a card gives you (Azusa: 2, Exploration: 1). */
 export function extraLandPlays(c: AdviceCard | undefined): number {
@@ -345,7 +349,11 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     }
 
   const fromTop = (n: string) => !!input.top && n === input.top && !input.hand.includes(n);
-  const hand = [...input.hand, ...(input.top ? [input.top] : [])].map(card).filter((c): c is AdviceCard => !!c);
+  // Exiled cards you may play: they count as cards you hold, but they expire, so they go first.
+  // A name in both hand and exile (a basic land) means two copies: the exiled one is played first.
+  const exiled = (input.exile ?? []).filter((n) => n !== input.top);
+  const fromExile = (n: string) => exiled.includes(n);
+  const hand = [...input.hand, ...(input.top ? [input.top] : []), ...exiled].map(card).filter((c): c is AdviceCard => !!c);
   const lands = hand.filter((c) => isLand(c) && ok(c.name));
   const spells: Array<{ c: AdviceCard; cost: Cost; kind: Kind; fromCommand?: boolean; fromGrave?: boolean }> = [];
   for (const c of hand) if (!isLand(c)) spells.push({ c, cost: parseCost(c.manaCost), kind: kindOf(c, false) });
@@ -366,7 +374,9 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   // Retrace fuel: land cards in hand you won't play this turn (your land drop comes first).
   const handLands = input.hand.map(card).filter((c): c is AdviceCard => !!c && isLand(c));
   const dropsNow = Math.max(0, (input.maxLandPlays ?? 1 + input.battlefield.reduce((n, p) => n + extraLandPlays(card(p.name)), 0)) - (input.landsPlayed ?? (input.landPlayed ? 1 : 0)));
-  const topLand = input.top && !input.hand.includes(input.top) && isLand(card(input.top) ?? ({ typeLine: "" } as AdviceCard)) ? 1 : 0;
+  const topLand =
+    (input.top && !input.hand.includes(input.top) && isLand(card(input.top) ?? ({ typeLine: "" } as AdviceCard)) ? 1 : 0) +
+    exiled.filter((n) => isLand(card(n) ?? ({ typeLine: "" } as AdviceCard))).length;
   const fuel = Math.max(0, handLands.length - Math.max(0, dropsNow - topLand));
   // Best set of spells for a given land choice: try every subset (hands are small), rocks first.
   const plan = (sources: Source[]) => {
@@ -413,7 +423,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       const used = costTotal(total) - picks.filter((p) => isRitual(p.c)).reduce((n, p) => n + costTotal(p.cost), 0);
       // A graveyard cast also spends a land card, so a hand card of the same worth goes first.
       const value =
-        picks.reduce((a, p) => a + (isRitual(p.c) ? RITUAL_SCORE : score(p.kind, p.c.mv + (p.cost.x ? xVal * p.cost.x : 0), input.turn)) - (p.fromGrave ? 0.5 : 0), 0) + used * 1.5;
+        picks.reduce((a, p) => a + (isRitual(p.c) ? RITUAL_SCORE : score(p.kind, p.c.mv + (p.cost.x ? xVal * p.cost.x : 0), input.turn)) - (p.fromGrave ? 0.5 : 0) + (fromExile(p.c.name) && !isRitual(p.c) ? EXILE_BONUS : 0), 0) + used * 1.5;
       if (value > best.value || (value === best.value && used > best.used)) best = { picks: ordered, value, used, x: xVal };
     }
     return best;
@@ -445,7 +455,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       const src = sourceOf(l);
       const p = src ? plan([...avail, src]) : best;
       const fixes = colorsOf(l, identity).filter((c) => wanted.has(c)).length;
-      const key = p.value * 100 + (entersTapped(l) && p.used === best.used ? 30 : 0) + fixes * 10 + (isFetch(l) ? 1 : 0);
+      // A land in exile goes before one from hand: the one in hand keeps, the exiled one expires.
+      const key = p.value * 100 + (fromExile(l.name) ? 50 : 0) + (entersTapped(l) && p.used === best.used ? 30 : 0) + fixes * 10 + (isFetch(l) ? 1 : 0);
       if (key > bestKey) {
         bestKey = key;
         pick = l;
@@ -457,7 +468,9 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     const extra = played + landPicks.length > 0 ? `Your ${ordinal(played + landPicks.length + 1)} land this turn (${extraFrom.join(", ") || "extra land plays"}). ` : "";
     const why =
       extra +
-      (entersTapped(pick)
+      (fromExile(pick.name)
+        ? `Play ${pick.name} from exile: you can only play it for a limited time${handLands.length ? ", and the land in your hand keeps" : ""}.`
+        : entersTapped(pick)
         ? `${pick.name} enters tapped, so play it on a turn you don't need all your mana.`
         : pickPlan.used > best.used
           ? `${pick.name} gives the mana for this turn's plays.`
@@ -533,7 +546,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
   const spareLands = [...handLands];
   for (const { c } of [...landPicks, ...afterLands]) {
     const i = spareLands.indexOf(c);
-    if (i >= 0 && !fromTop(c.name)) spareLands.splice(i, 1);
+    if (i >= 0 && !fromTop(c.name) && !fromExile(c.name)) spareLands.splice(i, 1);
   }
   const spare = retraceDiscards(spareLands, input.battlefield.map((p) => p.name), best.picks, cards, identity);
   let k = 0;
@@ -546,7 +559,8 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
     const why = isRitual(p.c)
       ? `${p.c.name}'s mana pays for ${best.picks.filter((q) => !isRitual(q.c)).map((q) => q.c.name).join(" and ")} this turn: cast it right before them (the mana is gone at the end of the step).`
       : WHY[p.kind](p.c.name, input.turn);
-    return { name: p.c.name, why: why + xNote, ...(p.c.manaCost.includes("{X}") ? { x: best.x } : {}), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}) };
+    const exileNote = !p.fromCommand && fromExile(p.c.name) ? " It's in exile and won't stay playable for long, so use it now." : "";
+    return { name: p.c.name, why: why + xNote + exileNote, ...(p.c.manaCost.includes("{X}") ? { x: best.x } : {}), ...(p.fromCommand ? { fromCommand: true } : {}), ...(!p.fromCommand && fromTop(p.c.name) ? { fromTop: true } : {}), ...(!p.fromCommand && fromExile(p.c.name) ? { fromExile: true } : {}) };
   });
   const chosen = new Set(best.picks.map((p) => p.c.name));
   const hold = spells
@@ -578,8 +592,9 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
 
   const parts: string[] = [];
   const TOP = " from the top of your library";
-  const landNames = (ls: Array<{ c: AdviceCard }>) => ls.map(({ c }) => `${c.name}${fromTop(c.name) ? TOP : ""}`).join(" and ");
-  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.x !== undefined ? ` (X=${c.x})` : ""}${c.fromTop ? TOP : c.fromGrave ? ` from your graveyard (discard ${c.discard ?? "a land"})` : ""}`).join(", then ")}`;
+  const EXILE = " from exile";
+  const landNames = (ls: Array<{ c: AdviceCard }>) => ls.map(({ c }) => `${c.name}${fromTop(c.name) ? TOP : fromExile(c.name) ? EXILE : ""}`).join(" and ");
+  const castText = (cs: typeof casts) => `cast ${cs.map((c) => `${c.name}${c.x !== undefined ? ` (X=${c.x})` : ""}${c.fromTop ? TOP : c.fromExile ? EXILE : c.fromGrave ? ` from your graveyard (discard ${c.discard ?? "a land"})` : ""}`).join(", then ")}`;
   if (landfallFirst && landPicks.length) {
     const k = casts.findIndex((c) => c.name === landfallFirst) + 1;
     parts.push(castText(casts.slice(0, k)));
@@ -597,7 +612,7 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       : hand.length
         ? "No good play this turn: pass and keep your cards."
         : "Your hand is empty: pass the turn.";
-  const asLand = ({ c, why }: { c: AdviceCard; why: string }, after?: boolean) => ({ name: c.name, why, ...(fromTop(c.name) ? { fromTop: true } : {}), ...(after ? { afterCasts: true } : {}), ...(!after && landfallFirst ? { afterCast: landfallFirst } : {}) });
+  const asLand = ({ c, why }: { c: AdviceCard; why: string }, after?: boolean) => ({ name: c.name, why, ...(fromTop(c.name) ? { fromTop: true } : {}), ...(fromExile(c.name) ? { fromExile: true } : {}), ...(after ? { afterCasts: true } : {}), ...(!after && landfallFirst ? { afterCast: landfallFirst } : {}) });
   const allLands = [...landPicks.map((l) => asLand(l)), ...afterLands.map((l) => asLand(l, true))];
   return { land: allLands[0], lands: allLands, casts, hold, waiting, manaAvailable, manaUsed: best.used, tap, summary };
 }
