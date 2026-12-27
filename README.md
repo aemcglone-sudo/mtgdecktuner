@@ -693,6 +693,11 @@ sure the app is; runs under 16 games are flagged as a small sample.
   targeted measurement. Hover for numbers; *Show table* for the values.
 - **Versions list** with the cards out and in, what the swaps aimed to fix, and *Go back to vN* (the current list is
   saved first). Without a benchmark yet, earlier runs are grouped by version as a rough guide (different tables).
+- **Your games.** Every game you play yourself counts toward the version of the list you played: at the table
+  against the computer (wins, average finish, how you went out: commander damage, life, conceding…) and in the
+  play tester (the turn the goldfish died, average and fastest). They're shown apart from the simulations, since you
+  play differently from Forge's computer players, and in each version's entry. Games stopped before they're decided
+  (you're still in and no one has won) aren't counted.
 
 ### Which version is better? (deck page → Versions)
 

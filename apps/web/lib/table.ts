@@ -10,6 +10,7 @@ import { analyze } from "./analyze";
 import { forgeStatus } from "./forge";
 import { imagesFor } from "./simReport";
 import { TableLog } from "./tableLog";
+import { PlayTracker, savePlayedGame, type PlayedGame } from "./playedGames";
 import { currentVersion } from "./version";
 
 /**
@@ -155,6 +156,8 @@ interface Session extends TableInfo {
   dir: string;
   /** The game's log file (data/game-logs), for looking into problems afterwards. */
   log?: TableLog;
+  /** Your result, saved to the deck's played games (play mode only). */
+  tracker?: PlayTracker;
 }
 
 const g = globalThis as unknown as { __ctTables?: Map<number, Session>; __ctTableSeq?: number };
@@ -266,6 +269,20 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     /* no log is better than no game */
   }
 
+  if (session.mode === "play") {
+    const mine = getDeck(getDb(), opts.deckIds[0]!);
+    if (mine)
+      session.tracker = new PlayTracker({ deckId: mine.id, deckUpdatedAt: mine.updatedAt, goldfish: !!opts.goldfish, opponents: seats.slice(1).map((x) => x.name), startedAt: session.startedAt });
+  }
+  const record = (r: PlayedGame | undefined) => {
+    if (!r) return;
+    try {
+      savePlayedGame(r);
+    } catch {
+      /* the game matters more than its record */
+    }
+  };
+
   const java = process.env.FORGE_JAVA || "java";
   const mem = process.env.FORGE_MEMORY || "3g";
   const child = spawn(
@@ -293,6 +310,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       session.log?.fromForge(msg);
       if (msg.type === "state") {
         session.state = msg as unknown as TableState;
+        record(session.tracker?.onState(session.state));
         if (session.status !== "running") {
           session.status = "running";
           session.message = undefined;
@@ -316,6 +334,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
         broadcast(session, "notice", msg);
       } else if (msg.type === "seat") {
         session.you = msg.player;
+        if (msg.player != null) session.tracker?.seat(msg.player);
         broadcast(session, "info", publicInfo(session));
       } else if (msg.type === "status") {
         session.message = msg.message;
@@ -323,6 +342,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       } else if (msg.type === "finished") {
         session.status = "finished";
         session.winner = msg.winner ?? null;
+        record(session.tracker?.onFinished(session.winner));
         broadcast(session, "info", publicInfo(session));
       } else if (msg.type === "error") {
         session.status = "failed";

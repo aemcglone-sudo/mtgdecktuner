@@ -23,6 +23,7 @@ import { opponentPool, pickTable } from "./randomTable";
 import { allSuggestions } from "./tune";
 import { winStylesNow } from "./winStyles";
 import { getVersion, listVersions, saveVersion } from "./versions";
+import { type PlayedSummary, playedGames, summarizePlayed } from "./playedGames";
 
 /**
  * A deck's benchmark (a fixed table it plays after every change) and its progress across versions:
@@ -108,6 +109,8 @@ export interface Progress {
   /** Benchmark runs on an earlier table, left out. */
   otherTableRuns: number;
   running?: { id: number; games: number; of: number };
+  /** Games you played yourself with the deck (table and play tester), by version. */
+  played: PlayedSummary[];
 }
 
 const front = (n: string) => n.split(" // ")[0]!.trim().toLowerCase();
@@ -210,6 +213,7 @@ export function deckProgress(deckId: number): Progress | undefined {
     versions,
     fairShare: 1 / Math.max(2, (b?.opponents.length ?? 3) + 1),
     otherTableRuns,
+    played: summarizePlayed(playedGames(deckId), new Map(versions.map((v) => [v.key, v.label])), deck.updatedAt),
     ...(runningRun ? { running: { id: runningRun.id, games: runningRun.games.length, of: runningRun.request.games } } : {}),
   };
 }

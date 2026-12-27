@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { type ChangeVerdict, type MetricComparison, type MetricId, METRICS } from "@commander-tuner/core";
 import type { Progress, VersionPoint } from "@/lib/progress";
+import type { PlayedSummary } from "@/lib/playedGames";
 import { fetchJson } from "./fetchJson";
 import { VersionChart } from "./VersionChart";
 import { WinRadar, combineProfiles } from "./WinRadar";
@@ -206,6 +207,8 @@ export function ProgressPanel({ deckId, onRestored }: { deckId: string; onRestor
         {error && <p className="text-sm text-[var(--bad)]">{error}</p>}
       </section>
 
+      <YourGames played={p.played} />
+
       {p.source === "all-runs" && (
         <p className="rounded-lg border-l-4 border-[var(--warn)] bg-[var(--panel-2)] px-3 py-2 text-sm">
           <span className="font-semibold">These versions played different tables,</span> so the charts below are only a rough guide: a version that faced weaker
@@ -213,7 +216,7 @@ export function ProgressPanel({ deckId, onRestored }: { deckId: string; onRestor
         </p>
       )}
 
-      {vs.length === 0 && <p className={`${panel} p-4 text-sm text-[var(--muted)]`}>No games yet. Benchmark this version to start tracking.</p>}
+      {vs.length === 0 && <p className={`${panel} p-4 text-sm text-[var(--muted)]`}>No simulated games yet. Benchmark this version to start tracking.</p>}
 
       {(step || overall) && (
         <section className={`grid gap-3 ${step && overall ? "md:grid-cols-2" : ""}`}>
@@ -304,6 +307,10 @@ export function ProgressPanel({ deckId, onRestored }: { deckId: string; onRestor
                   ) : (
                     <p className="mt-1 text-sm text-[var(--muted)]">Starting point.</p>
                   )}
+                  {(() => {
+                    const mine = p.played.find((x) => x.key === v.key);
+                    return mine ? <p className="text-xs">You: {playedLine(mine)}</p> : null;
+                  })()}
                   {v.fixes.length > 0 && <p className="text-xs text-[var(--muted)]">Swaps aimed to fix: {v.fixes.join(" · ")}</p>}
                   {win && <p className="text-xs text-[var(--muted)]">Win rate vs previous: {VERDICT[win.verdict].word.toLowerCase()} (luck alone: {Math.round(win.p * 100)}% of the time).</p>}
                   {!v.current && v.versionId && (
@@ -318,6 +325,64 @@ export function ProgressPanel({ deckId, onRestored }: { deckId: string; onRestor
         </section>
       )}
     </div>
+  );
+}
+
+const turnOf = (n: number) => (Math.round(n * 10) / 10).toString();
+
+/** "won 2 of 5 at the table (average place 2.4) · play tester: killed the goldfish on turn 7.5 on average" */
+function playedLine(v: PlayedSummary): string {
+  const parts: string[] = [];
+  if (v.table.games)
+    parts.push(`won ${v.table.wins} of ${v.table.games} at the table${v.table.avgPlace !== undefined && v.table.games > v.table.wins ? ` (average finish ${turnOf(v.table.avgPlace)} of ${v.table.players})` : ""}`);
+  if (v.goldfish.games)
+    parts.push(
+      v.goldfish.kills
+        ? `play tester: goldfish dead by your turn ${turnOf(v.goldfish.avgKillTurn!)} on average (fastest ${v.goldfish.fastest}), ${v.goldfish.kills} of ${v.goldfish.games} games`
+        : `play tester: ${v.goldfish.games} ${v.goldfish.games === 1 ? "game" : "games"}, goldfish never killed`,
+    );
+  return parts.join(" · ");
+}
+
+/** Your own games with the deck, version by version: kept apart from the simulations, since you play differently from Forge's computer players. */
+function YourGames({ played }: { played: PlayedSummary[] }) {
+  const table = played.reduce((a, v) => ({ games: a.games + v.table.games, wins: a.wins + v.table.wins }), { games: 0, wins: 0 });
+  return (
+    <section className={`${panel} p-4 space-y-2`}>
+      <div>
+        <h3 className="font-semibold">Your games</h3>
+        <p className="text-sm text-[var(--muted)]">
+          Games you play yourself at the table and in the play tester, by version of the list. They&apos;re kept apart from the simulations, since you play
+          differently from Forge&apos;s computer players. Games you stop before they&apos;re decided aren&apos;t counted.
+        </p>
+      </div>
+      {!played.length ? (
+        <p className="text-sm">No games yet. Play the deck at the table (Play in the menu) or in the Play tester, and every decided game shows up here.</p>
+      ) : (
+        <>
+          {table.games > 0 && (
+            <p className="text-sm">
+              In all: won <span className="font-semibold tabular-nums">{table.wins} of {table.games}</span> at the table ({pctOf(table.wins / table.games)}).
+            </p>
+          )}
+          <ol className="space-y-2">
+            {[...played].reverse().map((v) => (
+              <li key={v.key} className="rounded-lg border border-[var(--line)] p-2 text-sm">
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="font-display font-bold">{v.label}{v.current ? " (now)" : ""}</span>
+                  <span>{playedLine(v)}</span>
+                </div>
+                {v.table.how.length > 0 && (
+                  <p className="text-xs text-[var(--muted)]">
+                    How you went out: {v.table.how.map((h) => `${h.how}${h.n > 1 ? ` (${h.n}×)` : ""}`).join(" · ")}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }
 

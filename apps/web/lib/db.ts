@@ -122,6 +122,12 @@ CREATE TABLE IF NOT EXISTS sim_win_styles (
   games      INTEGER NOT NULL,
   json       TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS played_games (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  deck_id    INTEGER NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  json       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS app_settings (
   key        TEXT PRIMARY KEY,
   value      TEXT NOT NULL
