@@ -13,10 +13,12 @@ describe("TableLog", () => {
     log.fromForge(state(22, []));
     log.fromForge(state(16, ["Ygra paid {2} to attack You with 1 creature (Ghostly Prison)."]));
     log.fromForge(state(16, ["Ygra paid {2} to attack You with 1 creature (Ghostly Prison).", "You lost the game: took 21 combat damage from Ygra, Eater of All (21 from one commander is lethal)."], true));
+    log.fromPage([{ kind: "coach", message: "Turn 16: cast Bog Knight" }]);
     const events = readFileSync(join(logDir(), log.name), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     const life = events.filter((e) => e.ev === "life");
     const game = events.filter((e) => e.ev === "game");
     expect(life).toHaveLength(2);
+    expect(events.find((e) => e.ev === "coach")?.message).toBe("Turn 16: cast Bog Knight");
     expect(game.map((e) => e.text)).toEqual([expect.stringMatching(/paid \{2\}/), expect.stringMatching(/lost the game: took 21/)]);
   });
 });

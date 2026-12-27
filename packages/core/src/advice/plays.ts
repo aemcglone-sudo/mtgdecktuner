@@ -378,6 +378,12 @@ export function recommendPlays(input: AdviceInput, cards: Map<string, AdviceCard
       // Rocks are cast first and then add their mana.
       // Rituals only on top of something else: on their own they waste a card.
       if (picks.every((p) => isRitual(p.c))) continue;
+      // …and only when its mana is needed for a spell that isn't ramp: a card spent to get a Signet out a turn early is a bad trade.
+      if (picks.some((p) => isRitual(p.c))) {
+        const payoff = picks.filter((p) => !isRitual(p.c) && p.kind !== "ramp");
+        if (!payoff.length) continue;
+        if (!payoff.some((p) => p.cost.x) && canPay(payoff.reduce((t, p) => addCost(t, p.cost), { generic: 0, pips: {}, hybrid: [] } as Cost), sources)) continue;
+      }
       const first = (c: AdviceCard) => Number(fastRock(c) || isRitual(c));
       const ordered = [...picks].sort((a, b) => first(b.c) - first(a.c) || costTotal(a.cost) - costTotal(b.cost));
       let avail = sources.slice();

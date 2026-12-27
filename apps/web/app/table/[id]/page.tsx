@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, use, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { groupTokens, idleTrigger } from "@/lib/stackRules";
@@ -508,7 +508,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .then((r) => r.json())
       .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4))));
   const playing = info?.mode === "play";
-  usePageLog(id, playing);
+  const notePage = usePageLog(id, playing);
   // Play advice for your main phase, from your deck's card data.
   const [hints, setHints] = useHints();
   pausedRef.current = !!info?.paused;
@@ -565,6 +565,15 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       deckData.identity,
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  const lastAdvice = useRef("");
+  useEffect(() => {
+    if (!advice || !hints || !state) return;
+    const me = state.players.find((p) => p.id === info?.you);
+    const text = `Turn ${state.turn}: ${advice.summary}${advice.casts.length ? ` [casts: ${advice.casts.map((c) => c.name).join(", ")}]` : ""} [hand: ${me?.hand.map((c) => c.name).join(", ") ?? "?"}] [mana: ${advice.manaAvailable}]`;
+    if (text === lastAdvice.current) return;
+    lastAdvice.current = text;
+    notePage(text);
+  }, [advice, hints, state, info?.you, notePage]);
   // The deck's game plan: open at the start of the game, folded to one line after your first turn.
   const plan = useGamePlan(deckId, deckData?.entries, deckData?.audit);
   // Folded to one line: the decision in front of you comes first, and the board must stay in view. Open it to read.
@@ -983,6 +992,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const passAct = (a: TableAction) => {
     if (unspent && !passCheck && (a.kind === "endturn" || (a.kind === "ok" && unspent.main2))) {
       setPassCheck({ action: a, text: unspent.text });
+      notePage(`Pass check: ${unspent.text}`);
       return;
     }
     setPassCheck(null);
@@ -2258,9 +2268,10 @@ function CombatLabel({ card }: { card: TableCard }) {
  * 250 ms ran late, which works in every browser) and script errors. Sent in batches every few seconds.
  */
 function usePageLog(id: string, on: boolean) {
+  const queueRef = useRef<Array<{ kind: string; ms?: number; message?: string; at: number }>>([]);
   useEffect(() => {
     if (!on) return;
-    const queue: Array<{ kind: string; ms?: number; message?: string; at: number }> = [];
+    const queue = queueRef.current;
     let last = performance.now();
     const tick = setInterval(() => {
       const now = performance.now();
@@ -2288,6 +2299,10 @@ function usePageLog(id: string, on: boolean) {
       window.removeEventListener("unhandledrejection", onRejection);
     };
   }, [id, on]);
+  // What the Coach showed, so a game's log says what it advised as well as what you clicked.
+  return useCallback((message: string) => {
+    if (on) queueRef.current.push({ kind: "coach", message, at: Date.now() });
+  }, [on]);
 }
 
 function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "sm" | "md" | "lg" | "xl"; fly?: boolean }) {

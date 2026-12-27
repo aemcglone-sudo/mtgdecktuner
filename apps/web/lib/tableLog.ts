@@ -190,6 +190,7 @@ export class TableLog {
     for (const e of events.slice(0, 50)) {
       if (e.kind === "freeze") this.write("page-freeze", { ms: Math.round(Number(e.ms) || 0), ago: Math.round(Number(e.ago) || 0) });
       else if (e.kind === "error") this.write("page-error", { message: String(e.message ?? "").slice(0, 500) });
+      else if (e.kind === "coach") this.write("coach", { message: String(e.message ?? "").slice(0, 1500) });
     }
   }
 

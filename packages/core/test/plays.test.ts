@@ -251,6 +251,8 @@ describe("rituals", () => {
     C("Dark Ritual", "{B}", "Instant", { producedMana: ["B"], oracleText: "Add {B}{B}{B}.", roles: ["ramp"] }),
     C("Phyrexian Arena", "{1}{B}{B}", "Enchantment", { roles: ["draw"] }),
     C("Doom Whisperer", "{3}{B}{B}", "Creature — Nightmare Demon"),
+    C("Arcane Signet", "{2}", "Artifact", { producedMana: ["B"], oracleText: "{T}: Add one mana of any color in your commander's color identity.", roles: ["ramp"] }),
+    C("Bog Knight", "{2}{B}{B}", "Creature — Human Knight"),
   ])
     r.set(c.name, c);
   const field = (n: number) => Array.from({ length: n }, () => ({ name: "Swamp", tapped: false }));
@@ -268,6 +270,12 @@ describe("rituals", () => {
   it("doesn't count it as ramp when judging an opening hand", () => {
     const k = adviseKeep({ hand: ["Swamp", "Swamp", "Dark Ritual", "Doom Whisperer", "Phyrexian Arena", "Doom Whisperer", "Phyrexian Arena"], library: [], command: [], mulligans: 0 }, r, ["B"]);
     expect(JSON.stringify(k)).not.toMatch(/Dark Ritual for mana/);
+  });
+  it("doesn't spend a ritual just to get a mana rock out early", () => {
+    // 5 lands: the 4-drop fits without it; the ritual would only add Arcane Signet.
+    const a = recommendPlays({ turn: 16, hand: ["Dark Ritual", "Arcane Signet"], battlefield: field(5), command: [{ name: "Bog Knight", casts: 0 }], landPlayed: true }, r, ["B"]);
+    expect(a.casts.map((c) => c.name)).not.toContain("Dark Ritual");
+    expect(a.casts.map((c) => c.name)).toContain("Bog Knight");
   });
   it("skips it when the spell is castable without it", () => {
     const a = recommendPlays({ turn: 3, hand: ["Dark Ritual", "Phyrexian Arena"], battlefield: field(3), command: [], landPlayed: true }, r, ["B"]);
