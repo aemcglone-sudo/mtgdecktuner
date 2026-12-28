@@ -82,7 +82,8 @@ export class TableLog {
 
   /** A message from the bridge (Forge's side). */
   private vitals = new Map<number, string>();
-  private noted = new Set<string>();
+  /** Forge's game log as last sent (its newest 60 lines), to write only the lines added since. */
+  private seen: string[] = [];
 
   fromForge(msg: { type: string; [k: string]: unknown }) {
     switch (msg.type) {
@@ -111,10 +112,9 @@ export class TableLog {
             if (was !== undefined) this.write("life", { p: p.id, name: p.name, life: p.life, poison: p.poison || undefined, lost: p.lost || undefined });
           }
         }
-        for (const l of s2.log ?? []) if (/ lost the game: | paid .* to attack /.test(l) && !this.noted.has(l)) {
-          this.noted.add(l);
-          this.write("game", { text: l });
-        }
+        // Every new line of Forge's game log, for every player: casts, land plays, attacks, triggers, losses.
+        for (const l of newLines(this.seen, s2.log ?? [])) this.write("game", { text: l });
+        this.seen = s2.log ?? this.seen;
         this.answered("state");
         break;
       }
@@ -232,4 +232,17 @@ export function readLog(name: string): string | undefined {
   if (!LOG_NAME.test(name)) return undefined;
   const f = join(logDir(), name);
   return existsSync(f) ? readFileSync(f, "utf8") : undefined;
+}
+
+/**
+ * The lines of a game-log window that weren't in the previous window: the window slides, so find where the old
+ * one's end overlaps the new one's start. Matching by position, not text, keeps a repeated line ("Rocco played Forest").
+ */
+export function newLines(prev: string[], cur: string[]): string[] {
+  for (let k = Math.min(prev.length, cur.length); k > 0; k--) {
+    let same = true;
+    for (let i = 0; i < k && same; i++) same = prev[prev.length - k + i] === cur[i];
+    if (same) return cur.slice(k);
+  }
+  return cur;
 }

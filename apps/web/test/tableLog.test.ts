@@ -21,4 +21,13 @@ describe("TableLog", () => {
     expect(events.find((e) => e.ev === "coach")?.message).toBe("Turn 16: cast Bog Knight");
     expect(game.map((e) => e.text)).toEqual([expect.stringMatching(/paid \{2\}/), expect.stringMatching(/lost the game: took 21/)]);
   });
+
+  it("writes only the lines a sliding game-log window adds, repeats included", async () => {
+    const { newLines } = await import("../lib/tableLog");
+    expect(newLines([], ["a", "b"])).toEqual(["a", "b"]);
+    expect(newLines(["a", "b"], ["a", "b", "c"])).toEqual(["c"]);
+    expect(newLines(["a", "b", "c"], ["b", "c", "d"])).toEqual(["d"]);
+    expect(newLines(["x", "Rocco played Forest."], ["x", "Rocco played Forest.", "Rocco played Forest."])).toEqual(["Rocco played Forest."]);
+    expect(newLines(["a", "b"], ["a", "b"])).toEqual([]);
+  });
 });

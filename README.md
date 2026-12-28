@@ -349,7 +349,8 @@ on** checkbox (remembered in this browser).
 - **Game logs** (Games page → Game logs): every game on the table writes a log, one JSON line per event: your clicks
   and buttons, what Forge asked for, how long Forge took to answer (`reply`, when 0.5 s or more), clicks Forge never
   answered and what it was waiting for instead (`no-reply`), each turn and phase with hand, battlefield and library
-  sizes and the state's size, questions, warnings, Java errors, and moments the page itself froze (`page-freeze`).
+  sizes and the state's size, every line of Forge's own game log for all players (`game`: "Rocco cast Rocco, Street
+  Chef", "Rocco played Plateau", attacks, triggers, losses), questions, warnings, Java errors, and moments the page itself froze (`page-freeze`).
   Saved in `data/game-logs` (never in git; the newest 100 kept, 25 MB each at most). Download one with
   **Download log** to send in a game that hung or misbehaved.
 - **Rituals** (Dark Ritual, Cabal Ritual): the Coach suggests one only when its mana lets you cast something you
