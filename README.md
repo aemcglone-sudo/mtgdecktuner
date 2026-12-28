@@ -81,7 +81,12 @@ Refresh them with `npm run fixtures -w @commander-tuner/core`.
 
 - **My decks** (home page) lists your decks with commander, bracket and last simulation result. Search, rename, delete one
   deck or tick several and delete them together. Deleting a deck also deletes its versions, suggestions and the simulation
-  runs it started.
+  runs it started. Each tile shows the bracket the list **measures** (Game Changers, combos, extra turns, land
+  denial; amber with "target N" when it differs from the bracket you set) and its **play style** in players' words:
+  Landfall, Artifacts, Aristocrats, Spellslinger, Storm, Tokens, +1/+1 Counters, Graveyard, Voltron, Lifegain, Blink,
+  Enchantress, Superfriends, Mill, Treasure, Wheels, a tribe ("Elves tribal"), or Goodstuff when nothing stands out.
+  The style comes from the cards: the theme most of them share, with the commander counting most (hover the label for
+  the cards). New decks are measured in the background and fill in after a few seconds.
 - Every deck needs a **distinct name**: Import and Build ask for one, and a name you already use is refused (ignoring case).
 - **Import from a Moxfield link:** paste a public deck's link (`moxfield.com/decks/…`) into *From a Moxfield link* (or
   into the decklist box) and the app fills in the commander(s), the other cards and the deck name. Companion,

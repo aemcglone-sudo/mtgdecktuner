@@ -6,6 +6,7 @@ import { saveVersion } from "@/lib/versions";
 import { getScryfall } from "@/lib/scryfall";
 import { latestSuggestion } from "@/lib/tune";
 import type { Card } from "@commander-tuner/core";
+import { cachedMeasure, measureFailed, measureInBackground } from "@/lib/deckMeasure";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,11 @@ export const runtime = "nodejs";
 export function GET() {
   const sims = listSims(undefined, 200);
   const cache = getScryfall().cache;
+  const missing: number[] = [];
   const decks = listDecks(getDb()).map((d) => {
+    // Measured bracket and play style for your decks' tiles; unmeasured ones are measured in the background.
+    const m = d.gauntlet ? undefined : cachedMeasure(d.id, d.updatedAt);
+    if (!d.gauntlet && !m?.style && !measureFailed(d.id, d.updatedAt)) missing.push(d.id);
     // Commander art and colors for the deck tile, from cached Scryfall data.
     const cmd = (d.commanders ?? []).map((n) => {
       try {
@@ -35,9 +40,10 @@ export function GET() {
         break;
       }
     }
-    return { ...d, art, colors, pendingSwaps, ...(lastSim ? { lastSim } : {}) };
+    return { ...d, art, colors, pendingSwaps, ...(lastSim ? { lastSim } : {}), ...(m?.style ? { measured: { bracket: m.bracket, style: m.style } } : {}) };
   });
-  return NextResponse.json({ decks });
+  if (missing.length) measureInBackground(missing);
+  return NextResponse.json({ decks, measuring: missing.length });
 }
 
 export async function POST(req: Request) {

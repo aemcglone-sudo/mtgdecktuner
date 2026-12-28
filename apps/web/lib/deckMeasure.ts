@@ -1,4 +1,4 @@
-import { measureBracket } from "@commander-tuner/core";
+import { deckStyle, measureBracket } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { analysisJob } from "./jobs";
@@ -14,6 +14,8 @@ export interface DeckMeasure {
   /** Every card was verified (decks with unverified cards can't be simulated). */
   verified: boolean;
   commanders: string[];
+  /** Play style in players' words ("Landfall", "Aristocrats", "Elves tribal"), with a few cards that show it. */
+  style?: { label: string; cards: string[] };
 }
 
 export function cachedMeasure(deckId: number, updatedAt: string): DeckMeasure | undefined {
@@ -25,12 +27,14 @@ export async function measureDeck(deckId: number): Promise<DeckMeasure | undefin
   const deck = getDeck(getDb(), deckId);
   if (!deck) return undefined;
   const hit = cachedMeasure(deckId, deck.updatedAt);
-  if (hit) return hit;
+  // A measure from before play styles existed is measured again (only your decks' tiles ask for that).
+  if (hit?.style) return hit;
   const a = await analysisJob(deck).promise;
   const m: DeckMeasure = {
     bracket: measureBracket(a.audit).bracket,
     verified: a.entries.every((e) => !!e.card),
     commanders: a.entries.filter((e) => e.isCommander && e.card).map((e) => e.card!.name),
+    style: deckStyle(a.entries),
   };
   getDb().prepare("INSERT OR REPLACE INTO deck_measures (deck_id, updated_at, json) VALUES (?, ?, ?)").run(deckId, deck.updatedAt, JSON.stringify(m));
   return m;

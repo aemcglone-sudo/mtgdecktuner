@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BRACKET_PRESETS } from "@commander-tuner/core";
 import { fetchJson } from "@/components/fetchJson";
@@ -18,9 +18,24 @@ interface DeckItem {
   colors?: string[];
   pendingSwaps?: number;
   lastSim?: { id: number; games: number; wins: number; players: number; at: string };
+  /** Measured from the list: bracket 2 (1–2), 3 or 4 (4+), and the play style. */
+  measured?: { bracket: number; style?: { label: string; cards: string[] } };
 }
 
-const bracketShort = (id?: string) => `B${(BRACKET_PRESETS.find((p) => p.id === id) ?? BRACKET_PRESETS.find((p) => p.id === "bracket-3"))?.bracket}`;
+const target = (id?: string) => (BRACKET_PRESETS.find((p) => p.id === id) ?? BRACKET_PRESETS.find((p) => p.id === "bracket-3"))!.bracket;
+const measuredLabel = (b: number) => (b >= 4 ? "Bracket 4+" : b === 3 ? "Bracket 3" : "Bracket 1–2");
+/** The bracket chip: what the list measures, with your target in the tooltip (and the chip, when they differ). */
+function bracketChip(d: DeckItem): { text: string; title: string; off: boolean } {
+  const t = target(d.bracketId);
+  if (!d.measured) return { text: `Bracket ${t}`, title: `Your target: Bracket ${t}. Measuring the list…`, off: false };
+  const b = d.measured.bracket;
+  const fits = b >= 4 ? t >= 4 : b === 3 ? t === 3 : t <= 2;
+  return {
+    text: fits ? measuredLabel(b) : `${measuredLabel(b)} (target ${t})`,
+    title: `The list measures ${measuredLabel(b)} by Game Changers, combos, extra turns and land denial. Your target: Bracket ${t}.`,
+    off: !fits,
+  };
+}
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /** Your decks as tiles with commander art, latest result and next step. Gauntlet decks live on the Gauntlet page. */
@@ -32,9 +47,14 @@ export default function DecksPage() {
   const [renaming, setRenaming] = useState<{ id: number; value: string; error?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const tries = useRef(0);
   const load = () =>
-    fetchJson<{ decks: DeckItem[] }>("/api/decks")
-      .then((j) => setAll(j.decks))
+    fetchJson<{ decks: DeckItem[]; measuring?: number }>("/api/decks")
+      .then((j) => {
+        setAll(j.decks);
+        // Decks still being measured (bracket and style): look again in a few seconds, for a few minutes at most.
+        if (j.measuring && tries.current++ < 60) setTimeout(() => void load(), 5000);
+      })
       .catch((e: Error) => setError(e.message));
   useEffect(() => {
     void load();
@@ -180,7 +200,15 @@ export default function DecksPage() {
                   ) : (
                     <div className="flex items-start gap-2">
                       <Link href={`/decks/${d.id}`} className="font-display min-w-0 flex-1 text-lg font-bold leading-snug hover:underline">{d.name}</Link>
-                      <span className="mt-1 rounded border border-[var(--line)] px-1.5 text-xs text-[var(--muted)]">{bracketShort(d.bracketId)}</span>
+                      {(() => {
+                        const chip = bracketChip(d);
+                        return <span title={chip.title} className={`mt-1 shrink-0 rounded border px-1.5 text-xs ${chip.off ? "border-[var(--warn)] text-[var(--warn)]" : "border-[var(--line)] text-[var(--muted)]"}`}>{chip.text}</span>;
+                      })()}
+                    </div>
+                  )}
+                  {d.measured?.style && (
+                    <div>
+                      <span title={`Play style, from the cards: ${d.measured.style.cards.join(", ")}`} className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink)]">{d.measured.style.label}</span>
                     </div>
                   )}
                   <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
