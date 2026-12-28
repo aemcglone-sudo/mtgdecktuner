@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ROLES, ROLE_LABELS, type Role, describePredicate } from "@commander-tuner/core";
@@ -171,8 +171,12 @@ export default function DeckReportPage() {
   const [listText, setListText] = useState<string | null>(null);
 
   const [progress, setProgress] = useState<{ pct: number; stage: string }>({ pct: 0, stage: "Starting" });
+  // Each load gets a number; only the newest one may update the page (accepting swaps quickly starts several).
+  const loadSeq = useRef(0);
   const load = useCallback(
     async (patch?: { text?: string; name?: string; settings?: Partial<StoredSettings> }) => {
+      const seq = ++loadSeq.current;
+      const latest = () => seq === loadSeq.current;
       setBusy(true);
       setProgress({ pct: 0, stage: "Starting" });
       try {
@@ -182,7 +186,8 @@ export default function DeckReportPage() {
           body: patch ? JSON.stringify(patch) : undefined,
         });
         if (!res.body || !(res.headers.get("content-type") ?? "").includes("ndjson")) {
-          setData((await res.json()) as DeckResponse);
+          const j = (await res.json()) as DeckResponse;
+          if (latest()) setData(j);
           return;
         }
         // Progress lines arrive as the server works; the last line is the result.
@@ -199,14 +204,15 @@ export default function DeckReportPage() {
             buf = buf.slice(nl + 1);
             if (!line) continue;
             const msg = JSON.parse(line) as { type: string; pct?: number; stage?: string } & DeckResponse;
+            if (!latest()) continue;
             if (msg.type === "progress") setProgress({ pct: msg.pct ?? 0, stage: msg.stage ?? "" });
             else if (msg.type === "result") setData(msg);
           }
         }
       } catch (e) {
-        setData((d) => (d ? d : ({ error: (e as Error).message } as DeckResponse)));
+        if (latest()) setData((d) => (d ? d : ({ error: (e as Error).message } as DeckResponse)));
       } finally {
-        setBusy(false);
+        if (latest()) setBusy(false);
       }
     },
     [id],
@@ -279,8 +285,18 @@ export default function DeckReportPage() {
       setGenerating(false);
     }
   }, [id, model, simId]);
+  // Decisions go to the server one at a time, in click order, so a slower reply can't undo a newer one.
+  const decideQueue = useRef<Promise<unknown>>(Promise.resolve());
   const decide = useCallback(
-    async (swap: StoredSwap, action: "accept" | "reject" | "undo") => {
+    (swap: StoredSwap, action: "accept" | "reject" | "undo") => {
+      const run = decideQueue.current.then(() => decideNow(swap, action));
+      decideQueue.current = run.catch(() => {});
+      return run;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [id, suggestion, load],
+  );
+  const decideNow = async (swap: StoredSwap, action: "accept" | "reject" | "undo") => {
       if (!suggestion) return;
       setBusySwap(swap.id);
       setSgError(null);
@@ -290,18 +306,17 @@ export default function DeckReportPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ suggestionId: suggestion.id, swapId: swap.id, action }),
         });
-        const j = (await res.json()) as { suggestion?: Suggestion; error?: string };
-        if (!res.ok || !j.suggestion) throw new Error(j.error ?? `HTTP ${res.status}`);
+        const j = (await res.json().catch(() => ({}))) as { suggestion?: Suggestion; error?: string };
+        if (!res.ok || !j.suggestion) throw new Error(j.error ?? `Couldn't save that (HTTP ${res.status}). Try again.`);
         setSuggestion(j.suggestion);
-        if (action !== "reject") await load(); // the list changed: re-audit
+        // The list changed: re-audit in the background. The button is free at once; "Before → after" shows it updating.
+        if (action !== "reject") void load();
       } catch (e) {
         setSgError((e as Error).message);
       } finally {
         setBusySwap(null);
       }
-    },
-    [id, suggestion, load],
-  );
+  };
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (data) return;
