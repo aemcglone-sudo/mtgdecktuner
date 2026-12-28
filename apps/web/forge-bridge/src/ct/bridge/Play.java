@@ -24,6 +24,10 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.util.GuiDisplayUtil;
 import forge.util.MyRandom;
+import forge.LobbyPlayer;
+import forge.ai.LobbyPlayerAi;
+import forge.ai.PlayerControllerAi;
+import forge.game.GameLogEntryType;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -83,10 +87,14 @@ public final class Play {
                 rp.setPlayer(new CasualHuman("You"));
                 you = rp;
             } else {
-                rp.setPlayer(GamePlayerUtil.createAiPlayer(d.getName(), i - 2));
+                LobbyPlayerAi base = (LobbyPlayerAi) GamePlayerUtil.createAiPlayer(d.getName(), i - 2);
+                DiceAi ai = new DiceAi(d.getName());
+                ai.setAiProfile(base.getAiProfile());
+                rp.setPlayer(ai);
             }
             players.add(rp);
         }
+        rollForFirst(players);
 
         Thread input = new Thread(Play::readCommands, "ct-commands");
         input.setDaemon(true);
@@ -323,6 +331,76 @@ public final class Play {
         System.exit(0);
     }
 
+    /** The player the dice picked to go first, and the line that says how. */
+    static LobbyPlayer FIRST;
+    static String DICE_LINE;
+
+    /**
+     * Who goes first, by dice: every player rolls a d20 and the highest roll starts; a tie for highest rolls again
+     * (only the tied players). Forge's own pick is a random player who then chooses who starts, so every player here
+     * chooses the dice winner. Its own random source, so seeded games stay the same, and every seat has the same odds.
+     */
+    static void rollForFirst(List<RegisteredPlayer> players) {
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        List<RegisteredPlayer> rolling = new ArrayList<>(players);
+        StringBuilder line = new StringBuilder("Rolling for first (d20): ");
+        for (int round = 0; ; round++) {
+            int best = 0;
+            List<RegisteredPlayer> top = new ArrayList<>();
+            if (round > 0) line.append("; tie, again: ");
+            for (int k = 0; k < rolling.size(); k++) {
+                int r = 1 + rnd.nextInt(20);
+                line.append(k > 0 ? ", " : "").append(rolling.get(k).getPlayer().getName()).append(" ").append(r);
+                if (r > best) {
+                    best = r;
+                    top.clear();
+                }
+                if (r == best) top.add(rolling.get(k));
+            }
+            if (top.size() == 1) {
+                FIRST = top.get(0).getPlayer();
+                line.append(". ").append(FIRST.getName()).append(" goes first.");
+                break;
+            }
+            rolling = top;
+        }
+        DICE_LINE = line.toString();
+        Spectate.emit(Map.of("type", "status", "message", DICE_LINE));
+    }
+
+    /** Called when Forge asks the player it picked who should start: always the dice winner. */
+    static Player starter(Game game, Player asked) {
+        for (Player p : game.getPlayers()) {
+            if (p.getLobbyPlayer() == FIRST) {
+                if (DICE_LINE != null) {
+                    game.getGameLog().add(GameLogEntryType.INFORMATION, DICE_LINE);
+                    DICE_LINE = null;
+                }
+                return p;
+            }
+        }
+        return asked;
+    }
+
+    /** A robot seat that, like every seat, lets the dice decide who goes first. */
+    static final class DiceAi extends LobbyPlayerAi {
+        DiceAi(String name) {
+            super(name, null);
+        }
+
+        @Override
+        public Player createIngamePlayer(Game game, int id) {
+            Player ai = new Player(getName(), game, id);
+            ai.setFirstController(new PlayerControllerAi(game, ai, this) {
+                @Override
+                public Player chooseStartingPlayer(boolean isFirstGame) {
+                    return starter(game, ai);
+                }
+            });
+            return ai;
+        }
+    }
+
     /**
      * Your seat. Casual Commander: the first mulligan is free (you keep seven), the second costs one card, and so on.
      * Forge frees the first one only with three or more players, so with two (the Play tester, a 1-v-1) you put back
@@ -337,6 +415,11 @@ public final class Play {
         public Player createIngamePlayer(Game game, int id) {
             Player p = new Player(GuiDisplayUtil.personalizeHuman(getName()), game, id);
             p.setFirstController(new PlayerControllerHuman(game, p, this) {
+                @Override
+                public Player chooseStartingPlayer(boolean isFirstGame) {
+                    return starter(game, p);
+                }
+
                 @Override
                 public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int n) {
                     int m = game.getPlayers().size() <= 2 ? n - 1 : n;

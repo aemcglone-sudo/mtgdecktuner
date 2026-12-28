@@ -762,7 +762,9 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   - Mana: OK pays automatically ("Auto"); click a land or a mana chip to pay yourself.
   - Cards you have to choose from that aren't on the table (a library search, a graveyard) appear in a row in the bar.
   - Other decisions (choose cards, order triggers, yes/no, a number) open a dialog.
-  - Forge flips a coin for who chooses the first player; a banner then shows who goes first and the turn order
+  - Every player rolls a d20 for who goes first (highest roll starts; a tie for highest rolls again), so each seat has
+    the same 1-in-N chance. The rolls are in the game log ("Rolling for first (d20): You 14, Muldrotha 7, … Rocco goes
+    first."). A banner then shows who goes first and the turn order
     (clockwise: you, then the opponents left to right), and each seat has its number. A short banner marks each new turn.
   - Cards move: they glide from your hand to the stack to the battlefield, tap and untap smoothly, fade out when they
     leave, and attackers slide toward their target with "⚔ who" under them; blockers show "🛡 what they block".
