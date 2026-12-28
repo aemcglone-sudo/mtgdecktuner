@@ -369,6 +369,9 @@ on** checkbox (remembered in this browser).
   (tapped, attacking or blocking, summoning sickness, counters, damage, power and toughness), so when two of five
   Soldiers attack you see ×3 at home and ×2 attacking. A click uses one token: the one Forge wants picked, else the next.
 - **Equipment and auras**: shown as small cards under the creature they're on, and clickable like any other card. Equip moves equipment to another creature you control; the rules have no "unequip", so with no other creature it stays where it is.
+- **Taxes you're asked to pay** (Rhystic Study, Mystic Remora, Smothering Tithe, upkeep costs): the bar reads "Pay {4}
+  for Mystic Remora?" with **Pay automatically** and **Don't pay**. Don't pay declines the tax and lets the card's effect
+  happen; it never cancels your spell. Only paying for a spell you're casting offers **Cancel the spell**.
 - **Attack taxes and losses**: when someone pays to attack past Ghostly Prison, Propaganda or similar, the game log says what they paid and which card asked for it, and the bar at the top shows it for the whole combat ("🪙 Teval DeckTek paid {6} to attack you with 3 creatures (Ghostly Prison)"), so you see the payment while you choose blocks. When a player is knocked out, it says why (life, 21 commander damage, poison, an empty library, a card, or conceding). Commander damage shows under each player as "Ygra: 15/21 commander damage", in red from 14.
   To move equipment, click it and use Equip again on another creature (there's no "unattach" in the rules; it also
   falls off if the creature leaves).
@@ -764,7 +767,7 @@ Play in the app instead of Forge's window. Forge's engine and AI still run every
   - Other decisions (choose cards, order triggers, yes/no, a number) open a dialog.
   - Every player rolls a d20 for who goes first (highest roll starts; a tie for highest rolls again), so each seat has
     the same 1-in-N chance. The rolls are in the game log ("Rolling for first (d20): You 14, Muldrotha 7, … Rocco goes
-    first."). A banner then shows who goes first and the turn order
+    first."), and the start-of-game banner shows them ("🎲 d20: You 14 · Rocco 18"). The banner also shows the turn order
     (clockwise: you, then the opponents left to right), and each seat has its number. A short banner marks each new turn.
   - Cards move: they glide from your hand to the stack to the battlefield, tap and untap smoothly, fade out when they
     leave, and attackers slide toward their target with "⚔ who" under them; blockers show "🛡 what they block".

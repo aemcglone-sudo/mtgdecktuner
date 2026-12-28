@@ -1272,7 +1272,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (!shownStart.current) {
       shownStart.current = true;
       if (state.turn <= 1 && turnOrder.length) {
-        setBanner({ key: "start", title: `${nameOf(turnOrder[0]!)} ${turnOrder[0] === youId ? "go" : "goes"} first`, sub: "Turns go clockwise:", order: turnOrder });
+        // The dice: "You 14 · Rocco 18" (and a re-roll for a tie), from the bridge's roll.
+        const rolls = info?.dice?.replace(/^Rolling for first \(d20\):\s*/, "").replace(/\.\s*[^.]*goes first\.?$/, "").replace(/, /g, " · ");
+        setBanner({ key: "start", title: `${nameOf(turnOrder[0]!)} ${turnOrder[0] === youId ? "go" : "goes"} first`, sub: rolls ? `🎲 d20: ${rolls}. Turns go clockwise:` : "Turns go clockwise:", order: turnOrder });
         return;
       }
     }
@@ -2624,7 +2626,26 @@ function explain(prompt: TablePrompt, state: TableState | null, youId: number | 
   }
   if (/to attack/i.test(text)) return { title: "Declare attackers", hint: "Click your creatures to attack with them (with several opponents, pick who under “Attack which player?”). Then press Attack, or press it with none chosen to skip.", ok: "Attack", cancel: prompt.cancel.label === "Alpha Strike" ? "Attack with everything" : prompt.cancel.label === "Call Back" ? "Clear attackers" : prompt.cancel.label };
   if (/to block/i.test(text)) return { title: "Declare blockers", hint: "Pick an attacker under “Block which attacker?”, then click your creature to block it. Press Block when done, or with no blocks to take the damage.", ok: "Block", cancel: prompt.cancel.label };
-  if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) return { title: text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, ""), hint: "Press Pay automatically, or click lands / mana yourself.", ok: prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label, cancel: "Cancel the spell" };
+  if (/^Pay Mana Cost/i.test(text) || /Pay Mana Cost/i.test(text)) {
+    const title = text.replace(/.*Pay Mana Cost:\s*/i, "Pay ").replace(/\s*\(.*$/, "");
+    const ok = prompt.ok.label === "Auto" ? "Pay automatically" : prompt.ok.label;
+    // A spell you're casting can be cancelled. Anything else is a tax or "unless you pay" (Rhystic Study, Sash and
+    // Waistcoat, Smothering Tithe, Ghostly Prison's own prompt, an upkeep cost): the other button declines it.
+    const me = state?.players.find((p) => p.id === youId);
+    const src = prompt.cardName;
+    const casting = !src || !!me?.hand.some((c) => c.name === src) || !!me?.command.some((c) => c.name === src) || !!state?.stack[0] && state.stack[0].player === youId && state.stack[0].card === src;
+    const theirs = !!src && !!state?.players.some((p) => p.id !== youId && p.battlefield.some((c) => c.name === src));
+    if (theirs || !casting) {
+      const owner = state?.players.find((p) => p.battlefield.some((c) => c.name === src));
+      return {
+        title: `${title}${src ? ` for ${src}` : ""}?`,
+        hint: `${src ? `${src}${owner && owner.id !== youId ? ` (${seatName(owner.id)})` : ""} asks you to pay. ` : ""}Pay it, or press Don't pay${theirs ? " and let its effect happen" : ""}.`,
+        ok,
+        cancel: "Don't pay",
+      };
+    }
+    return { title, hint: "Press Pay automatically, or click lands / mana yourself.", ok, cancel: "Cancel the spell" };
+  }
   if (/who would you like to start/i.test(text)) return { title: "You won the coin toss: who goes first?", hint: "Click a player's name (yourself at the bottom, or an opponent).", ok: prompt.ok.label, cancel: prompt.cancel.label };
   if (/keep your hand/i.test(text)) return { title: "Keep this opening hand?", hint: lines.slice(0, -1).join(" "), ok: prompt.ok.label, cancel: prompt.cancel.label };
   return { title: lines.at(-1) ?? text, hint: lines.slice(0, -1).join(" · "), ok: prompt.ok.label, cancel: prompt.cancel.label };

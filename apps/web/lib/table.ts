@@ -140,6 +140,8 @@ export interface TableInfo {
   seats: TableSeat[];
   status: "starting" | "running" | "finished" | "failed" | "stopped";
   message?: string;
+  /** Who goes first, by d20 roll ("Rolling for first (d20): You 14, Rocco 18. Rocco goes first."). */
+  dice?: string;
   winner?: string | null;
   delayMs: number;
   paused: boolean;
@@ -338,6 +340,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
         broadcast(session, "info", publicInfo(session));
       } else if (msg.type === "status") {
         session.message = msg.message;
+        if (/^Rolling for first/.test(msg.message ?? "")) session.dice = msg.message;
         broadcast(session, "info", publicInfo(session));
       } else if (msg.type === "finished") {
         session.status = "finished";
