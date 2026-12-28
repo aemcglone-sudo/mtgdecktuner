@@ -369,7 +369,7 @@ on** checkbox (remembered in this browser).
   (tapped, attacking or blocking, summoning sickness, counters, damage, power and toughness), so when two of five
   Soldiers attack you see ×3 at home and ×2 attacking. A click uses one token: the one Forge wants picked, else the next.
 - **Equipment and auras**: shown as small cards under the creature they're on, and clickable like any other card. Equip moves equipment to another creature you control; the rules have no "unequip", so with no other creature it stays where it is.
-- **Attack taxes and losses**: when someone pays to attack past Ghostly Prison, Propaganda or similar, the game log says what they paid and which card asked for it. When a player is knocked out, it says why (life, 21 commander damage, poison, an empty library, a card, or conceding). Commander damage shows under each player as "Ygra: 15/21 commander damage", in red from 14.
+- **Attack taxes and losses**: when someone pays to attack past Ghostly Prison, Propaganda or similar, the game log says what they paid and which card asked for it, and the bar at the top shows it for the whole combat ("🪙 Teval DeckTek paid {6} to attack you with 3 creatures (Ghostly Prison)"), so you see the payment while you choose blocks. When a player is knocked out, it says why (life, 21 commander damage, poison, an empty library, a card, or conceding). Commander damage shows under each player as "Ygra: 15/21 commander damage", in red from 14.
   To move equipment, click it and use Equip again on another creature (there's no "unattach" in the rules; it also
   falls off if the creature leaves).
 - **Card pictures in questions**: each row of a choice box (the order of simultaneous triggers, pick a card…) shows a

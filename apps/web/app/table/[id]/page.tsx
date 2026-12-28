@@ -4,6 +4,7 @@ import { createContext, use, useCallback, useContext, useEffect, useMemo, useRef
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
 import { groupTokens, idleTrigger } from "@/lib/stackRules";
+import { type AttackTax, newLines, parseAttackTax } from "@/lib/logLines";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { AskClaudeWhy, ClaudeGameReview } from "@/components/AskClaude";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
@@ -2865,7 +2866,48 @@ function DeliriumMeter({ types }: { types: string[] }) {
   );
 }
 
+/**
+ * Attack taxes paid this combat (Ghostly Prison, Propaganda, Windborn Muse, Sphere of Safety…), from Forge's game log:
+ * each new "paid … to attack" line is kept with the turn it arrived on, and shown until combat ends.
+ */
+function useAttackTaxes(state: TableState | null): AttackTax[] {
+  const prev = useRef<string[]>([]);
+  const seen = useRef<Array<AttackTax & { turn: number }>>([]);
+  const log = state?.log;
+  const turn = state?.turn ?? 0;
+  return useMemo(() => {
+    if (!log) return [];
+    for (const l of newLines(prev.current, log)) {
+      const t = parseAttackTax(l);
+      if (t) seen.current = [...seen.current.slice(-20), { ...t, turn }];
+    }
+    prev.current = log;
+    if (!/attack|block|damage|end of combat/i.test(state?.phase ?? "")) return [];
+    return seen.current.filter((t) => t.turn === turn);
+  }, [log, turn, state?.phase]);
+}
+
+/** "Teval DeckTek paid {6} to attack you with 3 creatures (Ghostly Prison)", in the bar for the whole combat. */
+function AttackTaxNote({ taxes, youName }: { taxes: AttackTax[]; youName?: string }) {
+  if (!taxes.length) return null;
+  return (
+    <div className="mt-2 space-y-0.5 rounded-md border border-[var(--warn)] bg-[var(--panel)] px-2.5 py-1.5 text-sm" aria-label="Attack taxes paid">
+      {taxes.map((t, i) => {
+        const you = t.target === youName;
+        return (
+          <p key={i}>
+            <span className="mr-1" aria-hidden>🪙</span>
+            <span className="font-semibold">{t.who}</span> paid <span className="font-semibold tabular-nums">{t.paid}</span> to attack {you ? <span className="font-semibold">you</span> : t.target} with {t.creatures} {t.creatures === 1 ? "creature" : "creatures"}
+            <span className="text-[var(--muted)]"> ({t.sources})</span>
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick, coachPlayer, mana, passCheck, onPassAnyway, onKeepPlaying }: { coachPlayer?: number; prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
+  const taxes = useAttackTaxes(state);
   const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
   const onTable = new Set<number>();
@@ -2964,6 +3006,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
         </div>
       )}
       {yourMove && prompt && isTargeting(prompt) && targetIds(prompt).length > 0 && <TargetPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
+      <AttackTaxNote taxes={taxes} youName={you?.name} />
       {yourMove && prompt && /to block/i.test(prompt.message) && <BlockPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
       {yourMove && prompt && <PlayerPicker prompt={prompt} state={state} you={you} seatName={seatName} act={act} coachPlayer={coachPlayer} />}
       {tray.length > 0 && yourMove && (

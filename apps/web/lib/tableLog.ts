@@ -1,3 +1,5 @@
+import { newLines } from "./logLines";
+export { newLines };
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -234,15 +236,3 @@ export function readLog(name: string): string | undefined {
   return existsSync(f) ? readFileSync(f, "utf8") : undefined;
 }
 
-/**
- * The lines of a game-log window that weren't in the previous window: the window slides, so find where the old
- * one's end overlaps the new one's start. Matching by position, not text, keeps a repeated line ("Rocco played Forest").
- */
-export function newLines(prev: string[], cur: string[]): string[] {
-  for (let k = Math.min(prev.length, cur.length); k > 0; k--) {
-    let same = true;
-    for (let i = 0; i < k && same; i++) same = prev[prev.length - k + i] === cur[i];
-    if (same) return cur.slice(k);
-  }
-  return cur;
-}
