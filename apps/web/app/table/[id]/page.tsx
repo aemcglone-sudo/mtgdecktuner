@@ -1293,7 +1293,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       if (state.turn <= 1 && turnOrder.length) {
         // The dice: "You 14 · Rocco 18" (and a re-roll for a tie), from the bridge's roll.
         const rolls = info?.dice?.replace(/^Rolling for first \(d20\):\s*/, "").replace(/\.\s*[^.]*goes first\.?$/, "").replace(/, /g, " · ");
-        setBanner({ key: "start", title: `${nameOf(turnOrder[0]!)} ${turnOrder[0] === youId ? "go" : "goes"} first`, sub: `${rolls ? `🎲 d20: ${rolls}. ` : ""}${info?.walkers?.startsWith("Robots follow") ? "🧠 Robots follow planeswalker playbooks. " : ""}Turns go clockwise:`, order: turnOrder });
+        setBanner({ key: "start", title: `${nameOf(turnOrder[0]!)} ${turnOrder[0] === youId ? "go" : "goes"} first`, sub: `${rolls ? `🎲 d20: ${rolls}. ` : ""}${info?.walkers?.startsWith("Robots follow") ? "🧠 Robots follow AI game plans. " : ""}Turns go clockwise:`, order: turnOrder });
         return;
       }
     }

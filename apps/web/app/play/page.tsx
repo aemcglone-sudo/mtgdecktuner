@@ -179,10 +179,11 @@ export default function PlayPage() {
             }}
           />
           <span>
-            <span className="font-medium">Smarter robot planeswalkers</span>
+            <span className="font-medium">Smarter robots</span>
             <span className="block text-xs text-[var(--muted)]">
-              The AI writes a playbook for each planeswalker in the robots&apos; decks (once per card, a few cents), and robots follow it: protect walkers,
-              use minus abilities when they matter, ultimate at the right time. Forge&apos;s own AI decides everything else. Play games only.
+              The AI reads each robot&apos;s deck once (and each planeswalker card) and writes a game plan: what to cast first, what to hold back (wipes,
+              finishers), which opening hands to keep, and how to use its planeswalkers. Robots follow it; Forge&apos;s own AI decides everything else.
+              A few cents per new deck version, stored after that. Play games only.
             </span>
           </span>
         </label>

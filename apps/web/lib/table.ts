@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { toForgeDck, type Card } from "@commander-tuner/core";
+import { toForgeDck, type Card, type ResolvedEntry } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { analyze } from "./analyze";
@@ -13,6 +13,7 @@ import { TableLog } from "./tableLog";
 import { PlayTracker, savePlayedGame, type PlayedGame } from "./playedGames";
 import { currentVersion } from "./version";
 import { playbookFile, storedPlaybooks, writePlaybooks, type Playbook } from "./walkerPlaybook";
+import { appendPlanFile, robotPlan, storedRobotPlan, type RobotPlan } from "./robotPlan";
 
 /**
  * Game tables: live games run by Forge's engine through our bridge (apps/web/forge-bridge), streamed to
@@ -193,22 +194,22 @@ function bridgeClasses(jarPath: string): string {
   if (r.error) throw new Error(`Couldn't run the Java compiler (javac): ${r.error.message}. Install a Java JDK (not just a JRE), e.g. Temurin 21.`);
   // Planeswalker playbooks use more of Forge's AI code than the rest of the bridge. If they don't compile against
   // this Forge version, build with a stand-in that does nothing: games run on Forge's own AI, as before.
-  if (r.status !== 0 && files.includes("Walkers.java")) {
+  if (r.status !== 0 && files.includes("Robots.java")) {
     const stubDir = mkdtempSync(join(tmpdir(), "ct-walkers-"));
-    const stub = join(stubDir, "Walkers.java");
+    const stub = join(stubDir, "Robots.java");
     writeFileSync(
       stub,
       `package ct.bridge;
-final class Walkers {
-    static java.util.List<forge.game.spellability.SpellAbility> choose(forge.ai.PlayerControllerAi c, forge.game.player.Player p) { return null; }
-    static java.util.List<forge.game.spellability.SpellAbility> reorder(forge.ai.PlayerControllerAi c, forge.game.player.Player p, java.util.List<forge.game.spellability.SpellAbility> f) { return f; }
+final class Robots {
+    static java.util.List<forge.game.spellability.SpellAbility> play(forge.ai.PlayerControllerAi c, forge.game.player.Player p, java.util.function.Supplier<java.util.List<forge.game.spellability.SpellAbility>> f) { return f.get(); }
+    static Boolean keep(forge.game.player.Player p, int n) { return null; }
 }
 `,
     );
     const first = (r.stderr || r.stdout).split("\n").filter((l) => /error/.test(l)).slice(0, 2).join(" ");
-    r = compile([...paths.filter((x) => !x.endsWith("Walkers.java")), stub]);
+    r = compile([...paths.filter((x) => !x.endsWith("Robots.java")), stub]);
     if (r.status === 0) {
-      walkerProblem = `Planeswalker playbooks are off: they didn't compile against this Forge version (${first}).`;
+      walkerProblem = `Robot plans and planeswalker playbooks are off: they didn't compile against this Forge version (${first}).`;
       console.warn(walkerProblem);
       writeFileSync(join(out, "walkers-off.txt"), walkerProblem);
     }
@@ -255,6 +256,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const files: string[] = [];
   const names: string[] = [];
   const robotWalkers = new Map<string, Card>();
+  const robotDecks: Array<{ deck: { id: number; name: string; updatedAt: string }; entries: ResolvedEntry[] }> = [];
   for (const [i, id] of opts.deckIds.entries()) {
     const d = getDeck(getDb(), id);
     if (!d) throw new Error(`Deck ${id} no longer exists.`);
@@ -266,35 +268,47 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     files.push(file);
     seats.push({ seat: i + 1, deckId: id, name: d.name });
     names.push(...a.entries.map((e) => e.card!.faces?.[0]?.name ?? e.card!.name), ...a.entries.map((e) => e.card!.name));
-    if (i > 0) for (const e of a.entries) if (/planeswalker/i.test(e.card!.typeLine)) robotWalkers.set(e.card!.name, e.card!);
+    if (i > 0) {
+      for (const e of a.entries) if (/planeswalker/i.test(e.card!.typeLine)) robotWalkers.set(e.card!.name, e.card!);
+      robotDecks.push({ deck: { id: d.id, name: d.name, updatedAt: d.updatedAt }, entries: a.entries });
+    }
   }
 
-  // Planeswalker playbooks for the robots (play games): written once per card by the AI, at most 45 seconds here;
-  // a slow or failed call starts the game with the playbooks already stored (the rest are saved for next time).
+  // Robot plans (play games): a deck plan per robot deck and a playbook per planeswalker, written once by the AI and
+  // stored. Writing waits at most 45 seconds; a slow or failed call starts the game with what's already stored (the
+  // rest is saved for next time).
   const walkerArgs: string[] = [];
   let walkers: string | undefined;
-  if (opts.play && !opts.goldfish && opts.playbooks !== false && robotWalkers.size) {
+  if (opts.play && !opts.goldfish && opts.playbooks !== false && robotDecks.length) {
     if (walkerProblem) walkers = walkerProblem;
     else {
       const cards = [...robotWalkers.values()];
-      const books = await Promise.race([
-        writePlaybooks(cards).catch(() => storedPlaybooks(cards.map((c) => c.name))),
-        new Promise<Map<string, Playbook>>((res) => setTimeout(() => res(storedPlaybooks(cards.map((c) => c.name))), 45_000)),
+      const stored = (): [Map<string, Playbook>, Array<RobotPlan | undefined>] => [storedPlaybooks(cards.map((c) => c.name)), robotDecks.map((r) => storedRobotPlan(r.deck.id, r.deck.updatedAt))];
+      const [books, plans] = await Promise.race([
+        Promise.all([
+          cards.length ? writePlaybooks(cards).catch(() => storedPlaybooks(cards.map((c) => c.name))) : Promise.resolve(new Map<string, Playbook>()),
+          Promise.all(robotDecks.map((r) => robotPlan(r.deck, r.entries).catch(() => storedRobotPlan(r.deck.id, r.deck.updatedAt)))),
+        ]),
+        new Promise<ReturnType<typeof stored>>((res) => setTimeout(() => res(stored()), 45_000)),
       ]);
       if (books.size) {
         const file = join(dir, "walkers.tsv");
         playbookFile(file, books.values());
         walkerArgs.push(`-Dct.walkers=${file}`);
-        walkers = `Robots follow planeswalker playbooks: ${[...books.keys()].join(", ")}.`;
-      } else walkers = "Planeswalker playbooks couldn't be written (is an AI provider set up?); robots play walkers on Forge's own AI.";
+      }
+      const planned = robotDecks.filter((_, i) => plans[i]);
+      if (planned.length) {
+        const file = join(dir, "plans.tsv");
+        writeFileSync(file, "");
+        // The robot's player name is its deck name as written in the deck file.
+        robotDecks.forEach((r, i) => plans[i] && appendPlanFile(file, r.deck.name.replace(/[\r\n]/g, " ").trim() || "Deck", plans[i]!));
+        walkerArgs.push(`-Dct.plans=${file}`);
+      }
+      walkers =
+        books.size || planned.length
+          ? `Robots follow AI game plans${planned.length ? ` (${planned.map((r) => r.deck.name).join(", ")})` : ""}${books.size ? `${planned.length ? " and" : ""} planeswalker playbooks (${[...books.keys()].join(", ")})` : ""}.`
+          : "Robot plans couldn't be written (is an AI provider set up?); robots play on Forge's own AI.";
     }
-  }
-
-  if (opts.goldfish) {
-    const file = join(dir, "goldfish.dck");
-    writeFileSync(file, GOLDFISH_DCK);
-    files.push(file);
-    seats.push({ seat: 2, deckId: 0, name: "Goldfish" });
   }
 
   const id = (g.__ctTableSeq = (g.__ctTableSeq ?? 0) + 1);

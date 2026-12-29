@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { z } from "zod";
-import type { Card } from "@commander-tuner/core";
+import { forgeCardName, type Card } from "@commander-tuner/core";
 import { aiConfig } from "./aiConfig";
 import { askStructured } from "./claude";
 import { getDb } from "./db";
@@ -8,12 +8,12 @@ import { getTuningModel } from "./models";
 
 /**
  * Planeswalker playbooks: the AI writes, once per card, when to use each loyalty ability, as rules over a few board
- * checks the game bridge can test (forge-bridge/src/ct/bridge/Walkers.java). Robots follow them in play games, so
+ * checks the game bridge can test (forge-bridge/src/ct/bridge/Robots.java). Robots follow them in play games, so
  * opponents' walkers are played with intent: protected, ticked up when threatened, cashed in at the right moment.
  * Forge's own AI decides whenever no rule fits.
  */
 
-/** The board checks the bridge understands. Keep in sync with Walkers.java. */
+/** The board checks the bridge understands. Keep in sync with Robots.java. */
 export const CONDITIONS = [
   "always",
   "safeAfter",
@@ -92,7 +92,7 @@ export function cleanPlaybook(p: Playbook, card: Card): Playbook | undefined {
     .map((r) => ({ ...r, when: r.when.map((w) => w.replace(/\s+/g, "")).filter((w) => COND_RE.test(w)) }))
     .filter((r) => r.when.length > 0);
   if (!rules.length) return undefined;
-  return { card: card.name, castRank: Math.max(1, Math.min(10, Math.round(p.castRank || 5))), rules };
+  return { card: forgeCardName(card), castRank: Math.max(1, Math.min(10, Math.round(p.castRank || 5))), rules };
 }
 
 /** Write playbooks for walkers that have none yet (one AI call for up to 12), and store them. */

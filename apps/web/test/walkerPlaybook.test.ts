@@ -7,8 +7,10 @@ import { cleanPlaybook, playbookFile } from "../lib/walkerPlaybook";
 
 const torch = {
   name: "Chandra, Torch of Defiance",
+  layout: "normal",
+  faces: [],
   oracleText: "+1: Exile the top card of your library. You may cast that card. If you don't, Chandra deals 2 damage to each opponent.\n+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"",
-} as Card;
+} as unknown as Card;
 
 it("keeps only checks the bridge knows and abilities the card has", () => {
   const p = cleanPlaybook(

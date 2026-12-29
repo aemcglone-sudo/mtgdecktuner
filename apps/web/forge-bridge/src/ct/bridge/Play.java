@@ -397,22 +397,26 @@ public final class Play {
                     return starter(game, ai);
                 }
 
-                // Planeswalker playbooks (Walkers): loyalty abilities and which walker to cast first. Anything
-                // unexpected falls back to Forge's own choice.
+                // Robots follow the app's plans (Robots: planeswalker playbooks, deck plans). Anything unexpected
+                // falls back to Forge's own choice.
                 @Override
                 public List<forge.game.spellability.SpellAbility> chooseSpellAbilityToPlay() {
                     try {
-                        List<forge.game.spellability.SpellAbility> w = Walkers.choose(this, ai);
-                        if (w != null) return w;
+                        return Robots.play(this, ai, super::chooseSpellAbilityToPlay);
+                    } catch (RuntimeException e) {
+                        return super.chooseSpellAbilityToPlay();
+                    }
+                }
+
+                @Override
+                public boolean mulliganKeepHand(Player firstPlayer, int cardsToReturn) {
+                    try {
+                        Boolean k = Robots.keep(ai, cardsToReturn);
+                        if (k != null) return k;
                     } catch (RuntimeException e) {
                         /* Forge decides */
                     }
-                    List<forge.game.spellability.SpellAbility> f = super.chooseSpellAbilityToPlay();
-                    try {
-                        return Walkers.reorder(this, ai, f);
-                    } catch (RuntimeException e) {
-                        return f;
-                    }
+                    return super.mulliganKeepHand(firstPlayer, cardsToReturn);
                 }
             });
             return ai;
