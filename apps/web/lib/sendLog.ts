@@ -25,6 +25,7 @@ const normal = (u: string) => u.trim().replace(/\.git$/, "").replace(/^git@githu
 /** The readable part of a log: Forge's game lines, robot plans and focus, warnings and errors. */
 export function summarize(jsonl: string): string {
   const out: string[] = [];
+  let lastTurn: unknown;
   for (const line of jsonl.split("\n")) {
     if (!line) continue;
     let e: Record<string, unknown>;
@@ -40,7 +41,11 @@ export function summarize(jsonl: string): string {
         if (e.robotPlans) out.push(`ROBOT PLANS\n${String(e.robotPlans)}`);
         break;
       case "phase":
-        out.push(`${t} -- turn ${e.turn} ${e.phase} (player ${e.active})`);
+        // One line per turn; steps where nothing happened would only be noise.
+        if (e.turn && e.turn !== lastTurn) {
+          lastTurn = e.turn;
+          out.push(`${t} ===== TURN ${e.turn} (player ${e.active}) =====`);
+        }
         break;
       case "game":
         out.push(`${t} ${e.text}`);
@@ -49,6 +54,7 @@ export function summarize(jsonl: string): string {
         out.push(`${t} LIFE ${e.name} ${e.life}${e.poison ? ` poison ${e.poison}` : ""}${e.lost ? " LOST" : ""}`);
         break;
       case "you":
+        if (e.what === "ok" || e.what === "stops") break;
         out.push(`${t} YOU ${e.what}${e.delivered === false ? " (not delivered)" : ""}`);
         break;
       case "no-reply":

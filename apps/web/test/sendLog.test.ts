@@ -13,7 +13,7 @@ it("summarizes a log into readable lines with the robot plans", () => {
     .join("\n");
   const s = summarize(log);
   expect(s).toContain("ROBOT PLANS\nkey\tBot\tRhystic Study\t8");
-  expect(s).toContain("1s -- turn 3 MAIN1 (player 2)");
+  expect(s).toContain("1s ===== TURN 3 (player 2) =====");
   expect(s).toContain("2s Bot's Chandra uses +1");
   expect(s).not.toContain("ignored");
   expect(s).toContain("FORGE-ERROR");
