@@ -199,19 +199,24 @@ export function TableReadPanel({ r, enabled, onToggle }: { r: ReturnType<typeof 
  * board moves; a card on a folded board shows no bubble until the board opens.
  */
 export function CardBubbles({ r }: { r: ReturnType<typeof useTableRead> }) {
-  const [pos, setPos] = useState<Map<number, { x: number; y: number; below: boolean }>>(new Map());
+  const [pos, setPos] = useState<Map<number, { x: number; y: number }>>(new Map());
+  // Each bubble's measured height, so it can be kept inside the window.
+  const heights = useRef(new Map<number, number>());
   const ids = r.bubbles.map((b) => b.id).join(",");
   useEffect(() => {
     if (!ids) return;
     const place = () => {
-      const next = new Map<number, { x: number; y: number; below: boolean }>();
+      const next = new Map<number, { x: number; y: number }>();
+      const H = window.innerHeight;
       for (const id of ids.split(",").map(Number)) {
         const el = document.querySelector(`[data-card-id="${id}"]`);
         if (!el) continue;
         const b = el.getBoundingClientRect();
-        if (!b.width) continue;
-        const below = b.top < 200;
-        next.set(id, { x: Math.min(Math.max(b.left + b.width / 2, 150), window.innerWidth - 150), y: below ? b.bottom + 8 : b.top - 8, below });
+        if (!b.width || b.bottom < 0 || b.top > H) continue;
+        const h = heights.current.get(id) ?? 160;
+        // Above the card if it fits, else below it; either way inside the window.
+        const top = b.top - 8 - h >= 8 ? b.top - 8 - h : b.bottom + 8;
+        next.set(id, { x: Math.min(Math.max(b.left + b.width / 2, 150), window.innerWidth - 150), y: Math.max(8, Math.min(top, H - h - 8)) });
       }
       setPos(next);
     };
@@ -234,10 +239,13 @@ export function CardBubbles({ r }: { r: ReturnType<typeof useTableRead> }) {
         return (
           <div
             key={n.id}
+            ref={(el) => {
+              if (el) heights.current.set(n.id, el.offsetHeight);
+            }}
             role="dialog"
             aria-label={`About ${n.card}`}
             className="fixed z-[70] w-[280px] rounded-lg border-2 bg-[var(--panel)] p-2 leading-snug shadow-xl"
-            style={{ left: p.x, top: p.y, transform: `translate(-50%, ${p.below ? "0" : "-100%"})`, borderColor: DANGER[n.danger].color }}
+            style={{ left: p.x, top: p.y, transform: "translateX(-50%)", borderColor: DANGER[n.danger].color }}
           >
             {/* Small: which card, whose, how dangerous. */}
             <div className="flex items-start gap-1 text-[10px] text-[var(--muted)]">

@@ -21,7 +21,7 @@ export const TableReadSchema = z.object({
         plain: z.string().describe("What the card does, in one or two plain sentences, no rules jargon"),
         changes: z.string().describe("What it changes for this game and for the player, one or two sentences. Include any hidden catch, e.g. 'if this leaves while they're at 0 life, they lose'"),
         danger: z.enum(["low", "medium", "high"]).describe("How much it threatens the player or the table"),
-        answer: z.string().describe("How and when it is best answered (with a card the player holds if one fits), or empty"),
+        answer: z.string().describe("At most 20 words: which card the player holds can deal with it once it's on the battlefield (removal, bounce, a good blocker) and when, or empty. Never suggest countering it: it has already resolved."),
       }),
     )
     .describe("One note per new card, in the order given"),
@@ -30,11 +30,11 @@ export const TableReadSchema = z.object({
       z.object({
         player: z.string().describe("The opponent's name as on the board"),
         threat: z.string().describe("Their most dangerous card or plan right now, one sentence"),
-        answer: z.string().describe("Which card the player holds that answers it and when to use it, or 'nothing in hand yet'"),
+        answer: z.string().describe("At most 15 words: which card the player holds answers it and when, or 'nothing in hand yet'"),
       }),
     )
     .describe("Up to 3 biggest threats on the table, most dangerous first"),
-  useNow: z.string().describe("If a card the player holds is unusually strong right now (it would win the game, knock a player out, or stop a lethal threat before it grows), say what and why in one sentence. Else empty."),
+  useNow: z.string().describe("EMPTY unless it's an emergency: a card the player holds would win the game or knock a player out right now, or a threat will be lethal or out of reach before the player's next chance. Then one sentence, at most 25 words. Never plan the player's turn (which land to play, what to cast, what to hold up): the Coach does that. When nothing is urgent, return an empty string, not 'nothing is urgent'."),
 });
 export type TableRead = z.infer<typeof TableReadSchema>;
 
@@ -71,7 +71,8 @@ export async function askTableRead(
     "THE PLAYER ASKS: I don't know every card. What do these new cards do, what do they change for this game, and how do I beat them? Which threats on the table matter most against what I hold? Is anything I hold strong right now?",
   ].join("\n");
   const model = getTuningModel(input.modelId);
-  const r = await askStructured({ system: `${RULES}\nThe player is still learning cards: explain catches and interactions a new player would miss.`, user }, TableReadSchema, { ...model, effort: "low" }, client);
+  const r = await askStructured({ system: `${RULES}\nThe player is still learning cards: explain catches and interactions a new player would miss.
+You only explain the opponents' cards and the threats. Another tool plans the player's turn, so never tell them what to cast, which land to play or what mana to hold up; that would contradict it.`, user }, TableReadSchema, { ...model, effort: "low" }, client);
   let savesFromLosing: string[] = [];
   try {
     const { found } = await getScryfall().resolveNames([...new Set(fresh.map(({ c }) => c.name))]);
@@ -79,5 +80,6 @@ export async function askTableRead(
   } catch {
     /* the AI's note still says it */
   }
+  if (/^\s*(nothing|no)\b.*\b(urgent|pressing)/i.test(r.data.useNow)) r.data.useNow = "";
   return { data: r.data, model: r.model, cost: runCost(r.model, r.usage), savesFromLosing };
 }

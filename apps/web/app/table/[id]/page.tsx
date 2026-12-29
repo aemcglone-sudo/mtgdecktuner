@@ -2216,12 +2216,16 @@ function GhostTile({ ghost, size }: { ghost: Ghost; size: "sm" | "md" | "lg" }) 
       aria-label={`${ghost.card.name} ${ghost.label}`}
     >
       <div className="relative overflow-hidden rounded-[4px] border-2 border-[var(--bad)]" style={{ width: w, height: h }}>
-        {img ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt="" width={w} height={h} className="h-full w-full object-cover" style={{ filter: "grayscale(1) brightness(0.55)" }} />
-        ) : (
-          <div className="h-full w-full bg-[var(--bg)] p-0.5 text-[8px] text-[var(--muted)]">{ghost.card.name}</div>
-        )}
+        <CardImg
+          src={img}
+          name={ghost.card.name}
+          token={ghost.card.token}
+          width={w}
+          height={h}
+          className="h-full w-full object-cover"
+          style={{ filter: "grayscale(1) brightness(0.55)" }}
+          fallback={<div className="h-full w-full bg-[var(--bg)] p-0.5 text-[8px] text-[var(--muted)]">{ghost.card.name}</div>}
+        />
         <span className="absolute inset-0 flex items-center justify-center text-2xl text-white drop-shadow">{GHOST_ICON[ghost.label]}</span>
       </div>
       <span className="mt-0.5 rounded bg-[var(--bad)] px-1 text-[10px] font-semibold text-white">{ghost.label}</span>
@@ -2387,15 +2391,20 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
           opacity: note?.dim ? 0.55 : undefined,
         }}
       >
-        {img ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt={card.name} width={w} height={h} className="h-full w-full object-cover" loading="lazy" />
-        ) : (
-          <div className="flex h-full w-full flex-col justify-between bg-[var(--bg)] p-0.5 text-[8px] leading-tight">
-            <span className="font-medium">{card.name}</span>
-            {card.token && <span className="text-[var(--muted)]">token</span>}
-          </div>
-        )}
+        <CardImg
+          src={img}
+          name={card.name}
+          token={card.token}
+          width={w}
+          height={h}
+          className="h-full w-full object-cover"
+          fallback={
+            <div className="flex h-full w-full flex-col justify-between bg-[var(--bg)] p-0.5 text-[8px] leading-tight">
+              <span className="font-medium">{card.name}</span>
+              {card.token && <span className="text-[var(--muted)]">token</span>}
+            </div>
+          }
+        />
       </div>
       {step !== undefined && (
         <>
@@ -3068,6 +3077,22 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
 /** Forge's optional-cost question when a card can be cast with retrace. */
 function retraceAsk(ask: TableAsk): boolean {
   return /optional costs?/i.test(ask.title) && (ask.options ?? []).some((o) => /^retrace/i.test(o.label));
+}
+
+/**
+ * A card picture that never shows a broken image: if the stored image address fails, it tries Scryfall's lookup by
+ * name once (a stale or moved image), then falls back to the plain name tile.
+ */
+function CardImg({ src, name, token, fallback, ...rest }: { src?: string; name: string; token?: boolean; fallback: React.ReactNode; width: number; height: number; className?: string; style?: React.CSSProperties }) {
+  const byName = token ? undefined : `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=image&version=normal`;
+  const [tries, setTries] = useState(0);
+  useEffect(() => setTries(0), [src]);
+  const url = tries === 0 ? src : tries === 1 ? byName : undefined;
+  if (!url) return <>{fallback}</>;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt={name} {...rest} onError={() => setTries((t) => (t === 0 && byName && byName !== src ? 1 : 2))} />
+  );
 }
 
 /** A small picture of a card on a choice row; hover it for the full card. */
