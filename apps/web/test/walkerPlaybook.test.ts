@@ -37,6 +37,6 @@ it("writes the tab-separated file the bridge reads", () => {
   const f = join(mkdtempSync(join(tmpdir(), "wk-")), "w.tsv");
   playbookFile(f, [{ card: torch.name, castRank: 7, rules: [{ ability: 2, loyalty: -3, when: ["safeAfter", "oppBiggestPowerAtLeast:4"], why: "" }, { ability: 0, loyalty: 1, when: ["always"], why: "" }] }]);
   expect(readFileSync(f, "utf8")).toBe(
-    "rank\tChandra, Torch of Defiance\t7\nrule\tChandra, Torch of Defiance\t2\t-3\tsafeAfter;oppBiggestPowerAtLeast:4\nrule\tChandra, Torch of Defiance\t0\t1\talways\n",
+    "rank\tChandra, Torch of Defiance\t7\nrule\tChandra, Torch of Defiance\t2\t-3\tsafeAfter;oppBiggestPowerAtLeast:4\t\nrule\tChandra, Torch of Defiance\t0\t1\talways\t\n",
   );
 });

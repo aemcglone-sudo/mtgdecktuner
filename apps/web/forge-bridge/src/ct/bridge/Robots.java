@@ -43,7 +43,7 @@ import java.util.Map;
 final class Robots {
     private Robots() {}
 
-    record Rule(int index, int change, String[] conds) {}
+    record Rule(int index, int change, String[] conds, String why) {}
 
     private static final Map<String, List<Rule>> RULES = new HashMap<>();
     private static final Map<String, Integer> RANK = new HashMap<>();
@@ -54,7 +54,6 @@ final class Robots {
     private static final Map<String, Map<String, Integer>> THREAT = new HashMap<>();
     /** Focus lines already written to the game log (turn:robot), one per robot per turn. */
     private static final java.util.Set<String> SAID = new java.util.HashSet<>();
-    private static boolean logged;
     /** Abilities already handed to the AI this turn (turn:card:index), so a play that fails can't loop. */
     private static final java.util.Set<String> TRIED = new java.util.HashSet<>();
 
@@ -65,7 +64,7 @@ final class Robots {
                 for (String line : Files.readAllLines(new File(path).toPath(), StandardCharsets.UTF_8)) {
                     String[] f = line.split("\t");
                     if (f.length >= 5 && f[0].equals("rule")) {
-                        RULES.computeIfAbsent(f[1], k -> new ArrayList<>()).add(new Rule(Integer.parseInt(f[2]), Integer.parseInt(f[3]), f[4].split(";")));
+                        RULES.computeIfAbsent(f[1], k -> new ArrayList<>()).add(new Rule(Integer.parseInt(f[2]), Integer.parseInt(f[3]), f[4].split(";"), f.length > 5 ? f[5] : ""));
                     } else if (f.length >= 3 && f[0].equals("rank")) {
                         RANK.put(f[1], Integer.parseInt(f[2]));
                     }
@@ -241,7 +240,7 @@ final class Robots {
     }
 
     private static boolean holdsAll(String[] conds, Player ai) {
-        return holds(new Rule(0, 0, conds), null, ai);
+        return holds(new Rule(0, 0, conds, ""), null, ai);
     }
 
     static boolean active() {
@@ -255,8 +254,7 @@ final class Robots {
         if (!game.getPhaseHandler().isPlayerTurn(ai) || !game.getPhaseHandler().getPhase().isMain() || !game.getStack().isEmpty()) return null;
         for (Card c : ai.getCardsIn(ZoneType.Battlefield)) {
             if (!c.isPlaneswalker()) continue;
-            List<Rule> rules = RULES.get(c.getName());
-            if (rules == null) continue;
+            List<Rule> rules = RULES.getOrDefault(c.getName(), List.of());
             List<SpellAbility> abilities = new ArrayList<>();
             for (SpellAbility sa : c.getSpellAbilities()) if (sa.isPwAbility()) abilities.add(sa);
             for (Rule r : rules) {
@@ -266,15 +264,38 @@ final class Robots {
                 if (TRIED.contains(key)) continue;
                 SpellAbility sa = abilities.get(r.index());
                 sa.setActivatingPlayer(ai);
-                if (!sa.canPlay() || !ComputerUtilCost.canPayCost(sa, ai, false)) continue;
-                // A targeted ability needs Forge's AI to pick the target; it says no when there's no good one.
-                if (sa.usesTargeting() && ctl.getAi().canPlaySa(sa) != AiPlayDecision.WillPlay) continue;
+                if (!ready(ctl, ai, sa)) continue;
                 TRIED.add(key);
-                note(game, ai, c, r);
+                note(game, ai, c, r.change(), r.why());
+                return Collections.singletonList(sa);
+            }
+            // No rule fits (or no playbook): a walker should still use an ability every turn. Take the first one the
+            // playbook doesn't know as a minus (printed first is usually the plus) that can be used now.
+            for (int i = 0; i < abilities.size(); i++) {
+                final int idx = i;
+                Rule known = rules.stream().filter(r -> r.index() == idx).findFirst().orElse(null);
+                if (known != null ? known.change() < 0 : i > 0) continue;
+                String key = game.getPhaseHandler().getTurn() + ":" + c.getId() + ":" + i;
+                if (TRIED.contains(key)) continue;
+                SpellAbility sa = abilities.get(i);
+                sa.setActivatingPlayer(ai);
+                if (!ready(ctl, ai, sa)) continue;
+                TRIED.add(key);
+                note(game, ai, c, known != null ? known.change() : 0, "its steady ability, nothing better fits now");
                 return Collections.singletonList(sa);
             }
         }
         return null;
+    }
+
+    /**
+     * Can be used now. Forge's AI looks at it first either way, which also lets it set up the choices it makes for an
+     * ability; a targeted ability needs that look to pick a target, and is skipped when there's no good one.
+     */
+    private static boolean ready(PlayerControllerAi ctl, Player ai, SpellAbility sa) {
+        if (!sa.canPlay() || !ComputerUtilCost.canPayCost(sa, ai, false)) return false;
+        AiPlayDecision d = ctl.getAi().canPlaySa(sa);
+        return !sa.usesTargeting() || d == AiPlayDecision.WillPlay;
     }
 
     /** When Forge chose to cast a planeswalker, cast the one the playbook ranks higher instead, if it can. */
@@ -365,9 +386,9 @@ final class Robots {
         return !isWalker || after >= 0;
     }
 
-    private static void note(Game game, Player ai, Card c, Rule r) {
-        if (logged) return;
-        logged = true;
-        game.getGameLog().add(GameLogEntryType.INFORMATION, "Robots follow planeswalker playbooks this game (" + ai.getName() + " used one for " + c.getName() + ").");
+    /** One game-log line per walker activation the plan chose, with the reason, so you can learn from it. */
+    private static void note(Game game, Player ai, Card c, int change, String why) {
+        String ability = change > 0 ? "+" + change : change == 0 ? "its 0 ability" : String.valueOf(change);
+        game.getGameLog().add(GameLogEntryType.INFORMATION, ai.getName() + "'s " + c.getName() + " uses " + (change == 0 && why.startsWith("its steady") ? "an ability" : ability) + (why.isEmpty() ? "" : ": " + why) + ".");
     }
 }

@@ -120,7 +120,7 @@ export function playbookFile(path: string, books: Iterable<Playbook>): number {
   for (const b of books) {
     if (/[\t\n]/.test(b.card)) continue;
     lines.push(`rank\t${b.card}\t${b.castRank}`);
-    for (const r of b.rules) lines.push(`rule\t${b.card}\t${r.ability}\t${r.loyalty}\t${r.when.join(";")}`);
+    for (const r of b.rules) lines.push(`rule\t${b.card}\t${r.ability}\t${r.loyalty}\t${r.when.join(";")}\t${r.why.replace(/[\t\n]/g, " ").slice(0, 80)}`);
   }
   writeFileSync(path, lines.join("\n") + "\n");
   return lines.length;
