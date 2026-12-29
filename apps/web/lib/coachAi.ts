@@ -33,12 +33,12 @@ export interface AiResult<T> {
   cost?: number;
 }
 
-const RULES = `You are an expert Magic: The Gathering Commander coach sitting next to a player during a casual 4-player game (the first mulligan is free).
+export const RULES = `You are an expert Magic: The Gathering Commander coach sitting next to a player during a casual 4-player game (the first mulligan is free).
 Be concrete and brief. Use only what you are given: the board, the hands you can see, the card texts and the log. Never invent cards or abilities.
 Opponents' hands are hidden. Plain English, no jargon the player wouldn't know, no markdown.`;
 
 /** Rules text for every card name, from the Scryfall cache (tokens and unknown names are skipped). */
-async function cardTexts(names: string[]): Promise<string> {
+export async function cardTexts(names: string[]): Promise<string> {
   const unique = [...new Set(names.filter(Boolean))].slice(0, 150);
   let found = new Map<string, Card>();
   try {

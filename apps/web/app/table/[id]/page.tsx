@@ -7,6 +7,7 @@ import { groupTokens, idleTrigger } from "@/lib/stackRules";
 import { type AttackTax, newLines, parseAttackTax } from "@/lib/logLines";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
 import { AskClaudeWhy, ClaudeGameReview } from "@/components/AskClaude";
+import { CardBubbles, TableReadPanel, useTableRead } from "@/components/TableRead";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
 import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
@@ -510,6 +511,23 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .then((j: { error?: string }) => j.error && setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: j.error! }].slice(-4))));
   const playing = info?.mode === "play";
   const notePage = usePageLog(id, playing);
+  // The table read: the AI explains opponents' new cards for this board. On by default, remembered per browser.
+  const [readOn, setReadOn] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("ct-table-read") === "off") setReadOn(false);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const chooseRead = (on: boolean) => {
+    setReadOn(on);
+    try {
+      localStorage.setItem("ct-table-read", on ? "on" : "off");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   // Play advice for your main phase, from your deck's card data.
   const [hints, setHints] = useHints();
   pausedRef.current = !!info?.paused;
@@ -1237,6 +1255,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const countered = useMemo(() => new Map([...counterFx.current].filter(([, x]) => now - x.at < COUNTER_MS || info?.paused)), [now, state, info?.paused]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
   const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
+  const tableRead = useTableRead({ tableId: Number(id), state, you: info?.you, log, enabled: readOn && playing && !info?.goldfish && info?.status === "running", onNote: notePage });
   namesRef.current = fullNames;
   const live = info?.status === "running" || info?.status === "starting";
   // Who went first: seen at turn 1, or worked back from the current turn (players take turns in seat order).
@@ -1391,6 +1410,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )
             )}
+            {playing && !info?.goldfish && <TableReadPanel r={tableRead} enabled={readOn} onToggle={chooseRead} />}
+            {playing && !info?.goldfish && readOn && <CardBubbles r={tableRead} />}
             {review && <GameReviewView review={review.review} deckHref={deckId ? `/decks/${deckId}` : undefined} />}
             {review && <ClaudeGameReview record={review.record} review={review.review} log={log} deckName={info?.seats[0]?.name} plan={plan ? JSON.stringify(plan).slice(0, 3000) : undefined} />}
           </>
@@ -2346,6 +2367,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
       transition={SPRING}
       className={`relative shrink-0 ${play ? "cursor-pointer" : ""}`}
       style={box}
+      data-card-id={card.id}
       title={img ? undefined : card.name}
       {...hover}
       onClick={play && card.id > 0 ? () => play.act({ kind: "card", id: card.id }) : undefined}
