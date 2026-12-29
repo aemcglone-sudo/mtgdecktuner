@@ -2049,7 +2049,7 @@ function Seat({
       )}
       {/* Zones: each is one row that scrolls sideways when crowded, so the seat keeps its size */}
       <SideCtx.Provider value={{ you }}>
-      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
+      <div className="flex min-h-0 flex-1 flex-col space-y-1 overflow-y-auto px-2.5 py-1">
         {(showHand || pile) && (
           <div className="rounded bg-[var(--bg)] p-1.5">
             {showHand && <Zone label={`Hand (${p.hand.length})`}><CardRow cards={p.hand} size="sm" empty="Empty" /></Zone>}
@@ -2095,18 +2095,20 @@ function Seat({
           <div className="min-w-0 max-w-full">
             <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "creatures")} stack /></Zone>
           </div>
-          {/* Lands stacked in a narrow column beside the creatures: ✓ untapped, ✗ tapped. */}
-          <Zone label={`Lands ${lands.length} · ${lands.filter((l) => !l.tapped).length} ✓`}>
-            <div className="flex max-h-[220px] flex-col flex-wrap gap-0.5 pt-0.5">
-              {landGroups.map(([nm, cs]) => (
-                <LandChip key={nm} name={nm} total={cs.length} tapped={cs.filter((c) => c.tapped).length} ids={cs.map((c) => c.id)} status />
-              ))}
-              {!lands.length && <span className="text-xs text-[var(--muted)]">—</span>}
-            </div>
-          </Zone>
           {(others.length > 0 || ghosts.some((g) => g.row === "others")) && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "others")} stack /></Zone></div>}
         </div>
 
+        {/* Lands at the bottom of the board, one chip per land name: ✓ untapped, ✗ tapped. */}
+        <div className="mt-auto pt-1">
+        <Zone label={`Lands ${lands.length} · ${lands.filter((l) => !l.tapped).length} ✓`}>
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {landGroups.map(([nm, cs]) => (
+              <LandChip key={nm} name={nm} total={cs.length} tapped={cs.filter((c) => c.tapped).length} ids={cs.map((c) => c.id)} status />
+            ))}
+            {!lands.length && <span className="text-xs text-[var(--muted)]">—</span>}
+          </div>
+        </Zone>
+        </div>
       </div>
       </SideCtx.Provider>
       </>
