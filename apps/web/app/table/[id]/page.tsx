@@ -14,6 +14,7 @@ import { type CheckItem, TurnChecklist } from "@/components/TurnChecklist";
 import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBox, ShockBox, SylvanBox, type SylvanStep, adviceCards, adviceSteps, useHints } from "@/components/PlayAdvice";
 import { isRitual, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, detectLoop, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { SendToClaude } from "@/components/SendToClaude";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
 const SPEEDS = [
@@ -1500,6 +1501,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   </label>
                   <button onClick={() => confirm("Concede this game?") && act({ kind: "concede" })} className="text-[var(--muted)] hover:underline">Concede</button>
                   <button onClick={() => confirm("Leave and end this game?") && void control({ action: "stop" })} className="text-[var(--muted)] hover:underline">Leave</button>
+                  <SendToClaude table={Number(id)} className="text-sm" />
                 </>
               )}
               {live && info && !playing && (

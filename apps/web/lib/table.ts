@@ -349,6 +349,9 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       app: currentVersion()?.sha,
       delayMs: session.delayMs,
       seed: opts.seed ?? null,
+      robots: walkers,
+      // The plans the robots follow this game, so a sent log shows what they were told.
+      robotPlans: ["walkers.tsv", "plans.tsv"].map((f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "")).join("") || undefined,
     });
   } catch {
     /* no log is better than no game */
