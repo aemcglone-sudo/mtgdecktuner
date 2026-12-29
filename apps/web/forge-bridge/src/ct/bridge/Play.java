@@ -396,6 +396,24 @@ public final class Play {
                 public Player chooseStartingPlayer(boolean isFirstGame) {
                     return starter(game, ai);
                 }
+
+                // Planeswalker playbooks (Walkers): loyalty abilities and which walker to cast first. Anything
+                // unexpected falls back to Forge's own choice.
+                @Override
+                public List<forge.game.spellability.SpellAbility> chooseSpellAbilityToPlay() {
+                    try {
+                        List<forge.game.spellability.SpellAbility> w = Walkers.choose(this, ai);
+                        if (w != null) return w;
+                    } catch (RuntimeException e) {
+                        /* Forge decides */
+                    }
+                    List<forge.game.spellability.SpellAbility> f = super.chooseSpellAbilityToPlay();
+                    try {
+                        return Walkers.reorder(this, ai, f);
+                    } catch (RuntimeException e) {
+                        return f;
+                    }
+                }
             });
             return ai;
         }

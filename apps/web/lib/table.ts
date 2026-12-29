@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { toForgeDck } from "@commander-tuner/core";
+import { toForgeDck, type Card } from "@commander-tuner/core";
 import { getDb } from "./db";
 import { getDeck } from "./decks";
 import { analyze } from "./analyze";
@@ -12,6 +12,7 @@ import { imagesFor } from "./simReport";
 import { TableLog } from "./tableLog";
 import { PlayTracker, savePlayedGame, type PlayedGame } from "./playedGames";
 import { currentVersion } from "./version";
+import { playbookFile, storedPlaybooks, writePlaybooks, type Playbook } from "./walkerPlaybook";
 
 /**
  * Game tables: live games run by Forge's engine through our bridge (apps/web/forge-bridge), streamed to
@@ -142,6 +143,8 @@ export interface TableInfo {
   message?: string;
   /** Who goes first, by d20 roll ("Rolling for first (d20): You 14, Rocco 18. Rocco goes first."). */
   dice?: string;
+  /** Planeswalker playbooks the robots follow this game, in words; or why they're off. */
+  walkers?: string;
   winner?: string | null;
   delayMs: number;
   paused: boolean;
@@ -167,6 +170,9 @@ const tables = (g.__ctTables ??= new Map());
 
 const BRIDGE_SRC = resolve(process.cwd(), "forge-bridge", "src");
 
+/** Set when the playbook code couldn't be compiled for this Forge version (the bridge then runs without it). */
+let walkerProblem: string | undefined;
+
 /** Compile the bridge against the Forge jar in use (once per source/jar version); returns the class folder. */
 function bridgeClasses(jarPath: string): string {
   const files = readdirSync(join(BRIDGE_SRC, "ct", "bridge")).filter((f) => f.endsWith(".java")).sort();
@@ -174,12 +180,39 @@ function bridgeClasses(jarPath: string): string {
   hash.update(jarPath);
   for (const f of files) hash.update(readFileSync(join(BRIDGE_SRC, "ct", "bridge", f)));
   const out = resolve(dirname(process.env.DB_PATH ?? "./data/commander-tuner.db"), "bridge", hash.digest("hex").slice(0, 12));
-  if (existsSync(join(out, "ct", "bridge", "Spectate.class"))) return out;
+  if (existsSync(join(out, "ct", "bridge", "Spectate.class"))) {
+    walkerProblem = existsSync(join(out, "walkers-off.txt")) ? readFileSync(join(out, "walkers-off.txt"), "utf8") : undefined;
+    return out;
+  }
   mkdirSync(out, { recursive: true });
   const java = process.env.FORGE_JAVA || "java";
   const javac = java.endsWith("java") && java.includes("/") ? java.replace(/java$/, "javac") : "javac";
-  const r = spawnSync(javac, ["-nowarn", "-encoding", "UTF-8", "-cp", jarPath, "-d", out, ...files.map((f) => join(BRIDGE_SRC, "ct", "bridge", f))], { encoding: "utf8" });
+  const compile = (paths: string[]) => spawnSync(javac, ["-nowarn", "-encoding", "UTF-8", "-cp", jarPath, "-d", out, ...paths], { encoding: "utf8" });
+  const paths = files.map((f) => join(BRIDGE_SRC, "ct", "bridge", f));
+  let r = compile(paths);
   if (r.error) throw new Error(`Couldn't run the Java compiler (javac): ${r.error.message}. Install a Java JDK (not just a JRE), e.g. Temurin 21.`);
+  // Planeswalker playbooks use more of Forge's AI code than the rest of the bridge. If they don't compile against
+  // this Forge version, build with a stand-in that does nothing: games run on Forge's own AI, as before.
+  if (r.status !== 0 && files.includes("Walkers.java")) {
+    const stubDir = mkdtempSync(join(tmpdir(), "ct-walkers-"));
+    const stub = join(stubDir, "Walkers.java");
+    writeFileSync(
+      stub,
+      `package ct.bridge;
+final class Walkers {
+    static java.util.List<forge.game.spellability.SpellAbility> choose(forge.ai.PlayerControllerAi c, forge.game.player.Player p) { return null; }
+    static java.util.List<forge.game.spellability.SpellAbility> reorder(forge.ai.PlayerControllerAi c, forge.game.player.Player p, java.util.List<forge.game.spellability.SpellAbility> f) { return f; }
+}
+`,
+    );
+    const first = (r.stderr || r.stdout).split("\n").filter((l) => /error/.test(l)).slice(0, 2).join(" ");
+    r = compile([...paths.filter((x) => !x.endsWith("Walkers.java")), stub]);
+    if (r.status === 0) {
+      walkerProblem = `Planeswalker playbooks are off: they didn't compile against this Forge version (${first}).`;
+      console.warn(walkerProblem);
+      writeFileSync(join(out, "walkers-off.txt"), walkerProblem);
+    }
+  }
   if (r.status !== 0) {
     rmSync(out, { recursive: true, force: true });
     throw new Error(`The game bridge didn't compile against this Forge version: ${(r.stderr || r.stdout).split("\n").filter((l) => /error/.test(l)).slice(0, 3).join(" ")}`);
@@ -205,7 +238,7 @@ function broadcast(s: Session, event: string, data: unknown) {
 /** The play tester's opponent: 99 basic lands and no commander, so it plays a land a turn and nothing else. */
 const GOLDFISH_DCK = ["[metadata]", "Name=Goldfish", "[Commander]", "[Main]", "99 Wastes", ""].join("\n");
 
-export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean; goldfish?: boolean }): Promise<TableInfo> {
+export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean; goldfish?: boolean; playbooks?: boolean }): Promise<TableInfo> {
   if (opts.goldfish) {
     if (opts.deckIds.length !== 1) throw new Error("Choose one deck to test.");
   } else if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
@@ -221,6 +254,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const seats: TableSeat[] = [];
   const files: string[] = [];
   const names: string[] = [];
+  const robotWalkers = new Map<string, Card>();
   for (const [i, id] of opts.deckIds.entries()) {
     const d = getDeck(getDb(), id);
     if (!d) throw new Error(`Deck ${id} no longer exists.`);
@@ -232,6 +266,28 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     files.push(file);
     seats.push({ seat: i + 1, deckId: id, name: d.name });
     names.push(...a.entries.map((e) => e.card!.faces?.[0]?.name ?? e.card!.name), ...a.entries.map((e) => e.card!.name));
+    if (i > 0) for (const e of a.entries) if (/planeswalker/i.test(e.card!.typeLine)) robotWalkers.set(e.card!.name, e.card!);
+  }
+
+  // Planeswalker playbooks for the robots (play games): written once per card by the AI, at most 45 seconds here;
+  // a slow or failed call starts the game with the playbooks already stored (the rest are saved for next time).
+  const walkerArgs: string[] = [];
+  let walkers: string | undefined;
+  if (opts.play && !opts.goldfish && opts.playbooks !== false && robotWalkers.size) {
+    if (walkerProblem) walkers = walkerProblem;
+    else {
+      const cards = [...robotWalkers.values()];
+      const books = await Promise.race([
+        writePlaybooks(cards).catch(() => storedPlaybooks(cards.map((c) => c.name))),
+        new Promise<Map<string, Playbook>>((res) => setTimeout(() => res(storedPlaybooks(cards.map((c) => c.name))), 45_000)),
+      ]);
+      if (books.size) {
+        const file = join(dir, "walkers.tsv");
+        playbookFile(file, books.values());
+        walkerArgs.push(`-Dct.walkers=${file}`);
+        walkers = `Robots follow planeswalker playbooks: ${[...books.keys()].join(", ")}.`;
+      } else walkers = "Planeswalker playbooks couldn't be written (is an AI provider set up?); robots play walkers on Forge's own AI.";
+    }
   }
 
   if (opts.goldfish) {
@@ -250,6 +306,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     status: "starting",
     message: "Starting Forge",
     delayMs: opts.delayMs ?? (opts.goldfish ? 150 : opts.play ? 350 : 700),
+    walkers,
     paused: false,
     startedAt: new Date().toISOString(),
     images: imagesFor(names),
@@ -289,7 +346,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const mem = process.env.FORGE_MEMORY || "3g";
   const child = spawn(
     java,
-    [`-Xmx${mem}`, "-Djava.awt.headless=true", ...(opts.goldfish ? ["-Dct.goldfish=true"] : []), "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, session.mode === "play" ? "ct.bridge.Play" : "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
+    [`-Xmx${mem}`, "-Djava.awt.headless=true", ...(opts.goldfish ? ["-Dct.goldfish=true"] : []), ...walkerArgs, "-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-cp", `${jarPath}${process.platform === "win32" ? ";" : ":"}${classes}`, session.mode === "play" ? "ct.bridge.Play" : "ct.bridge.Spectate", String(session.delayMs), opts.seed === undefined ? "-" : String(opts.seed), ...files],
     { cwd: st.dir, stdio: ["pipe", "pipe", "pipe"] },
   );
   session.child = child;

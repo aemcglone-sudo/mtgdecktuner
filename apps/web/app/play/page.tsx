@@ -30,6 +30,15 @@ export default function PlayPage() {
   const [sent, setSent] = useState<ExportResult | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  // Planeswalker playbooks for the robots (on by default; remembered per browser).
+  const [playbooks, setPlaybooks] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("ct-playbooks") === "off") setPlaybooks(false);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
 
   useEffect(() => {
     fetchJson<ForgeStatus>("/api/forge/status").then(setStatus).catch(() => {});
@@ -155,6 +164,28 @@ export default function PlayPage() {
             ))}
           </div>
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={playbooks}
+            onChange={(e) => {
+              setPlaybooks(e.target.checked);
+              try {
+                localStorage.setItem("ct-playbooks", e.target.checked ? "on" : "off");
+              } catch {
+                /* storage unavailable */
+              }
+            }}
+          />
+          <span>
+            <span className="font-medium">Smarter robot planeswalkers</span>
+            <span className="block text-xs text-[var(--muted)]">
+              The AI writes a playbook for each planeswalker in the robots&apos; decks (once per card, a few cents), and robots follow it: protect walkers,
+              use minus abilities when they matter, ultimate at the right time. Forge&apos;s own AI decides everything else. Play games only.
+            </span>
+          </span>
+        </label>
         {mine && (
           <div className="rounded bg-[var(--bg)] p-2 text-xs space-y-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -176,7 +207,7 @@ export default function PlayPage() {
                 setBusy(mode);
                 setMsg(null);
                 try {
-                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...opponents], play: mode === "play" }) });
+                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...opponents], play: mode === "play", playbooks }) });
                   router.push(`/table/${r.table.id}`);
                 } catch (e) {
                   setMsg({ tone: "bad", text: (e as Error).message });
