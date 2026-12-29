@@ -35,16 +35,22 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
   const [cost, setCost] = useState(0);
   // Bubbles you closed (by card id); reopen one from the panel's list.
   const [closed, setClosed] = useState<Set<number>>(new Set());
+  // The bubble you reopened from the list shows first.
+  const [front, setFront] = useState<number | null>(null);
+  // A threat's card left the battlefield: ask again for the threats only.
+  const refresh = useRef(false);
+  const refreshed = useRef("");
   const latest = useRef({ state, log, model, onNote });
   latest.current = { state, log, model, onNote };
 
   const send = async () => {
-    if (busy.current || !pending.current.length) return;
+    if (busy.current || (!pending.current.length && !refresh.current)) return;
     busy.current = true;
     setWorking(true);
     const ids = pending.current.splice(0, 12);
+    refresh.current = false;
     try {
-      const r = await fetch(`/api/table/${tableId}/read`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cards: ids, log: latest.current.log.slice(-30), model: latest.current.model }) });
+      const r = await fetch(`/api/table/${tableId}/read`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cards: ids, refresh: !ids.length, log: latest.current.log.slice(-30), model: latest.current.model }) });
       const j = (await r.json().catch(() => ({ error: `Request failed (${r.status})` }))) as TableReadResult & { error?: string };
       if (!r.ok || j.error) throw new Error(j.error ?? `Request failed (${r.status})`);
       const st = latest.current.state;
@@ -52,8 +58,9 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
         const p = st?.players.find((x) => x.id !== you && x.battlefield.some((c) => c.name === name && ids.includes(c.id)));
         return { player: p?.name ?? "", id: p?.battlefield.find((c) => c.name === name && ids.includes(c.id))?.id ?? -1 };
       };
-      const fresh = j.data.notes.map((n) => ({ ...n, ...owner(n.card), turn: st?.turn ?? 0 }));
-      setNotes((old) => [...fresh, ...old].slice(0, 30));
+      // A threats-only refresh brings no notes; a note must match a card that was sent.
+      const fresh = (ids.length ? j.data.notes : []).map((n) => ({ ...n, ...owner(n.card), turn: st?.turn ?? 0 })).filter((n) => n.id >= 0);
+      setNotes((old) => [...fresh, ...old.filter((o) => !fresh.some((f) => f.id === o.id))].slice(0, 30));
       setRead({ threats: j.data.threats, useNow: j.data.useNow });
       setSaves((old) => [...new Set([...old, ...j.savesFromLosing])]);
       if (j.cost) setCost((c) => c + j.cost!);
@@ -65,7 +72,7 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
     } finally {
       busy.current = false;
       setWorking(false);
-      if (pending.current.length) void send();
+      if (pending.current.length || refresh.current) void send();
     }
   };
 
@@ -99,24 +106,44 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
   }
   // Notes for cards still on the battlefield come first; gone ones stay below, dimmed.
   const onField = new Set((state?.players ?? []).flatMap((p) => p.battlefield.map((c) => c.id)));
+  // Threats whose cards have all left (exiled Koma) drop out at once, and the list is asked for again.
+  const oppNames = new Set((state?.players ?? []).filter((p) => p.id !== you).flatMap((p) => [...p.battlefield, ...p.command].map((c) => c.name)));
+  const threats = (read?.threats ?? []).filter((t) => !t.cards?.length || t.cards.some((n) => oppNames.has(n)));
+  const gone = (read?.threats.length ?? 0) - threats.length;
+  useEffect(() => {
+    if (!enabled || !gone) return;
+    const sig = (read?.threats ?? []).map((t) => t.threat).join("|");
+    if (refreshed.current === sig) return;
+    refreshed.current = sig;
+    refresh.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void send(), 1500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone, enabled]);
+  const open = notes.filter((n) => onField.has(n.id) && !closed.has(n.id));
+  const first = open.find((n) => n.id === front) ?? open[0];
   return {
     notes,
-    read,
+    read: read ? { ...read, threats } : null,
     alerts,
     working,
     error,
     cost,
     onField,
     retry: () => void send(),
-    // Open bubbles: undismissed notes for cards still on the battlefield, newest first, a few at a time.
-    bubbles: notes.filter((n) => onField.has(n.id) && !closed.has(n.id)).slice(0, 3),
+    // One bubble at a time (so they never overlap): newest first, or the one you reopened. `more` are waiting.
+    bubbles: first ? [first] : [],
+    more: Math.max(0, open.length - 1),
     close: (id: number) => setClosed((c) => new Set(c).add(id)),
-    reopen: (id: number) =>
+    closeAll: () => setClosed(new Set(notes.map((n) => n.id))),
+    reopen: (id: number) => {
+      setFront(id);
       setClosed((c) => {
         const next = new Set(c);
         next.delete(id);
         return next;
-      }),
+      });
+    },
   };
 }
 
@@ -257,6 +284,12 @@ export function CardBubbles({ r }: { r: ReturnType<typeof useTableRead> }) {
             <p className="mt-0.5 text-base font-bold leading-tight">{n.headline || n.changes}</p>
             {/* Medium: what to do about it. */}
             {n.answer && <p className="mt-1 text-sm"><span className="font-semibold">You: </span>{n.answer}</p>}
+            {r.more > 0 && (
+              <div className="mt-1 flex gap-3 text-[11px]">
+                <button onClick={() => r.close(n.id)} className="font-semibold text-[var(--accent)] hover:underline">Next card ({r.more} more) ›</button>
+                <button onClick={r.closeAll} className="text-[var(--muted)] hover:underline">Close all</button>
+              </div>
+            )}
             {/* Small, on request: the full explanation. */}
             <details className="mt-1 text-[11px] text-[var(--muted)]">
               <summary className="cursor-pointer select-none">What it does</summary>

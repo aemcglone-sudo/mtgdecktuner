@@ -29,7 +29,8 @@ export const TableReadSchema = z.object({
     .array(
       z.object({
         player: z.string().describe("The opponent's name as on the board"),
-        threat: z.string().describe("Their most dangerous card or plan right now, one sentence"),
+        threat: z.string().describe("Their most dangerous card or plan right now, one sentence. Only cards on the battlefield or command zone now; never one that has left"),
+        cards: z.array(z.string()).describe("Exact names of the cards on the battlefield this threat depends on"),
         answer: z.string().describe("At most 15 words: which card the player holds answers it and when, or 'nothing in hand yet'"),
       }),
     )
@@ -47,12 +48,12 @@ export interface TableReadResult extends AiResult<TableRead> {
 }
 
 export async function askTableRead(
-  input: { state: TableState; you: number; cardIds: number[]; log: string[]; modelId?: string },
+  input: { state: TableState; you: number; cardIds: number[]; log: string[]; modelId?: string; refresh?: boolean },
   client?: Anthropic,
 ): Promise<TableReadResult> {
   const { state, you } = input;
   const fresh = state.players.flatMap((p) => p.battlefield.filter((c) => input.cardIds.includes(c.id)).map((c) => ({ c, owner: p })));
-  if (!fresh.length) throw new Error("Those cards aren't on the battlefield any more.");
+  if (!fresh.length && !input.refresh) throw new Error("Those cards aren't on the battlefield any more.");
   const board = describeBoard(state, you);
   const texts = await cardTexts(board.names);
   const user = [
@@ -65,10 +66,14 @@ export async function askTableRead(
     "RECENT LOG (oldest first)",
     input.log.slice(-30).join("\n") || "(empty)",
     "",
-    "NEW CARDS OPPONENTS JUST PUT ONTO THE BATTLEFIELD",
-    ...fresh.map(({ c, owner }) => `- ${c.name} (${owner.name})`),
-    "",
-    "THE PLAYER ASKS: I don't know every card. What do these new cards do, what do they change for this game, and how do I beat them? Which threats on the table matter most against what I hold? Is anything I hold strong right now?",
+    ...(fresh.length
+      ? [
+          "NEW CARDS OPPONENTS JUST PUT ONTO THE BATTLEFIELD",
+          ...fresh.map(({ c, owner }) => `- ${c.name} (${owner.name})`),
+          "",
+          "THE PLAYER ASKS: I don't know every card. What do these new cards do, what do they change for this game, and how do I beat them? Which threats on the table matter most against what I hold? Is anything I hold strong right now?",
+        ]
+      : ["A threat card just left the battlefield. Return no notes. THE PLAYER ASKS: Which threats on the table matter most now, against what I hold? Is anything I hold strong right now?"]),
   ].join("\n");
   const model = getTuningModel(input.modelId);
   const r = await askStructured({ system: `${RULES}\nThe player is still learning cards: explain catches and interactions a new player would miss.

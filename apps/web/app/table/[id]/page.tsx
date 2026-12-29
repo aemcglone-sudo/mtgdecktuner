@@ -2095,16 +2095,18 @@ function Seat({
           <div className="min-w-0 max-w-full">
             <Zone label={`Creatures ${creatures.length}`}><CardRow cards={creatures} attached={attached} empty="—" size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "creatures")} stack /></Zone>
           </div>
+          {/* Lands stacked in a narrow column beside the creatures: ✓ untapped, ✗ tapped. */}
+          <Zone label={`Lands ${lands.length} · ${lands.filter((l) => !l.tapped).length} ✓`}>
+            <div className="flex max-h-[220px] flex-col flex-wrap gap-0.5 pt-0.5">
+              {landGroups.map(([nm, cs]) => (
+                <LandChip key={nm} name={nm} total={cs.length} tapped={cs.filter((c) => c.tapped).length} ids={cs.map((c) => c.id)} status />
+              ))}
+              {!lands.length && <span className="text-xs text-[var(--muted)]">—</span>}
+            </div>
+          </Zone>
           {(others.length > 0 || ghosts.some((g) => g.row === "others")) && <div className="min-w-0 max-w-full"><Zone label={`Other permanents ${others.length}`}><CardRow cards={others} attached={attached} size={big ? "lg" : "md"} ghosts={ghosts.filter((g) => g.row === "others")} stack /></Zone></div>}
         </div>
-        <Zone label={`Lands ${lands.length} (${lands.filter((l) => !l.tapped).length} untapped)`}>
-          <div className="flex flex-wrap gap-1">
-            {landGroups.map(([nm, cs]) => (
-              <LandChip key={nm} name={nm} total={cs.length} tapped={cs.filter((c) => c.tapped).length} ids={cs.map((c) => c.id)} />
-            ))}
-            {!lands.length && <span className="text-xs text-[var(--muted)]">—</span>}
-          </div>
-        </Zone>
+
       </div>
       </SideCtx.Provider>
       </>
@@ -2224,7 +2226,7 @@ function GhostTile({ ghost, size }: { ghost: Ghost; size: "sm" | "md" | "lg" }) 
           height={h}
           className="h-full w-full object-cover"
           style={{ filter: "grayscale(1) brightness(0.55)" }}
-          fallback={<div className="h-full w-full bg-[var(--bg)] p-0.5 text-[8px] text-[var(--muted)]">{ghost.card.name}</div>}
+          fallback={ghost.card.token ? <TokenArt card={ghost.card} w={w} /> : <div className="h-full w-full bg-[var(--bg)] p-0.5 text-[8px] text-[var(--muted)]">{ghost.card.name}</div>}
         />
         <span className="absolute inset-0 flex items-center justify-center text-2xl text-white drop-shadow">{GHOST_ICON[ghost.label]}</span>
       </div>
@@ -2399,10 +2401,13 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
           height={h}
           className="h-full w-full object-cover"
           fallback={
-            <div className="flex h-full w-full flex-col justify-between bg-[var(--bg)] p-0.5 text-[8px] leading-tight">
-              <span className="font-medium">{card.name}</span>
-              {card.token && <span className="text-[var(--muted)]">token</span>}
-            </div>
+            card.token ? (
+              <TokenArt card={card} w={w} />
+            ) : (
+              <div className="flex h-full w-full flex-col justify-between bg-[var(--bg)] p-0.5 text-[8px] leading-tight">
+                <span className="font-medium">{card.name}</span>
+              </div>
+            )
           }
         />
       </div>
@@ -2462,7 +2467,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
   );
 }
 
-function LandChip({ name, total, tapped, ids }: { name: string; total: number; tapped: number; ids: number[] }) {
+function LandChip({ name, total, tapped, ids, status }: { name: string; total: number; tapped: number; ids: number[]; status?: boolean }) {
   const preview = useCardPreview();
   const freshSet = useContext(FreshCtx);
   const isFresh = ids.some((i) => freshSet.has(i));
@@ -2475,7 +2480,7 @@ function LandChip({ name, total, tapped, ids }: { name: string; total: number; t
   return (
     <span
       onClick={play && target !== undefined ? () => play.act({ kind: "card", id: target }) : undefined}
-      className={`rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] ${play ? "cursor-pointer hover:border-[var(--accent)]" : ""} ${
+      className={`${status ? "flex items-center justify-between whitespace-nowrap" : ""} rounded border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[11px] ${play ? "cursor-pointer hover:border-[var(--accent)]" : ""} ${
         mark === "chosen" ? "ring-2 ring-yellow-400" : mark === "pick" ? "ring-2 ring-[var(--accent)] animate-pulse" : mark === "play" ? "ring-2 ring-[var(--ok)]" : ""
       }`}
       style={{ animation: isFresh ? `ctglow ${FRESH_MS}ms ease-out` : undefined }}
@@ -2484,8 +2489,15 @@ function LandChip({ name, total, tapped, ids }: { name: string; total: number; t
       onMouseLeave={has ? preview!.hide : undefined}
     >
       {name}
-      {total > 1 && <span className="tabular-nums"> ×{total}</span>}
-      {tapped > 0 && <span className="text-[var(--muted)]"> ({tapped} tapped)</span>}
+      {status ? (
+        // ✓ ready, ✗ tapped, with counts for a group.
+        <span className="ml-1.5 inline-flex gap-1 tabular-nums" aria-label={`${total - tapped} untapped, ${tapped} tapped`}>
+          {total - tapped > 0 && <span className="font-bold text-[var(--ok)]">✓{total > 1 ? total - tapped : ""}</span>}
+          {tapped > 0 && <span className="font-bold text-[var(--bad)]">✗{total > 1 ? tapped : ""}</span>}
+        </span>
+      ) : (
+        total > 1 && <span className="tabular-nums"> ×{total}</span>
+      )}
     </span>
   );
 }
@@ -3077,6 +3089,38 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
 /** Forge's optional-cost question when a card can be cast with retrace. */
 function retraceAsk(ask: TableAsk): boolean {
   return /optional costs?/i.test(ask.title) && (ask.options ?? []).some((o) => /^retrace/i.test(o.label));
+}
+
+/** Token looks: an icon and colors by what the token is. Creature tokens by type, then a paw. */
+const TOKEN_LOOKS: Array<{ re: RegExp; icon: string; from: string; to: string }> = [
+  { re: /treasure/i, icon: "💰", from: "#a07a12", to: "#5c430a" },
+  { re: /clue/i, icon: "🔍", from: "#4f6f8f", to: "#2a3d52" },
+  { re: /food/i, icon: "🍖", from: "#8a5a2b", to: "#4d3118" },
+  { re: /blood/i, icon: "🩸", from: "#8a1f2b", to: "#4a0f16" },
+  { re: /\bmap\b/i, icon: "🗺️", from: "#6d6440", to: "#3b3622" },
+  { re: /powerstone/i, icon: "💎", from: "#5b4f80", to: "#2f2945" },
+  { re: /gold|junk|shard|incubator|role|emblem/i, icon: "✨", from: "#6a5f4a", to: "#3a3428" },
+  { re: /spirit|angel|bird|bat|faerie|thopter|drake|dragon/i, icon: "🪽", from: "#5a6b8a", to: "#2c3650" },
+  { re: /soldier|knight|warrior|human|citizen|officer|samurai/i, icon: "⚔️", from: "#7a7266", to: "#3d3933" },
+  { re: /zombie|skeleton|rat|horror/i, icon: "💀", from: "#4b4a52", to: "#24232a" },
+  { re: /goblin|devil|elemental/i, icon: "🔥", from: "#9a3b22", to: "#4f1d10" },
+  { re: /serpent|fish|octopus|kraken|squid|shark|merfolk/i, icon: "🌊", from: "#1f5f8a", to: "#0f3048" },
+  { re: /beast|ape|wolf|bear|elf|insect|plant|saproling|squirrel|boar|dinosaur|cat|elephant/i, icon: "🐾", from: "#3f7a3a", to: "#1f3d1c" },
+  { re: /construct|golem|servo|myr|copy/i, icon: "⚙️", from: "#6b6f75", to: "#34373b" },
+];
+
+/** A token drawn as a little card: icon, its name without "Token", and a TOKEN ribbon. */
+function TokenArt({ card, w }: { card: TableCard; w: number }) {
+  const name = card.name.replace(/\s*token$/i, "");
+  const look = TOKEN_LOOKS.find((l) => l.re.test(name)) ?? { icon: card.creature ? "🐾" : "◆", from: "#4a4f5a", to: "#25282e" };
+  const small = w < 50;
+  return (
+    <div className="relative flex h-full w-full flex-col items-center justify-center text-white" style={{ background: `radial-gradient(circle at 50% 35%, ${look.from}, ${look.to})` }} title={card.name}>
+      <span aria-hidden style={{ fontSize: small ? 16 : Math.round(w * 0.42) }} className="leading-none drop-shadow">{look.icon}</span>
+      <span className={`mt-0.5 max-w-full truncate px-0.5 font-semibold ${small ? "text-[7px]" : "text-[9px]"}`}>{name}</span>
+      <span className={`absolute left-0 right-0 top-0 bg-black/40 text-center font-bold uppercase tracking-widest ${small ? "text-[5px]" : "text-[7px]"}`}>token</span>
+    </div>
+  );
 }
 
 /**
