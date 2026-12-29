@@ -31,6 +31,10 @@ import java.util.Map;
  *   hold  PLAYER  CARD  CONDITION;CONDITION;...    (don't cast it on its own turn until these hold)
  *   mull  PLAYER  MIN_LANDS  MAX_LANDS  CARD;CARD  (opening hands: outside the land range, mulligan; in range with
  *                                                   one of the cards, keep; otherwise Forge decides)
+ *   threat PLAYER CARD  N                          (how much this card, on PLAYER's battlefield, brings them closer to
+ *                                                   winning; every seat, you included as "You")
+ * Threat reading: when one opponent is clearly closest to winning, robots attack them where it's safe and aim
+ * single-target removal at their biggest threat (focus, aim).
  * Conditions: always, safeAfter, threatened, loyaltyAfterAtLeast:N, loyaltyAtLeast:N, oppCreaturesAtLeast:N,
  * oppCreaturesAtMost:N, oppBiggestPowerAtLeast:N, myCreaturesAtLeast:N, myCreaturesAtMost:N, handAtLeast:N,
  * handAtMost:N, myLifeAtMost:N, oppLifeAtMost:N, walkersAtLeast:N, turnAtLeast:N, landsAtLeast:N. Unknown
@@ -47,6 +51,9 @@ final class Robots {
     private static final Map<String, Map<String, Integer>> KEY = new HashMap<>();
     private static final Map<String, Map<String, String[]>> HOLD = new HashMap<>();
     private static final Map<String, Mull> MULL = new HashMap<>();
+    private static final Map<String, Map<String, Integer>> THREAT = new HashMap<>();
+    /** Focus lines already written to the game log (turn:robot), one per robot per turn. */
+    private static final java.util.Set<String> SAID = new java.util.HashSet<>();
     private static boolean logged;
     /** Abilities already handed to the AI this turn (turn:card:index), so a play that fails can't loop. */
     private static final java.util.Set<String> TRIED = new java.util.HashSet<>();
@@ -74,6 +81,7 @@ final class Robots {
                 for (String line : Files.readAllLines(new File(plans).toPath(), StandardCharsets.UTF_8)) {
                     String[] f = line.split("\t");
                     if (f.length >= 4 && f[0].equals("key")) KEY.computeIfAbsent(f[1], k -> new HashMap<>()).put(f[2], Integer.parseInt(f[3]));
+                    else if (f.length >= 4 && f[0].equals("threat")) THREAT.computeIfAbsent(f[1], k -> new HashMap<>()).put(f[2], Integer.parseInt(f[3]));
                     else if (f.length >= 4 && f[0].equals("hold")) HOLD.computeIfAbsent(f[1], k -> new HashMap<>()).put(f[2], f[3].split(";"));
                     else if (f.length >= 4 && f[0].equals("mull"))
                         MULL.put(f[1], new Mull(Integer.parseInt(f[2]), Integer.parseInt(f[3]), new java.util.HashSet<>(java.util.Arrays.asList(f.length > 4 ? f[4].split(";") : new String[0]))));
@@ -82,6 +90,7 @@ final class Robots {
                 KEY.clear();
                 HOLD.clear();
                 MULL.clear();
+                THREAT.clear();
             }
         }
     }
@@ -98,14 +107,15 @@ final class Robots {
         boolean ownMain = game.getPhaseHandler().isPlayerTurn(ai) && game.getPhaseHandler().getPhase().isMain() && game.getStack().isEmpty();
         Map<String, Integer> keys = KEY.get(ai.getName());
         Map<String, String[]> holds = HOLD.get(ai.getName());
-        if (!ownMain || (keys == null && holds == null)) return f;
+        if (!ownMain) return f;
+        if (keys == null && holds == null) return aim(ai, f);
         SpellAbility pick = f == null || f.size() != 1 ? null : f.get(0);
         Card host = pick == null ? null : pick.getHostCard();
         boolean pickIsSpell = pick != null && pick.isSpell() && host != null;
         boolean held = pickIsSpell && holds != null && holds.containsKey(host.getName()) && !holdsAll(holds.get(host.getName()), ai);
         int pickRank = pickIsSpell && keys != null ? keys.getOrDefault(host.getName(), 0) : 0;
         // Only spells are swapped: lands, abilities and passing stay Forge's call (unless its pick is held).
-        if (pick != null && !pickIsSpell) return f;
+        if (pick != null && !pickIsSpell) return aim(ai, f);
         SpellAbility best = null;
         int bestRank = held ? -1 : pickRank;
         for (Card c : ai.getCardsIn(ZoneType.Hand)) {
@@ -123,8 +133,97 @@ final class Robots {
                 }
             }
         }
-        if (best != null) return Collections.singletonList(best);
-        return held ? null : f;
+        if (best != null) return aim(ai, Collections.singletonList(best));
+        return held ? null : aim(ai, f);
+    }
+
+    /** How close a player is to winning: their board, their threat cards on it, and their hand. */
+    static int threat(Player p) {
+        if (p.hasLost()) return -1;
+        Map<String, Integer> cards = THREAT.get(p.getName());
+        int score = p.getCardsIn(ZoneType.Hand).size();
+        for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
+            if (c.isCreature()) score += Math.max(0, c.getNetPower());
+            if (c.isPlaneswalker()) score += 3;
+            if (cards != null) score += 2 * cards.getOrDefault(c.getName(), 0);
+        }
+        return score;
+    }
+
+    /** The opponent clearly closest to winning (well ahead of the next one), or null when it's close. */
+    static Player leader(Player ai) {
+        Player top = null;
+        int best = -1, second = -1;
+        int alive = 0;
+        for (Player o : ai.getOpponents()) {
+            if (o.hasLost()) continue;
+            alive++;
+            int t = threat(o);
+            if (t > best) {
+                second = best;
+                best = t;
+                top = o;
+            } else if (t > second) second = t;
+        }
+        if (alive < 2 || top == null) return null;
+        return best >= second + 4 && best * 10 >= second * 13 ? top : null;
+    }
+
+    private static void say(Player ai, Player leader, String what) {
+        Game game = ai.getGame();
+        if (!SAID.add(game.getPhaseHandler().getTurn() + ":" + ai.getName())) return;
+        game.getGameLog().add(GameLogEntryType.INFORMATION, ai.getName() + " " + what + " " + leader.getName() + ", the player closest to winning.");
+    }
+
+    /** After Forge declares attacks: attackers sent at another player go at the leader instead, where it's safe. */
+    static void focus(Player ai, forge.game.combat.Combat combat) {
+        Player leader = leader(ai);
+        if (leader == null || combat == null) return;
+        int guard = 0;
+        for (Card c : leader.getCreaturesInPlay()) if (!c.isTapped()) guard = Math.max(guard, c.getNetPower());
+        int moved = 0;
+        for (Card a : new ArrayList<>(combat.getAttackers())) {
+            Object d = combat.getDefenderByAttacker(a);
+            if (!(d instanceof Player) || d == leader) continue;
+            // Only where the leader's untapped creatures can't kill it in a block, and it's allowed to attack them.
+            if (guard >= a.getNetToughness() || !forge.game.combat.CombatUtil.canAttack(a, leader)) continue;
+            combat.removeFromCombat(a);
+            combat.addAttacker(a, leader);
+            moved++;
+        }
+        if (moved > 0) say(ai, leader, "attacks");
+    }
+
+    /**
+     * A single-target removal spell (destroy, exile, bounce) Forge aimed at a player who isn't the leader: aim it at the
+     * leader's biggest threat instead, when the spell can target it.
+     */
+    private static List<SpellAbility> aim(Player ai, List<SpellAbility> f) {
+        if (f == null || f.size() != 1) return f;
+        SpellAbility sa = f.get(0);
+        if (!sa.usesTargeting() || sa.getApi() == null || sa.getTargets().size() != 1) return f;
+        String api = sa.getApi().name();
+        boolean removal = api.equals("Destroy") || (api.equals("ChangeZone") && String.valueOf(sa.getParam("Origin")).contains("Battlefield"));
+        if (!removal) return f;
+        Card now = sa.getTargets().getFirstTargetedCard();
+        Player leader = leader(ai);
+        if (now == null || leader == null || now.getController() == leader || now.getController() == ai) return f;
+        Map<String, Integer> cards = THREAT.getOrDefault(leader.getName(), Map.of());
+        Card pick = null;
+        int pickScore = -1;
+        for (Card c : leader.getCardsIn(ZoneType.Battlefield)) {
+            if (c.isLand() || !sa.canTarget(c)) continue;
+            int score = 10 * cards.getOrDefault(c.getName(), 0) + (c.isCreature() ? Math.max(0, c.getNetPower()) : 0) + (c.isPlaneswalker() ? 5 : 0);
+            if (score > pickScore) {
+                pick = c;
+                pickScore = score;
+            }
+        }
+        if (pick == null || pickScore <= 0) return f;
+        sa.resetTargets();
+        sa.getTargets().add(pick);
+        say(ai, leader, "aims removal at");
+        return f;
     }
 
     /** Mulligan from the deck plan: Boolean.TRUE keep, FALSE mulligan, null let Forge decide. */

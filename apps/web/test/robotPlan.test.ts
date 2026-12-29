@@ -33,3 +33,10 @@ it("writes the robot's lines under its player name", () => {
   appendPlanFile(f, "Teval DeckTek", { summary: "", keyCards: [{ card: "Rhystic Study", priority: 8 }], hold: [{ card: "Wrath of God", until: ["oppCreaturesAtLeast:5", "myCreaturesAtMost:2"], why: "" }], mulligan: { minLands: 2, maxLands: 5, wantAny: ["Rhystic Study"] } });
   expect(readFileSync(f, "utf8")).toBe("key\tTeval DeckTek\tRhystic Study\t8\nhold\tTeval DeckTek\tWrath of God\toppCreaturesAtLeast:5;myCreaturesAtMost:2\nmull\tTeval DeckTek\t2\t5\tRhystic Study\n");
 });
+
+it("writes threat lines from key cards", async () => {
+  const { appendThreatLines } = await import("../lib/robotPlan");
+  const f = join(mkdtempSync(join(tmpdir(), "rt-")), "t.tsv");
+  appendThreatLines(f, "You", { summary: "", keyCards: [{ card: "Rhystic Study", priority: 9 }, { card: "Sol Ring", priority: 1 }], hold: [], mulligan: { minLands: 2, maxLands: 5, wantAny: [] } });
+  expect(readFileSync(f, "utf8")).toBe("threat\tYou\tRhystic Study\t5\nthreat\tYou\tSol Ring\t1\n");
+});

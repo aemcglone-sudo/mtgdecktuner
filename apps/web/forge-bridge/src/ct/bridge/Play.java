@@ -409,6 +409,16 @@ public final class Play {
                 }
 
                 @Override
+                public void declareAttackers(Player attacker, forge.game.combat.Combat combat) {
+                    super.declareAttackers(attacker, combat);
+                    try {
+                        Robots.focus(ai, combat);
+                    } catch (RuntimeException e) {
+                        /* Forge's attacks stand */
+                    }
+                }
+
+                @Override
                 public boolean mulliganKeepHand(Player firstPlayer, int cardsToReturn) {
                     try {
                         Boolean k = Robots.keep(ai, cardsToReturn);

@@ -13,7 +13,7 @@ import { TableLog } from "./tableLog";
 import { PlayTracker, savePlayedGame, type PlayedGame } from "./playedGames";
 import { currentVersion } from "./version";
 import { playbookFile, storedPlaybooks, writePlaybooks, type Playbook } from "./walkerPlaybook";
-import { appendPlanFile, robotPlan, storedRobotPlan, type RobotPlan } from "./robotPlan";
+import { appendPlanFile, appendThreatLines, robotPlan, storedRobotPlan, type RobotPlan } from "./robotPlan";
 
 /**
  * Game tables: live games run by Forge's engine through our bridge (apps/web/forge-bridge), streamed to
@@ -203,6 +203,7 @@ function bridgeClasses(jarPath: string): string {
 final class Robots {
     static java.util.List<forge.game.spellability.SpellAbility> play(forge.ai.PlayerControllerAi c, forge.game.player.Player p, java.util.function.Supplier<java.util.List<forge.game.spellability.SpellAbility>> f) { return f.get(); }
     static Boolean keep(forge.game.player.Player p, int n) { return null; }
+    static void focus(forge.game.player.Player p, forge.game.combat.Combat c) {}
 }
 `,
     );
@@ -256,7 +257,9 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const files: string[] = [];
   const names: string[] = [];
   const robotWalkers = new Map<string, Card>();
-  const robotDecks: Array<{ deck: { id: number; name: string; updatedAt: string }; entries: ResolvedEntry[] }> = [];
+  type PlanDeck = { deck: { id: number; name: string; updatedAt: string }; entries: ResolvedEntry[] };
+  const robotDecks: PlanDeck[] = [];
+  let yourDeck: PlanDeck | undefined;
   for (const [i, id] of opts.deckIds.entries()) {
     const d = getDeck(getDb(), id);
     if (!d) throw new Error(`Deck ${id} no longer exists.`);
@@ -268,6 +271,8 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     files.push(file);
     seats.push({ seat: i + 1, deckId: id, name: d.name });
     names.push(...a.entries.map((e) => e.card!.faces?.[0]?.name ?? e.card!.name), ...a.entries.map((e) => e.card!.name));
+    // Your deck gets a plan too: robots read its key cards as threats.
+    if (i === 0) yourDeck = { deck: { id: d.id, name: d.name, updatedAt: d.updatedAt }, entries: a.entries };
     if (i > 0) {
       for (const e of a.entries) if (/planeswalker/i.test(e.card!.typeLine)) robotWalkers.set(e.card!.name, e.card!);
       robotDecks.push({ deck: { id: d.id, name: d.name, updatedAt: d.updatedAt }, entries: a.entries });
@@ -283,11 +288,13 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     if (walkerProblem) walkers = walkerProblem;
     else {
       const cards = [...robotWalkers.values()];
-      const stored = (): [Map<string, Playbook>, Array<RobotPlan | undefined>] => [storedPlaybooks(cards.map((c) => c.name)), robotDecks.map((r) => storedRobotPlan(r.deck.id, r.deck.updatedAt))];
+      // Seat order: your deck first (threats only), then the robots.
+      const planDecks = [...(yourDeck ? [yourDeck] : []), ...robotDecks];
+      const stored = (): [Map<string, Playbook>, Array<RobotPlan | undefined>] => [storedPlaybooks(cards.map((c) => c.name)), planDecks.map((r) => storedRobotPlan(r.deck.id, r.deck.updatedAt))];
       const [books, plans] = await Promise.race([
         Promise.all([
           cards.length ? writePlaybooks(cards).catch(() => storedPlaybooks(cards.map((c) => c.name))) : Promise.resolve(new Map<string, Playbook>()),
-          Promise.all(robotDecks.map((r) => robotPlan(r.deck, r.entries).catch(() => storedRobotPlan(r.deck.id, r.deck.updatedAt)))),
+          Promise.all(planDecks.map((r) => robotPlan(r.deck, r.entries).catch(() => storedRobotPlan(r.deck.id, r.deck.updatedAt)))),
         ]),
         new Promise<ReturnType<typeof stored>>((res) => setTimeout(() => res(stored()), 45_000)),
       ]);
@@ -296,18 +303,23 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
         playbookFile(file, books.values());
         walkerArgs.push(`-Dct.walkers=${file}`);
       }
-      const planned = robotDecks.filter((_, i) => plans[i]);
-      if (planned.length) {
+      const offset = yourDeck ? 1 : 0;
+      const planned = robotDecks.filter((_, i) => plans[i + offset]);
+      if (planned.length || plans[0]) {
         const file = join(dir, "plans.tsv");
         writeFileSync(file, "");
-        // The robot's player name is its deck name as written in the deck file.
-        robotDecks.forEach((r, i) => plans[i] && appendPlanFile(file, r.deck.name.replace(/[\r\n]/g, " ").trim() || "Deck", plans[i]!));
+        // A robot's player name is its deck name as written in the deck file; your seat is "You".
+        const player = (r: PlanDeck) => r.deck.name.replace(/[\r\n]/g, " ").trim() || "Deck";
+        if (yourDeck && plans[0]) appendThreatLines(file, "You", plans[0]);
+        robotDecks.forEach((r, i) => {
+          const p = plans[i + offset];
+          if (!p) return;
+          appendPlanFile(file, player(r), p);
+          appendThreatLines(file, player(r), p);
+        });
         walkerArgs.push(`-Dct.plans=${file}`);
       }
-      walkers =
-        books.size || planned.length
-          ? `Robots follow AI game plans${planned.length ? ` (${planned.map((r) => r.deck.name).join(", ")})` : ""}${books.size ? `${planned.length ? " and" : ""} planeswalker playbooks (${[...books.keys()].join(", ")})` : ""}.`
-          : "Robot plans couldn't be written (is an AI provider set up?); robots play on Forge's own AI.";
+      walkers = books.size || planned.length ? "Robots follow AI game plans." : "Robot plans couldn't be written (is an AI provider set up?); robots play on Forge's own AI.";
     }
   }
 

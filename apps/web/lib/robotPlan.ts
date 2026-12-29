@@ -97,3 +97,9 @@ export function appendPlanFile(path: string, player: string, p: RobotPlan) {
   lines.push(`mull\t${player}\t${p.mulligan.minLands}\t${p.mulligan.maxLands}\t${p.mulligan.wantAny.join(";")}`);
   appendFileSync(path, lines.join("\n") + "\n");
 }
+
+/** Threat lines for the bridge's threat reading: a player's key cards, by how much they bring them closer to winning. */
+export function appendThreatLines(path: string, player: string, p: RobotPlan) {
+  if (/[\t\n]/.test(player) || !p.keyCards.length) return;
+  appendFileSync(path, p.keyCards.map((k) => `threat\t${player}\t${k.card}\t${Math.max(1, Math.round(k.priority / 2))}`).join("\n") + "\n");
+}
