@@ -68,6 +68,10 @@ export interface BuildNotes {
   usage?: { inputTokens: number; outputTokens: number };
 }
 
+const PlanSearchSchema = z.object({
+  queries: z.array(z.string()).describe("Up to 6 Scryfall queries for what the plan asks for, named cards first; empty when it names nothing specific"),
+});
+
 const BuildPicksSchema = z.object({
   plan: z.string().describe("Two or three sentences: what the deck does and how it wins. No numbers."),
   picks: z.array(
@@ -142,8 +146,40 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
     for (const t of ruleTypes) searches.push({ q: `t:${t.toLowerCase()} legal:commander ${game}` });
     searches.push({ q: `otag:ramp -t:land id<=c o:"any color" legal:commander ${game}`, role: "ramp" });
   }
-  const searchRole = new Map<string, Role>();
   const cards: Card[] = [];
+  // The plan names cards or a kind of card ("superfriends with Chandras"): the AI turns it into Scryfall searches,
+  // so those cards are in the pool even when EDHREC's page for this commander has none of them.
+  const planIds = new Set<string>();
+  if (req.plan?.trim() && req.model) {
+    onProgress({ pct: 7, stage: "Reading your plan for cards to look for" });
+    try {
+      const m = getTuningModel(req.model);
+      const r = await askStructured(
+        {
+          system: "You turn a Commander player's deck plan into Scryfall search queries. Only queries for what the plan asks for: named cards or card groups (\"Chandras\" -> name:Chandra t:planeswalker), card types and archetypes (\"superfriends\" -> t:planeswalker, plus support: o:planeswalker -t:planeswalker, o:proliferate, o:loyalty -t:planeswalker), tribes (t:elf), mechanics (o:proliferate). Put the queries for cards the plan names first. Scryfall syntax only; leave out color, format and game filters (the app adds them). No queries when the plan names nothing specific.",
+          user: `COMMANDER: ${commanders.map((c) => c.name).join(" + ")}\nPLAN: ${req.plan.trim().slice(0, 1500)}`,
+        },
+        PlanSearchSchema,
+        { ...m, effort: "low" },
+        client,
+      );
+      const qs = r.data.queries.slice(0, 6);
+      for (const [i, q] of qs.entries()) {
+        onProgress({ pct: 7, stage: `Searching Scryfall for your plan: ${q} (${i + 1} of ${qs.length})` });
+        try {
+          for (const c of await scryfall.search(`(${q}) ${idc} legal:commander ${game}`, { maxResults: 40 })) {
+            cards.push(c);
+            planIds.add(c.oracleId);
+          }
+        } catch {
+          /* a query Scryfall can't read: skip it */
+        }
+      }
+    } catch {
+      /* the build still follows the plan text */
+    }
+  }
+  const searchRole = new Map<string, Role>();
   for (const [i, s] of searches.entries()) {
     onProgress({ pct: 8 + Math.round((i / searches.length) * 12), stage: `Searching Scryfall for candidates (${i + 1} of ${searches.length})` });
     for (const c of await scryfall.search(s.q, { maxResults: edhrec && !req.arenaOnly ? 30 : 60 })) {
@@ -173,7 +209,10 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
   // Splash: rule-allowed off-color cards are paid for with basics; keep the pool to the chosen colors.
   const splash = ruleTypes.length ? chooseSplash(fullPool, identity, req.splashMax ?? 2) : [];
   const manaColors = [...identity, ...splash] as Color[];
-  const pool = limitPoolToColors(fullPool, manaColors);
+  const colorPool = limitPoolToColors(fullPool, manaColors);
+  // Cards found for the plan go first, so they're inside the slice the AI sees.
+  const pool = [...colorPool.filter((p) => planIds.has(p.card.oracleId)), ...colorPool.filter((p) => !planIds.has(p.card.oracleId))];
+  const planCards = pool.filter((p) => planIds.has(p.card.oracleId)).map((p) => p.card.name);
   if (pool.length < 60) throw new Error(`Only ${pool.length} usable candidate cards were found; try ${req.arenaOnly ? "without the MTG Arena limit, " : ""}without a price cap or another theme.`);
 
   const slots = computeSlots(preset, commanders.length);
@@ -194,6 +233,7 @@ export async function runBuild(req: BuildRequest, onProgress: (p: Progress) => v
       plan: req.plan,
       rules: rules.map((r) => r.description ?? r.label),
       splash,
+      planCards,
     });
     const stage = `${m.label} is choosing cards from ${Math.min(pool.length, 260)} candidates (this can take a minute or two)`;
     onProgress({ pct: 62, stage });

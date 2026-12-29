@@ -187,3 +187,12 @@ it("build prompt lists slot counts and the pool, nothing else to choose from", (
   expect(user).toContain("THEME\nShrines");
   expect(user).toContain(`POOL (the only cards you may choose)\n${p[0]!.card.name} |`);
 });
+
+it("build prompt marks the cards found for the plan (e.g. 'superfriends with Chandras')", () => {
+  const p = pool().pool.slice(0, 5);
+  const { system, user } = buildBuildPrompt({ commanders: [heibai], preset, slots: computeSlots(preset), pool: p, nonbasicLands: 22, plan: "Superfriends with Chandras", planCards: [p[1]!.card.name] });
+  expect(system).toMatch(/FOR YOUR PLAN/);
+  expect(user).toContain(`${p[1]!.card.name} |`);
+  expect(user.split("\n").filter((l) => l.includes("| FOR YOUR PLAN"))).toHaveLength(1);
+  expect(user.split("\n").find((l) => l.includes("| FOR YOUR PLAN"))).toContain(p[1]!.card.name);
+});

@@ -207,7 +207,15 @@ export function assembleBuild(opts: {
       ignored.push({ name: pick.name, reason: "Not in the candidate pool" });
       continue;
     }
-    const why = take(p, pick.slot, "claude", pick.reason);
+    let why = take(p, pick.slot, "claude", pick.reason);
+    // Its slot is full: keep the model's pick in the theme slot, or any spell slot with room left.
+    if (why && /slots are full/.test(why) && !isLandCard(p.card)) {
+      for (const alt of ["theme", ...SLOT_NAMES.filter((x) => x !== "lands" && x !== "theme")] as SlotName[]) {
+        if (alt === pick.slot) continue;
+        why = take(p, alt, "claude", pick.reason);
+        if (!why || !/slots are full/.test(why)) break;
+      }
+    }
     if (why) ignored.push({ name: p.card.name, reason: why });
   }
 

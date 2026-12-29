@@ -129,15 +129,27 @@ export default function BuildPage() {
           suggestion={`${(commander.trim() || "Hei Bai, Forest Guardian").split(",")[0]} – ${themes.find((t) => t.slug === theme)?.label ?? "Bracket 3"}`}
         />
 
+        {/* The bracket to build for: card counts, Game Changers and what's allowed all follow it. */}
+        <div className="space-y-1.5 text-sm" role="radiogroup" aria-label="Bracket to build">
+          <span className="font-medium block">Bracket to build</span>
+          <div className="grid grid-cols-5 gap-1.5">
+            {BRACKET_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                role="radio"
+                aria-checked={bracketId === p.id}
+                onClick={() => setBracketId(p.id)}
+                className={`rounded-lg border px-2 py-1.5 text-left ${bracketId === p.id ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)] hover:border-[var(--accent)]"}`}
+              >
+                <span className="block text-lg font-bold leading-none">{p.bracket}</span>
+                <span className="block text-xs">{p.name.split("·")[1]?.trim() ?? p.name}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-[var(--muted)]">{BRACKET_PRESETS.find((p) => p.id === bracketId)?.description}</p>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm space-y-1">
-            <span className="font-medium block">Bracket</span>
-            <select value={bracketId} onChange={(e) => setBracketId(e.target.value)} className="w-full rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5">
-              {BRACKET_PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </label>
           <label className="text-sm space-y-1">
             <span className="font-medium block">Max price per card (USD, optional)</span>
             <input
@@ -213,7 +225,7 @@ export default function BuildPage() {
             value={plan}
             onChange={(e) => setPlan(e.target.value)}
             rows={3}
-            placeholder="How should the deck win? What matters? e.g. Get Shrines out fast; blink Hei Bai for more; drain to win."
+            placeholder="How should the deck win? Name cards or kinds of cards and they'll be searched for: e.g. Superfriends with all the Chandras; Get Shrines out fast; drain to win."
             className="w-full rounded border border-[var(--line)] bg-[var(--panel)] p-2"
           />
         </label>
