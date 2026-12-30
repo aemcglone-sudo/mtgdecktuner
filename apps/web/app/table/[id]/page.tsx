@@ -15,6 +15,7 @@ import { AdviceBox, ArrangeBox, AttackBox, BlockBox, CoachFrame, KeepBox, MillBo
 import { isRitual, type ArrangeAdvice, type AttackAdvice, type AuditReport, type BlockAdvice, type Color, type Fighter, type MillAdvice, type ResolvedEntry, adviseArrange, adviseAttack, adviseBlock, adviseKeep, adviseMill, adviseShock, adviseSylvan, adviseSylvanDraw, castBlocker, detectLoop, type SylvanAdvice, isLandfall, manaSources, recommendPlays, reviewGame, type ManaSource } from "@commander-tuner/core";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { SendToClaude } from "@/components/SendToClaude";
+import { ManaMeter } from "@/components/ManaMeter";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
 const SPEEDS = [
@@ -1545,6 +1546,15 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
             <div className="space-y-1">
             {live && <LoopBanner state={state} you={info?.you} act={act} />}
             <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+          {playing && mana && adviceMap && state && (() => {
+            const me = state.players.find((p) => p.id === info?.you);
+            if (!me) return null;
+            const cards = [
+              ...me.hand.map((c) => ({ id: c.id, name: c.name, land: c.land })),
+              ...me.command.map((c) => ({ id: c.id, name: c.name, land: c.land, casts: me.commanders?.find((x) => x.name === c.name)?.casts ?? 0 })),
+            ];
+            return <div className="mt-1.5"><ManaMeter sources={mana.sources} pool={me.manaPool} cards={cards} advice={adviceMap} castable={prompt?.actionable ?? []} /></div>;
+          })()}
             {!wide && coachPanel}
             </div>
           ) : (
