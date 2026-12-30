@@ -212,16 +212,7 @@ public final class WebGui extends AbstractGuiGame {
     }
 
     private static List<Integer> indexes(String v) {
-        List<Integer> out = new ArrayList<>();
-        if (v == null || v.isBlank()) return out;
-        for (String p : v.split(",")) {
-            try {
-                out.add(Integer.parseInt(p.trim()));
-            } catch (NumberFormatException ignored) {
-                // not an index
-            }
-        }
-        return out;
+        return Ordering.indexes(v);
     }
 
     private <T> List<T> pick(String title, int min, int max, List<T> xs, FSerializableFunction<T, String> display, CardView about) {
@@ -264,16 +255,15 @@ public final class WebGui extends AbstractGuiGame {
 
     @Override
     public <T> OrderResult<T> order(String title, String top, int remainingObjectsMin, int remainingObjectsMax, List<T> sourceChoices, List<T> destChoices, CardView referenceCard, boolean sideboardingMode, boolean canRemember) {
-        if (sourceChoices == null || sourceChoices.size() <= 1) return new OrderResult<>(sourceChoices == null ? new ArrayList<>() : new ArrayList<>(sourceChoices), false);
+        // Forge may hand over the items already in order (a remembered order to confirm or change): order those too.
+        List<T> items = Ordering.items(sourceChoices, destChoices);
+        if (items.size() <= 1) return new OrderResult<>(items, false);
         Map<String, Object> q = new LinkedHashMap<>();
         q.put("kind", "order");
         q.put("title", clean(title + (top != null && !top.isBlank() ? " (" + top + ")" : "")));
-        q.put("options", options(sourceChoices, null));
+        q.put("options", options(items, null));
         if (referenceCard != null) q.put("card", referenceCard.getId());
-        List<T> out = new ArrayList<>();
-        for (int i : indexes(ask(q))) if (i >= 0 && i < sourceChoices.size() && !out.contains(sourceChoices.get(i))) out.add(sourceChoices.get(i));
-        for (T x : sourceChoices) if (!out.contains(x)) out.add(x);
-        return new OrderResult<>(out, false);
+        return new OrderResult<>(Ordering.apply(items, ask(q)), false);
     }
 
     @Override
