@@ -1454,7 +1454,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                           const c = pid === undefined ? undefined : state?.players.flatMap((p) => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.hand].map((x) => ({ x, p }))).find((y) => y.x.id === pid);
                           if (c) return <><b>Target {c.x.name}</b> ({c.p.id === info?.you ? "yours" : seatName(c.p.id)}): numbered 1 under “Targets”.</>;
                           if (play?.coachPlayer != null) return <><b>Target {seatName(play.coachPlayer)}</b>: nothing of theirs is worth it more, and they're lowest on life. Their button glows.</>;
-                          return /\byou may\b/i.test(prompt.message) ? "Choose a target under “Targets”, or press Don't use it if nothing is worth hitting: you'll be asked nothing more." : "Choose a target under “Targets”, or press No target if it's optional and nothing is worth it.";
+                          return /\byou may\b/i.test(prompt?.message ?? "") ? "Choose a target under “Targets”, or press Don't use it if nothing is worth hitting: you'll be asked nothing more." : "Choose a target under “Targets”, or press No target if it's optional and nothing is worth it.";
                         })()}
                       </span>
                     ) : ask && coach ? (
