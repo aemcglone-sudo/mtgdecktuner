@@ -152,6 +152,19 @@ public final class Play {
     }
 
     /** Cards you can play or activate right now (mana abilities don't count: they're for paying). */
+    /**
+     * Costs Forge can't check without asking you: for convoke, improvise, delve, assist, emerge, offering and waterbend,
+     * Forge's mana check opens the real choice (which creatures to tap, which cards to exile) for the player, even when
+     * only testing. That once trapped a player in a cast they never started, reopened at every priority. These stay
+     * listed without the check; the page judges them.
+     */
+    static boolean asksWhileChecking(forge.game.spellability.SpellAbility sa) {
+        if (sa.hasParam("TapCreaturesForMana")) return true;
+        forge.game.card.Card host = sa.getHostCard();
+        String text = host == null || host.getOracleText() == null ? "" : host.getOracleText().toLowerCase();
+        return text.matches("(?s).*\\b(convoke|improvise|delve|assist|emerge|offering|waterbend)\\b.*");
+    }
+
     static List<Integer> playable(Player p) {
         List<Integer> out = new ArrayList<>();
         List<forge.game.card.Card> cards = new ArrayList<>();
@@ -162,11 +175,16 @@ public final class Play {
         for (forge.game.card.Card c : cards) {
             for (forge.game.spellability.SpellAbility sa : c.getAllPossibleAbilities(p, true)) {
                 if (sa.isManaAbility()) continue;
-                // No mana check here: asking Forge whether a convoke, delve, improvise, assist or emerge spell is
-                // affordable opens that choice for you (it asks the payer even when only testing), and since this
-                // runs at every priority it trapped you in a cast you never started. The page checks your mana.
-                out.add(c.getId());
-                break;
+                boolean affordable;
+                try {
+                    affordable = sa.isLandAbility() || asksWhileChecking(sa) || forge.ai.ComputerUtilMana.canPayManaCost(sa, p, 0, false);
+                } catch (RuntimeException e) {
+                    affordable = true; // when unsure, let Forge decide on click
+                }
+                if (affordable) {
+                    out.add(c.getId());
+                    break;
+                }
             }
         }
         return out;
