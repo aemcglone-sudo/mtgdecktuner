@@ -1,3 +1,4 @@
+import { aiConfig } from "./aiConfig";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { askStructured } from "./claude";
@@ -64,7 +65,7 @@ export async function askTableRead(
     texts || "(none found)",
     "",
     "RECENT LOG (oldest first)",
-    input.log.slice(-30).join("\n") || "(empty)",
+    input.log.slice(-15).join("\n") || "(empty)",
     "",
     ...(fresh.length
       ? [
@@ -75,7 +76,9 @@ export async function askTableRead(
         ]
       : ["A threat card just left the battlefield. Return no notes. THE PLAYER ASKS: Which threats on the table matter most now, against what I hold? Is anything I hold strong right now?"]),
   ].join("\n");
-  const model = getTuningModel(input.modelId);
+  // The table read runs many times a game, so on Anthropic it uses Haiku (about 20x cheaper than Sonnet) whatever model
+  // you picked for other features. TABLE_READ_MODEL in .env.local overrides it.
+  const model = aiConfig().provider === "anthropic" ? getTuningModel(process.env.TABLE_READ_MODEL || "claude-haiku-5-5") : getTuningModel(input.modelId);
   const r = await askStructured({ system: `${RULES}\nThe player is still learning cards: explain catches and interactions a new player would miss.
 You only explain the opponents' cards and the threats. Another tool plans the player's turn, so never tell them what to cast, which land to play or what mana to hold up; that would contradict it.`, user }, TableReadSchema, { ...model, effort: "low" }, client);
   let savesFromLosing: string[] = [];

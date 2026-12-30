@@ -17,7 +17,8 @@ const DANGER: Record<Note["danger"], { label: string; color: string }> = {
 
 /**
  * The table read: each time opponents put new nonland cards onto the battlefield, the AI explains them for this board
- * (batched a few seconds after the last one, one request at a time), ranks the threats against your hand, and says
+ * (batched once per turn: when the turn passes to another player, or 25 seconds after the first new card; one request
+ * at a time; a card name already explained this game reuses its note for free), ranks the threats against your hand, and says
  * when something you hold is strong right now. A card that keeps its controller alive at 0 or less life (Georgiou,
  * Platinum Angel) raises a live alert as soon as they're at 0: removing it then knocks them out.
  */
@@ -28,6 +29,8 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
   const busy = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
+  const notesRef = useRef<Note[]>([]);
+  notesRef.current = notes;
   const [read, setRead] = useState<Pick<TableRead, "threats" | "useNow"> | null>(null);
   const [saves, setSaves] = useState<string[]>([]);
   const [working, setWorking] = useState(false);
@@ -72,7 +75,7 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
     } finally {
       busy.current = false;
       setWorking(false);
-      if (pending.current.length || refresh.current) void send();
+      if (pending.current.length || refresh.current) schedule();
     }
   };
 
@@ -88,12 +91,44 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
         fresh.push(c.id);
       }
     }
-    if (!fresh.length) return;
-    pending.current.push(...fresh);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void send(), 3000);
+    // A name already explained (or on its way) this game: copy its note to the new card, no AI call.
+    const nameOf = (id: number) => state.players.flatMap((p) => p.battlefield).find((c) => c.id === id)?.name;
+    const pendingNames = new Set(pending.current.map(nameOf));
+    const asked: number[] = [];
+    const copies: Note[] = [];
+    for (const id of fresh) {
+      const name = nameOf(id);
+      const known = notesRef.current.find((n) => n.card === name);
+      const owner = state.players.find((p) => p.battlefield.some((c) => c.id === id));
+      if (known) copies.push({ ...known, id, player: owner?.name ?? known.player, turn: state.turn ?? known.turn });
+      else if (!pendingNames.has(name)) (asked.push(id), pendingNames.add(name));
+    }
+    if (copies.length) setNotes((old) => [...copies, ...old].slice(0, 30));
+    if (!asked.length) return;
+    pending.current.push(...asked);
+    schedule();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, enabled, you]);
+  // Send the batch when the turn passes to another player (one call per turn at most), or 25 s after the first card.
+  const turnKey = `${state?.turn ?? 0}:${state?.activePlayer ?? ""}`;
+  const lastTurnKey = useRef(turnKey);
+  useEffect(() => {
+    if (lastTurnKey.current === turnKey) return;
+    lastTurnKey.current = turnKey;
+    if (pending.current.length || refresh.current) {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      void send();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turnKey]);
+  function schedule() {
+    if (timer.current) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void send();
+    }, 25000);
+  }
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
@@ -116,8 +151,7 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
     if (refreshed.current === sig) return;
     refreshed.current = sig;
     refresh.current = true;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void send(), 1500);
+    schedule();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone, enabled]);
   const open = notes.filter((n) => onField.has(n.id) && !closed.has(n.id));
