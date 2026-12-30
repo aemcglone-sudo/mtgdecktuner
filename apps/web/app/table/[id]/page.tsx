@@ -322,7 +322,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   /** Right-hand column in play mode: the Coach or the game log. */
   const [side, setSide] = useState<"coach" | "log">("coach");
   const wide = useWide();
-  const [prompt, setPrompt] = useState<TablePrompt | null>(null);
+  const [rawPrompt, setPrompt] = useState<TablePrompt | null>(null);
   const [ask, setAsk] = useState<TableAsk | null>(null);
   const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
   /** Play tester: the cards you looked at (top of library) or the library to search. */
@@ -557,6 +557,30 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       .catch(() => undefined);
   }, [deckId]);
   const adviceMap = useMemo(() => (deckData ? adviceCards(deckData.entries, deckData.audit) : null), [deckData]);
+  // Forge lists every card you could start to cast, paid for or not. Drop the spells in your hand and command zone
+  // you can't pay for (a commander counts its tax), so the Coach, the pass warning and the highlights agree with your
+  // mana. Cards with another way to pay (convoke, delve, alternative costs, cost reducers) stay for Forge to judge.
+  const prompt = useMemo(() => {
+    if (!rawPrompt || !state || !adviceMap || info?.you == null || !rawPrompt.actionable.length) return rawPrompt;
+    const me = state.players.find((p) => p.id === info.you);
+    if (!me) return rawPrompt;
+    const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
+    const ready = [
+      ...manaSources(mine.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })), adviceMap, deckData?.identity ?? []).filter((x) => x.ready),
+      ...Object.entries(me.manaPool ?? {}).filter(([, v]) => v > 0).map(([k, v]) => ({ colors: k === "C" ? [] : [k as Color], amount: v })),
+    ];
+    const OTHER_WAY = /\b(convoke|delve|improvise|affinity|emerge|evoke|offering|assist|surge|spectacle|prowl|madness|miracle)\b|rather than pay|without paying|costs? \{\d+\} less|costs? less|for each .{0,40} you control.{0,20} less/i;
+    const drop = new Set<number>();
+    for (const c of [...me.hand, ...me.command]) {
+      if (c.land || !rawPrompt.actionable.includes(c.id)) continue;
+      const a = adviceMap.get(c.name);
+      if (!a || OTHER_WAY.test(a.oracleText)) continue;
+      const casts = me.command.includes(c) ? (me.commanders?.find((x) => x.name === c.name)?.casts ?? 0) : 0;
+      const why = castBlocker(casts ? { ...a, manaCost: `{${2 * casts}}${a.manaCost}` } : a, ready, { myTurn: true, main: true, stackEmpty: true, landsLeft: 1 });
+      if (why && /^(Needs|X=)/.test(why)) drop.add(c.id);
+    }
+    return drop.size ? { ...rawPrompt, actionable: rawPrompt.actionable.filter((id) => !drop.has(id)) } : rawPrompt;
+  }, [rawPrompt, state, adviceMap, info?.you, deckData?.identity]);
   const advice = useMemo(() => {
     if (!adviceMap || !deckData || !state || !prompt || info?.you == null) return undefined;
     if (state.activePlayer !== info.you || !/main/i.test(state.phase ?? "") || state.stack.length) return undefined;
