@@ -47,6 +47,9 @@ export function summarize(jsonl: string): string {
           out.push(`${t} ===== TURN ${e.turn} (player ${e.active}) =====`);
         }
         break;
+      case "field":
+        for (const p of (e.players as Array<{ name?: string; p: number; cards: string[] }>) ?? []) out.push(`${t} FIELD ${p.name ?? `player ${p.p}`}: ${p.cards.join(", ") || "-"}`);
+        break;
       case "game":
         out.push(`${t} ${e.text}`);
         break;

@@ -46,6 +46,9 @@ export class TableLog {
   private pending?: { at: number; what: string; timer: ReturnType<typeof setTimeout> };
   private lastTurnPhase = "";
   private lastPrompt = "";
+  /** What the prompt's two buttons said last, so a logged "ok"/"cancel" says which button it was. */
+  private buttons: { ok?: string; cancel?: string } = {};
+  private lastFieldTurn = -1;
   private names = new Map<number, string>();
 
   constructor(tableId: number, info: Record<string, unknown>) {
@@ -92,6 +95,18 @@ export class TableLog {
       case "state": {
         const s = msg as unknown as { turn: number; phase: string | null; activePlayer: number | null; priorityPlayer: number | null; cause: string; players: Player[]; stack: unknown[] };
         for (const p of s.players) for (const c of [...p.hand, ...p.battlefield, ...p.graveyard, ...p.exile]) this.names.set(c.id, c.name);
+        // Each player's battlefield once a turn, by name, so a sent log shows what was on the table.
+        if (s.turn !== this.lastFieldTurn && s.turn > 0) {
+          this.lastFieldTurn = s.turn;
+          this.write("field", {
+            turn: s.turn,
+            players: s.players.map((p) => {
+              const counts = new Map<string, number>();
+              for (const c of p.battlefield) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
+              return { p: p.id, name: (p as Player & { name?: string }).name, cards: [...counts].map(([n, k]) => (k > 1 ? `${n} x${k}` : n)) };
+            }),
+          });
+        }
         const tp = `${s.turn}|${s.phase}|${s.activePlayer}`;
         if (tp !== this.lastTurnPhase) {
           this.lastTurnPhase = tp;
@@ -124,6 +139,7 @@ export class TableLog {
         const p = msg as unknown as { seq: number; message: string; actionable: number[]; selectable: number[]; targets: number[]; players: number[]; ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean } };
         const key = `${p.message}|${p.actionable.length}|${p.selectable.length}|${p.targets.length}`;
         this.answered("prompt");
+        this.buttons = { ok: p.ok.enabled ? p.ok.label : undefined, cancel: p.cancel.enabled ? p.cancel.label : undefined };
         if (key === this.lastPrompt) break;
         this.lastPrompt = key;
         this.write("prompt", {
@@ -164,7 +180,9 @@ export class TableLog {
   /** Your click or button, and whether it reached Forge. */
   fromYou(a: { kind: string; id?: unknown; [k: string]: unknown }, delivered: boolean) {
     const id = typeof a.id === "number" ? a.id : Number(a.id);
-    const what = a.kind === "card" ? `card ${id} ${this.names.get(id) ?? "?"}` : a.kind === "player" ? `player ${id}` : a.kind;
+    const button = a.kind === "ok" || a.kind === "cancel" ? this.buttons[a.kind] : undefined;
+    const what =
+      a.kind === "card" ? `card ${id} ${this.names.get(id) ?? "?"}` : a.kind === "player" ? `player ${id}` : button && button !== "OK" ? `${a.kind} (${button})` : button === undefined && (a.kind === "ok" || a.kind === "cancel") ? `${a.kind} (button off)` : a.kind;
     const extra = Object.fromEntries(Object.entries(a).filter(([k]) => k !== "kind" && k !== "id"));
     this.write("you", { what, ...(Object.keys(extra).length ? extra : {}), ...(delivered ? {} : { delivered: false }) });
     // Settings (which phases to stop in) get no answer from Forge; everything else should.
