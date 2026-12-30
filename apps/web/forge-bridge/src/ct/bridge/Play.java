@@ -162,16 +162,11 @@ public final class Play {
         for (forge.game.card.Card c : cards) {
             for (forge.game.spellability.SpellAbility sa : c.getAllPossibleAbilities(p, true)) {
                 if (sa.isManaAbility()) continue;
-                boolean affordable;
-                try {
-                    affordable = sa.isLandAbility() || forge.ai.ComputerUtilMana.canPayManaCost(sa, p, 0, false);
-                } catch (RuntimeException e) {
-                    affordable = true; // when unsure, let Forge decide on click
-                }
-                if (affordable) {
-                    out.add(c.getId());
-                    break;
-                }
+                // No mana check here: asking Forge whether a convoke, delve, improvise, assist or emerge spell is
+                // affordable opens that choice for you (it asks the payer even when only testing), and since this
+                // runs at every priority it trapped you in a cast you never started. The page checks your mana.
+                out.add(c.getId());
+                break;
             }
         }
         return out;

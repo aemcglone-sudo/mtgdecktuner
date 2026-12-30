@@ -863,9 +863,11 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       if (a && /\bdelirium\b/i.test(a.oracleText))
         tags.push({ label: types.length >= 4 ? "Delirium ON" : `Delirium ${types.length}/4`, on: types.length >= 4, title: `Delirium: four or more card types in your graveyard${types.length ? ` (you have ${types.join(", ")})` : ""}.` });
       let dim: string | undefined;
-      if (priority && prompt && !prompt.actionable.includes(c.id) && (me.hand.includes(c))) {
-        // Only with a clear reason: Forge's playable list can trail a card you just drew.
-        dim = a ? castBlocker(a, ready, { myTurn, main, stackEmpty: !state.stack.length, landsLeft }) : undefined;
+      if (priority && prompt && me.hand.includes(c) && a) {
+        // Only with a clear reason: Forge's playable list can trail a card you just drew. Forge's list doesn't check
+        // mana, so a card it lists is still dimmed when you can't pay for it.
+        const why = castBlocker(a, ready, { myTurn, main, stackEmpty: !state.stack.length, landsLeft });
+        dim = !prompt.actionable.includes(c.id) ? why : why && /^(Needs|X=)/.test(why) ? why : undefined;
       }
       if (dim || tags.length) notes.set(c.id, { dim, tags });
     }
