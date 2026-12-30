@@ -507,6 +507,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
 
   // The game review sees every action you send (to catch keep/mulligan and mill answers).
   const onActRef = useRef<((a: TableAction) => void) | undefined>(undefined);
+  // "Don't use it" on a "you may" trigger: Forge makes you pick its target now (the rules choose targets when it goes
+  // on the stack) and asks whether to use it when it resolves. We pick any target for you, then answer that No.
+  const declineRef = useRef<{ name: string; at: number; done: boolean } | null>(null);
   const act = (a: TableAction) =>
     void (onActRef.current?.(a), fetch(`/api/table/${id}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) })
       .then((r) => r.json())
@@ -581,6 +584,38 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     return drop.size ? { ...rawPrompt, actionable: rawPrompt.actionable.filter((id) => !drop.has(id)) } : rawPrompt;
   }, [rawPrompt, state, adviceMap, info?.you, deckData?.identity]);
+  useEffect(() => {
+    const d = declineRef.current;
+    if (!d) return;
+    if (Date.now() - d.at > 180000) { declineRef.current = null; return; }
+    // The target is in but Forge still waits for Done (abilities with more than one target).
+    if (!d.done && rawPrompt && isTargeting(rawPrompt) && rawPrompt.chosen.length) {
+      d.done = true;
+      act({ kind: "ok" });
+    }
+  }, [rawPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const d = declineRef.current;
+    if (!d || !ask || ask.kind !== "confirm") return;
+    if (Date.now() - d.at > 180000) { declineRef.current = null; return; }
+    if (!ask.title.toLowerCase().includes(d.name.toLowerCase())) return;
+    declineRef.current = null;
+    act({ kind: "answer", id: ask.id, value: "0" });
+    setAsk(null);
+    setNotices((xs) => [...xs, { at: Date.now(), key: ++noticeSeq.current, text: `${d.name}: not used, as you chose.` }].slice(-4));
+  }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
+  function declineTrigger() {
+    const p = rawPrompt;
+    if (!p) return;
+    const name = p.cardName ?? (p.message.split(" - ")[0] ?? "").trim();
+    const me = state?.players.find((x) => x.id === info?.you);
+    const mine = new Set(me?.battlefield.map((c) => c.id) ?? []);
+    // Prefer one of your own cards (no ward or "when targeted" surprises from opponents' cards).
+    const card = [...p.targets, ...p.selectable].sort((a, b) => Number(mine.has(b)) - Number(mine.has(a)))[0];
+    declineRef.current = { name, at: Date.now(), done: false };
+    if (card != null) act({ kind: "card", id: card });
+    else if (p.players.length) act({ kind: "player", id: info?.you != null && p.players.includes(info.you) ? info.you : p.players[0]! });
+  }
   const advice = useMemo(() => {
     if (!adviceMap || !deckData || !state || !prompt || info?.you == null) return undefined;
     if (state.activePlayer !== info.you || !/main/i.test(state.phase ?? "") || state.stack.length) return undefined;
@@ -1419,7 +1454,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                           const c = pid === undefined ? undefined : state?.players.flatMap((p) => [...p.battlefield, ...p.graveyard, ...p.exile, ...p.hand].map((x) => ({ x, p }))).find((y) => y.x.id === pid);
                           if (c) return <><b>Target {c.x.name}</b> ({c.p.id === info?.you ? "yours" : seatName(c.p.id)}): numbered 1 under “Targets”.</>;
                           if (play?.coachPlayer != null) return <><b>Target {seatName(play.coachPlayer)}</b>: nothing of theirs is worth it more, and they're lowest on life. Their button glows.</>;
-                          return "Choose a target under “Targets”, or press No target if it's optional and nothing is worth it.";
+                          return /\byou may\b/i.test(prompt.message) ? "Choose a target under “Targets”, or press Don't use it if nothing is worth hitting: you'll be asked nothing more." : "Choose a target under “Targets”, or press No target if it's optional and nothing is worth it.";
                         })()}
                       </span>
                     ) : ask && coach ? (
@@ -1577,7 +1612,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {playing ? (
             <div className="space-y-1">
             {live && <LoopBanner state={state} you={info?.you} act={act} />}
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} onDecline={declineTrigger} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
           {playing && mana && adviceMap && state && (() => {
             const me = state.players.find((p) => p.id === info?.you);
             if (!me) return null;
@@ -3028,7 +3063,7 @@ function AttackTaxNote({ taxes, youName }: { taxes: AttackTax[]; youName?: strin
   );
 }
 
-function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, finished, coachPick, coachPlayer, mana, passCheck, onPassAnyway, onKeepPlaying }: { coachPlayer?: number; prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
+function PromptBar({ prompt, state, you, seatName, onField, live, act, onDecline, recent, finished, coachPick, coachPlayer, mana, passCheck, onPassAnyway, onKeepPlaying }: { coachPlayer?: number; onDecline?: () => void; prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
   const taxes = useAttackTaxes(state);
   const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
@@ -3093,6 +3128,15 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, recent, f
                 title={prompt.undo.can ? "Take back your last action (Z)" : `Can't undo now${prompt.undo.why ? `: ${undoWhy(prompt.undo.why)}` : ""}. Forge can't go back past a draw, a mill, a shuffle or other random result, the start of a phase, or an opponent's action.`}
               >
                 ↶ Undo
+              </button>
+            )}
+            {onDecline && isTargeting(prompt) && !prompt.chosen.length && /\byou may\b/i.test(prompt.message) && (
+              <button
+                onClick={onDecline}
+                className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-sm"
+                title="This trigger is optional, but Forge needs a target first (the rules pick targets when it goes on the stack). PodLab picks one for you and answers No when it resolves, so nothing happens."
+              >
+                Don&apos;t use it
               </button>
             )}
             {prompt.cancel.enabled && (
