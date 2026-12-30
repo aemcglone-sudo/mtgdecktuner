@@ -880,7 +880,25 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     if (!playing) return null;
     const marks = new Map<number, "chosen" | "pick" | "play">();
     if (prompt) {
-      for (const c of prompt.actionable) marks.set(c, "play");
+      // Forge lists every card it could start casting, paid for or not; don't light up a spell you can't pay for
+      // (a commander counts its tax: 2 more for each earlier cast).
+      const me0 = state?.players.find((p) => p.id === info?.you);
+      const ready = me0
+        ? [
+            ...(mana?.sources.filter((x) => x.ready) ?? []),
+            ...Object.entries(me0.manaPool ?? {}).filter(([, v]) => v > 0).map(([k, v]) => ({ colors: k === "C" ? [] : [k as Color], amount: v })),
+          ]
+        : [];
+      const unaffordable = (id: number) => {
+        if (!me0) return false;
+        const c = [...me0.hand, ...me0.command].find((x) => x.id === id);
+        const a = c && !c.land ? adviceMap?.get(c.name) : undefined;
+        if (!a) return false;
+        const casts = me0.command.includes(c!) ? (me0.commanders?.find((x) => x.name === c!.name)?.casts ?? 0) : 0;
+        const why = castBlocker(casts ? { ...a, manaCost: `{${2 * casts}}${a.manaCost}` } : a, ready, { myTurn: true, main: true, stackEmpty: true, landsLeft: 1 });
+        return !!why && /^(Needs|X=)/.test(why);
+      };
+      for (const c of prompt.actionable) if (!unaffordable(c)) marks.set(c, "play");
       for (const c of [...prompt.selectable, ...prompt.targets]) marks.set(c, "pick");
       for (const c of prompt.chosen) marks.set(c, "chosen");
     }
@@ -971,7 +989,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     }
     return { prompt: prompt ?? undefined, act, marks, delirium, coach, coachPlayer, hand: handNotes };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you, handNotes, sylvan]);
+  }, [playing, prompt, deckData, hints, advice, combat, state, info?.you, handNotes, sylvan, mana, adviceMap]);
   // The turn checklist: what the Coach suggested at the start of your turn, then each item ticks off from the board.
   const [turnPlan, setTurnPlan] = useState<{ turn: number; land?: string; casts: string[] } | null>(null);
   useEffect(() => {
