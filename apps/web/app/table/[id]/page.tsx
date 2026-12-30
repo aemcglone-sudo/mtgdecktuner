@@ -1299,6 +1299,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const extra = useMemo(() => Object.entries(info?.images ?? {}).map(([name, images]) => ({ name, images })), [info?.images]);
   const fresh = useMemo(() => new Set([...seen.current].filter(([, at]) => at && now - at < FRESH_MS).map(([cid]) => cid)), [now, state]);
   const countered = useMemo(() => new Map([...counterFx.current].filter(([, x]) => now - x.at < COUNTER_MS || info?.paused)), [now, state, info?.paused]);
+  // Card names a notice may list: every deck's cards (libraries included) and whatever is on the table.
+  const noticeNames = useMemo(() => {
+    const out = new Set(Object.keys(info?.images ?? {}));
+    for (const p of state?.players ?? []) for (const c of [...p.hand, ...p.battlefield, ...p.graveyard, ...p.exile, ...p.command]) out.add(c.name);
+    return [...out];
+  }, [info?.images, state?.players]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
   const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
   const tableRead = useTableRead({ tableId: Number(id), state, you: info?.you, log, enabled: readOn && playing && !info?.goldfish && info?.status === "running", onNote: notePage });
@@ -1766,13 +1772,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         {ask && <AskDialog ask={ask} act={act} coach={hints ? (coach ?? {}) : undefined} />}
         {keysOpen && <KeysHelp onClose={() => setKeysOpen(false)} />}
         {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
-        {notices.length > 0 && (
-          <div className="fixed right-4 top-24 z-[60] w-[min(360px,calc(100vw-2rem))] space-y-1.5">
-            {notices.filter((x) => now - x.at < 7000).map((x) => (
-              <div key={x.key} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm shadow-lg">{x.text}</div>
-            ))}
-          </div>
-        )}
+        <NoticeStack notices={notices} now={now} names={noticeNames} />
         <style>{`@keyframes ctfade { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
 @keyframes ctglow { 0% { box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15 } 100% { box-shadow: 0 0 0 0 transparent } }
 @keyframes ctpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) } }
@@ -3194,6 +3194,86 @@ function CardImg({ src, name, token, fallback, ...rest }: { src?: string; name: 
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={url} alt={name} {...rest} onError={() => setTries((t) => (t === 0 && byName && byName !== src ? 1 : 2))} />
+  );
+}
+
+/**
+ * Forge's short notices ("Looking at cards in your library: …", reveals). They sit at the bottom right, stacked
+ * upward, so they never cover the prompt bar's buttons. Cards a notice names show as a fanned row of small pictures
+ * (hover one for the full card). A notice stays while your pointer is on it; click it to close it.
+ */
+function NoticeStack({ notices, now, names }: { notices: Array<{ at: number; key: number; text: string }>; now: number; names: string[] }) {
+  const [held, setHeld] = useState<number | null>(null);
+  const [gone, setGone] = useState<Set<number>>(new Set());
+  const shown = notices.filter((x) => !gone.has(x.key) && (x.key === held || now - x.at < 9000));
+  if (!shown.length) return null;
+  return (
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(380px,calc(100vw-2rem))] flex-col-reverse gap-1.5">
+      {[...shown].reverse().map((x) => {
+        const { lead, cards } = splitNotice(x.text, names);
+        return (
+          <div
+            key={x.key}
+            role="status"
+            onMouseEnter={() => setHeld(x.key)}
+            onMouseLeave={() => setHeld((h) => (h === x.key ? null : h))}
+            onClick={() => setGone((g) => new Set(g).add(x.key))}
+            title="Click to close"
+            className="pointer-events-auto cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm shadow-lg"
+            style={{ animation: "ctfade .2s ease-out" }}
+          >
+            <div>{cards.length ? lead : x.text}</div>
+            {cards.length > 0 && (
+              <div className="mt-1.5 flex items-end pl-1">
+                {cards.map((n, i) => <FanCard key={`${n}-${i}`} name={n} first={i === 0} count={cards.length} />)}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "Looking at cards in your library: A, B" → the lead text and the card names it lists (names may hold commas). */
+function splitNotice(text: string, names: string[]): { lead: string; cards: string[] } {
+  const i = text.lastIndexOf(": ");
+  if (i < 0) return { lead: text, cards: [] };
+  let tail = text.slice(i + 2);
+  const byLength = [...new Set(names)].filter((n) => n.length > 2).sort((a, b) => b.length - a.length);
+  const cards: string[] = [];
+  while (tail.trim()) {
+    tail = tail.replace(/^[\s,]+/, "");
+    const n = byLength.find((x) => tail.startsWith(x));
+    if (!n) return cards.length ? { lead: text.slice(0, i), cards } : { lead: text, cards: [] };
+    cards.push(n);
+    tail = tail.slice(n.length);
+  }
+  return { lead: text.slice(0, i), cards };
+}
+
+/** One card of a fanned row: overlaps the one before it, lifts to the front on hover. */
+function FanCard({ name, first, count }: { name: string; first: boolean; count: number }) {
+  const preview = useCardPreview();
+  const src = preview?.images.get(name)?.[0];
+  const overlap = count > 6 ? -30 : count > 3 ? -22 : -10;
+  return (
+    <span
+      className="relative inline-block transition-transform hover:z-10 hover:-translate-y-1.5"
+      style={{ marginLeft: first ? 0 : overlap }}
+      onMouseEnter={(e) => preview?.show(name, e.clientX, e.clientY, e.currentTarget)}
+      onMouseMove={(e) => preview?.move(e.clientX, e.clientY)}
+      onMouseLeave={preview?.hide}
+    >
+      <CardImg
+        src={src}
+        name={name}
+        width={52}
+        height={72}
+        className="h-[72px] w-[52px] rounded-[4px] border border-[var(--line)] object-cover shadow-md"
+        fallback={<span className="flex h-[72px] w-[52px] items-center rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-1 text-[9px] leading-tight">{name}</span>}
+      />
+    </span>
   );
 }
 
