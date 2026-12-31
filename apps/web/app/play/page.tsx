@@ -32,8 +32,12 @@ export default function PlayPage() {
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   // Planeswalker playbooks for the robots (on by default; remembered per browser).
   const [playbooks, setPlaybooks] = useState(true);
+  // Random opponents: how many robots (0 = pick them yourself), drawn when the game starts.
+  const [randomCount, setRandomCount] = useState(0);
   useEffect(() => {
     try {
+      const n = Number(localStorage.getItem("ct-random-opponents"));
+      if (n >= 1 && n <= 3) setRandomCount(n);
       if (localStorage.getItem("ct-playbooks") === "off") setPlaybooks(false);
     } catch {
       /* storage unavailable */
@@ -58,6 +62,29 @@ export default function PlayPage() {
   const fits = useBracketFits(mine ? [mine, ...opponents] : []);
   const fitOf = (id: number) => (typeof fits[id] === "object" ? (fits[id] as BracketFit) : undefined);
   const nameOf = (id: number) => decks.find((d) => d.id === id)?.name ?? `#${id}`;
+  const chooseRandom = (n: number) => {
+    setRandomCount(n);
+    try {
+      localStorage.setItem("ct-random-opponents", String(n));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  // The pool for random opponents: your gauntlet decks, or every other deck if you have fewer gauntlet decks than seats.
+  const randomPool = (() => {
+    const others = decks.filter((d) => d.id !== mine);
+    const gauntlet = others.filter((d) => d.gauntlet);
+    return gauntlet.length >= randomCount ? gauntlet : others;
+  })();
+  const drawOpponents = (): number[] => {
+    const pool = randomPool.map((d) => d.id);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+    }
+    return pool.slice(0, randomCount);
+  };
+  const seats = randomCount ? Math.min(randomCount, randomPool.length) : opponents.length;
   const warnings = mine ? matchupWarnings(fitOf(mine), opponents.map((o) => ({ name: nameOf(o), fit: fitOf(o) }))) : [];
 
   const send = async (ids: number[], key: string) => {
@@ -149,6 +176,32 @@ export default function PlayPage() {
         </label>
         <div className="text-sm">
           <span className="font-medium">Robot opponents</span> <span className="text-[var(--muted)]">(up to 3)</span>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => chooseRandom(0)}
+              className={`rounded border px-2 py-0.5 text-xs ${!randomCount ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--line)]"}`}
+            >
+              I&apos;ll pick
+            </button>
+            {[1, 2, 3].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => chooseRandom(n)}
+                disabled={decks.filter((d) => d.id !== mine).length < n}
+                className={`rounded border px-2 py-0.5 text-xs disabled:opacity-40 ${randomCount === n ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--line)]"}`}
+                title={`Draw ${n} opponent${n === 1 ? "" : "s"} at random when the game starts: you find out who at the table`}
+              >
+                🎲 {n} random
+              </button>
+            ))}
+          </div>
+          {randomCount > 0 ? (
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {seats} opponent{seats === 1 ? "" : "s"} drawn at random from {randomPool.length} {randomPool.some((d) => !d.gauntlet) ? "decks" : "gauntlet decks"} when the game starts. You find out who at the table.
+            </p>
+          ) : (
           <div className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
             {decks.filter((d) => d.id !== mine).map((d) => (
               <label key={d.id} className="flex items-center gap-1.5">
@@ -163,6 +216,7 @@ export default function PlayPage() {
               </label>
             ))}
           </div>
+          )}
         </div>
         <label className="flex items-start gap-2 text-sm">
           <input
@@ -187,7 +241,7 @@ export default function PlayPage() {
             </span>
           </span>
         </label>
-        {mine && (
+        {mine && !randomCount && (
           <div className="rounded bg-[var(--bg)] p-2 text-xs space-y-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-medium">Power check:</span>
@@ -201,14 +255,14 @@ export default function PlayPage() {
           {(["play", "watch"] as const).map((mode) => (
             <button
               key={mode}
-              disabled={!mine || !!busy || !status?.ready}
+              disabled={!mine || !!busy || !status?.ready || (randomCount > 0 && !seats)}
               onClick={async () => {
                 // Games are played full screen; the browser only allows that straight from a click.
                 if (mode === "play" && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
                 setBusy(mode);
                 setMsg(null);
                 try {
-                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...opponents], play: mode === "play", playbooks }) });
+                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? drawOpponents() : opponents)], play: mode === "play", playbooks }) });
                   router.push(`/table/${r.table.id}`);
                 } catch (e) {
                   setMsg({ tone: "bad", text: (e as Error).message });
@@ -217,15 +271,15 @@ export default function PlayPage() {
               }}
               className={mode === "play" ? "rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50" : "rounded-md border border-[var(--line)] px-3 py-2 text-sm disabled:opacity-50"}
             >
-              {busy === mode ? "Starting…" : mode === "play" ? `Play in the app (you + ${opponents.length} robot${opponents.length === 1 ? "" : "s"})` : "Watch the robots play"}
+              {busy === mode ? "Starting…" : mode === "play" ? `Play in the app (you + ${seats}${randomCount ? " random" : ""} robot${seats === 1 ? "" : "s"})` : "Watch the robots play"}
             </button>
           ))}
           <button
             disabled={!mine || !!busy || !status?.ready}
-            onClick={() => void send([mine!, ...opponents], "send")}
+            onClick={() => void send([mine!, ...(randomCount ? drawOpponents() : opponents)], "send")}
             className="rounded-md border border-[var(--line)] px-3 py-2 text-sm disabled:opacity-50"
           >
-            {busy === "send" ? "Sending…" : `Send ${1 + opponents.length} decks to Forge`}
+            {busy === "send" ? "Sending…" : `Send ${1 + seats} decks to Forge`}
           </button>
           <button disabled={!!busy || !decks.length || !status?.ready} onClick={() => void send(decks.map((d) => d.id), "all")} className="text-sm text-[var(--accent)] hover:underline disabled:opacity-50">
             {busy === "all" ? "Sending…" : `or send all ${decks.length} decks`}
