@@ -29,6 +29,14 @@ export default function PlayPage() {
   const [opponents, setOpponents] = useState<number[]>([]);
   const [sent, setSent] = useState<ExportResult | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Seconds since you pressed Play or Watch, to explain a slow start.
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    if (busy !== "play" && busy !== "watch") return setWaited(0);
+    const t0 = Date.now();
+    const iv = setInterval(() => setWaited(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(iv);
+  }, [busy]);
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   // Planeswalker playbooks for the robots (on by default; remembered per browser).
   const [playbooks, setPlaybooks] = useState(true);
@@ -305,6 +313,12 @@ export default function PlayPage() {
             {busy === "all" ? "Sending…" : `or send all ${decks.length} decks`}
           </button>
         </div>
+        {(busy === "play" || busy === "watch") && waited >= 4 && (
+          <p className="text-xs text-[var(--muted)]">
+            Setting up the table ({waited} s). The first game after an app update compiles the game engine&apos;s bridge, and opponent decks
+            the AI hasn&apos;t read yet get a game plan first (at most 45 s){playbooks ? "" : " (off now)"}. This can take a minute or two; later games start faster.
+          </p>
+        )}
         {msg && busy === null && msg.tone === "bad" && <p className="text-sm text-[var(--bad)]">{msg.text}</p>}
         {sent && (
           <p className="text-xs text-[var(--muted)]">

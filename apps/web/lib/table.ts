@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -175,7 +175,39 @@ const BRIDGE_SRC = resolve(process.cwd(), "forge-bridge", "src");
 let walkerProblem: string | undefined;
 
 /** Compile the bridge against the Forge jar in use (once per source/jar version); returns the class folder. */
-function bridgeClasses(jarPath: string): string {
+/** Compiles in progress, by output folder: a game started during the warm-up waits for the same compile. */
+const compiling = new Map<string, Promise<string>>();
+
+/** Compile the bridge in the background (at server start), so the first game after an update starts quickly. */
+export function warmBridge(): void {
+  try {
+    const st = forgeStatus();
+    if (st.ready && st.jar && st.dir) void bridgeClasses(join(st.dir, st.jar)).catch((e) => console.warn(`[table] bridge warm-up: ${(e as Error).message}`));
+  } catch {
+    /* Forge not set up: the first game reports it */
+  }
+}
+
+/** Run javac without blocking the server (a compile takes up to a minute or so). */
+function javacAsync(javac: string, args: string[]): Promise<{ status: number | null; stdout: string; stderr: string; error?: Error }> {
+  return new Promise((res) => {
+    let stdout = "";
+    let stderr = "";
+    let child: ChildProcess;
+    try {
+      child = spawn(javac, args);
+    } catch (error) {
+      res({ status: null, stdout, stderr, error: error as Error });
+      return;
+    }
+    child.stdout?.on("data", (d) => (stdout += String(d)));
+    child.stderr?.on("data", (d) => (stderr += String(d)));
+    child.on("error", (error) => res({ status: null, stdout, stderr, error }));
+    child.on("close", (status) => res({ status, stdout, stderr }));
+  });
+}
+
+function bridgeClasses(jarPath: string): Promise<string> {
   const files = readdirSync(join(BRIDGE_SRC, "ct", "bridge")).filter((f) => f.endsWith(".java")).sort();
   const hash = createHash("sha1");
   hash.update(jarPath);
@@ -183,14 +215,22 @@ function bridgeClasses(jarPath: string): string {
   const out = resolve(dirname(process.env.DB_PATH ?? "./data/commander-tuner.db"), "bridge", hash.digest("hex").slice(0, 12));
   if (existsSync(join(out, "ct", "bridge", "Spectate.class"))) {
     walkerProblem = existsSync(join(out, "walkers-off.txt")) ? readFileSync(join(out, "walkers-off.txt"), "utf8") : undefined;
-    return out;
+    return Promise.resolve(out);
   }
+  const busy = compiling.get(out);
+  if (busy) return busy;
+  const job = compileBridge(jarPath, files, out).finally(() => compiling.delete(out));
+  compiling.set(out, job);
+  return job;
+}
+
+async function compileBridge(jarPath: string, files: string[], out: string): Promise<string> {
   mkdirSync(out, { recursive: true });
   const java = process.env.FORGE_JAVA || "java";
   const javac = java.endsWith("java") && java.includes("/") ? java.replace(/java$/, "javac") : "javac";
-  const compile = (paths: string[]) => spawnSync(javac, ["-nowarn", "-encoding", "UTF-8", "-cp", jarPath, "-d", out, ...paths], { encoding: "utf8" });
+  const compile = (paths: string[]) => javacAsync(javac, ["-nowarn", "-encoding", "UTF-8", "-cp", jarPath, "-d", out, ...paths]);
   const paths = files.map((f) => join(BRIDGE_SRC, "ct", "bridge", f));
-  let r = compile(paths);
+  let r = await compile(paths);
   if (r.error) throw new Error(`Couldn't run the Java compiler (javac): ${r.error.message}. Install a Java JDK (not just a JRE), e.g. Temurin 21.`);
   // Planeswalker playbooks use more of Forge's AI code than the rest of the bridge. If they don't compile against
   // this Forge version, build with a stand-in that does nothing: games run on Forge's own AI, as before.
@@ -208,7 +248,7 @@ final class Robots {
 `,
     );
     const first = (r.stderr || r.stdout).split("\n").filter((l) => /error/.test(l)).slice(0, 2).join(" ");
-    r = compile([...paths.filter((x) => !x.endsWith("Robots.java")), stub]);
+    r = await compile([...paths.filter((x) => !x.endsWith("Robots.java")), stub]);
     if (r.status === 0) {
       walkerProblem = `Robot plans and planeswalker playbooks are off: they didn't compile against this Forge version (${first}).`;
       console.warn(walkerProblem);
@@ -250,7 +290,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const st = forgeStatus();
   if (!st.ready || !st.jar || !st.dir) throw new Error(st.problem ?? "Forge is not set up.");
   const jarPath = join(st.dir, st.jar);
-  const classes = bridgeClasses(jarPath);
+  const classes = await bridgeClasses(jarPath);
 
   const dir = mkdtempSync(join(tmpdir(), "ct-table-"));
   const seats: TableSeat[] = [];
