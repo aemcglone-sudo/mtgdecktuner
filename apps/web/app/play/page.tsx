@@ -34,6 +34,9 @@ export default function PlayPage() {
   const [playbooks, setPlaybooks] = useState(true);
   // Random opponents: how many robots (0 = pick them yourself), drawn when the game starts.
   const [randomCount, setRandomCount] = useState(0);
+  // Moxfield links to play against without importing them (one per line, up to 3 opponents in all).
+  const [moxText, setMoxText] = useState("");
+  const moxLinks = moxText.split(/\s+/).filter((u) => /moxfield\.com\/decks\//i.test(u));
   useEffect(() => {
     try {
       const n = Number(localStorage.getItem("ct-random-opponents"));
@@ -84,7 +87,7 @@ export default function PlayPage() {
     }
     return pool.slice(0, randomCount);
   };
-  const seats = randomCount ? Math.min(randomCount, randomPool.length) : opponents.length;
+  const seats = (randomCount ? Math.min(randomCount, randomPool.length) : opponents.length) + moxLinks.length;
   const warnings = mine ? matchupWarnings(fitOf(mine), opponents.map((o) => ({ name: nameOf(o), fit: fitOf(o) }))) : [];
 
   const send = async (ids: number[], key: string) => {
@@ -199,7 +202,7 @@ export default function PlayPage() {
           </div>
           {randomCount > 0 ? (
             <p className="mt-1 text-xs text-[var(--muted)]">
-              {seats} opponent{seats === 1 ? "" : "s"} drawn at random from {randomPool.length} {randomPool.some((d) => !d.gauntlet) ? "decks" : "gauntlet decks"} when the game starts. You find out who at the table.
+              {seats - moxLinks.length} opponent{seats - moxLinks.length === 1 ? "" : "s"} drawn at random from {randomPool.length} {randomPool.some((d) => !d.gauntlet) ? "decks" : "gauntlet decks"} when the game starts. You find out who at the table.
             </p>
           ) : (
           <div className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
@@ -218,6 +221,23 @@ export default function PlayPage() {
           </div>
           )}
         </div>
+        <label className="block text-sm">
+          <span className="font-medium">Moxfield opponents</span> <span className="text-[var(--muted)]">(optional: paste public deck links, one per line)</span>
+          <textarea
+            value={moxText}
+            onChange={(e) => setMoxText(e.target.value)}
+            rows={moxLinks.length > 1 ? 3 : 2}
+            placeholder="https://moxfield.com/decks/…"
+            className="mt-1 block w-full rounded border border-[var(--line)] bg-[var(--panel)] px-2 py-1 font-mono text-xs"
+          />
+          <span className="mt-0.5 block text-xs text-[var(--muted)]">
+            {seats > 3
+              ? `That's ${seats} opponents; a table seats 3. Remove a link or pick fewer decks.`
+              : moxLinks.length
+                ? `${moxLinks.length === 1 ? "1 Moxfield deck joins as a robot" : `${moxLinks.length} Moxfield decks join as robots`}. They're loaded for the game only, not added to My decks.`
+                : "Play against any public Moxfield deck without importing it. These count toward the 3 opponents."}
+          </span>
+        </label>
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
@@ -255,14 +275,14 @@ export default function PlayPage() {
           {(["play", "watch"] as const).map((mode) => (
             <button
               key={mode}
-              disabled={!mine || !!busy || !status?.ready || (randomCount > 0 && !seats)}
+              disabled={!mine || !!busy || !status?.ready || (randomCount > 0 && !seats) || seats > 3}
               onClick={async () => {
                 // Games are played full screen; the browser only allows that straight from a click.
                 if (mode === "play" && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
                 setBusy(mode);
                 setMsg(null);
                 try {
-                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? drawOpponents() : opponents)], play: mode === "play", playbooks }) });
+                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? drawOpponents() : opponents)], moxfield: moxLinks, play: mode === "play", playbooks }) });
                   router.push(`/table/${r.table.id}`);
                 } catch (e) {
                   setMsg({ tone: "bad", text: (e as Error).message });
@@ -271,7 +291,7 @@ export default function PlayPage() {
               }}
               className={mode === "play" ? "rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50" : "rounded-md border border-[var(--line)] px-3 py-2 text-sm disabled:opacity-50"}
             >
-              {busy === mode ? "Starting…" : mode === "play" ? `Play in the app (you + ${seats}${randomCount ? " random" : ""} robot${seats === 1 ? "" : "s"})` : "Watch the robots play"}
+              {busy === mode ? "Starting…" : mode === "play" ? `Play in the app (you + ${seats} robot${seats === 1 ? "" : "s"}${randomCount || moxLinks.length ? `: ${[randomCount ? `${seats - moxLinks.length} random` : opponents.length ? `${opponents.length} picked` : "", moxLinks.length ? `${moxLinks.length} from Moxfield` : ""].filter(Boolean).join(", ")}` : ""})` : "Watch the robots play"}
             </button>
           ))}
           <button
@@ -279,7 +299,7 @@ export default function PlayPage() {
             onClick={() => void send([mine!, ...(randomCount ? drawOpponents() : opponents)], "send")}
             className="rounded-md border border-[var(--line)] px-3 py-2 text-sm disabled:opacity-50"
           >
-            {busy === "send" ? "Sending…" : `Send ${1 + seats} decks to Forge`}
+            {busy === "send" ? "Sending…" : `Send ${1 + seats - moxLinks.length} decks to Forge`}
           </button>
           <button disabled={!!busy || !decks.length || !status?.ready} onClick={() => void send(decks.map((d) => d.id), "all")} className="text-sm text-[var(--accent)] hover:underline disabled:opacity-50">
             {busy === "all" ? "Sending…" : `or send all ${decks.length} decks`}

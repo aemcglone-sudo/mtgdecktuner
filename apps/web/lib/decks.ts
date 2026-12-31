@@ -23,6 +23,8 @@ export interface StoredSettings {
   protect?: ProtectRule[];
   /** Set for decks imported as gauntlet opponents (EDHREC average decks, tournament decks). */
   gauntlet?: import("./gauntlet").GauntletSource;
+  /** A deck loaded only to play against (a pasted Moxfield link): hidden from My decks, Rankings and the gauntlet. */
+  visitor?: { source: "moxfield"; id: string; url: string; fetchedAt: string };
 }
 
 export interface DeckRow {
@@ -51,7 +53,7 @@ export type DeckListItem = Omit<DeckRow, "text" | "settings"> & {
 };
 
 export function listDecks(db: DB): DeckListItem[] {
-  return (db.prepare("SELECT id, name, text, settings, created_at, updated_at FROM decks ORDER BY updated_at DESC").all() as Raw[]).map((r) => {
+  return (db.prepare("SELECT id, name, text, settings, created_at, updated_at FROM decks ORDER BY updated_at DESC").all() as Raw[]).filter((r) => !(JSON.parse(r.settings) as StoredSettings).visitor).map((r) => {
     const { text: _t, settings, ...rest } = fromRaw(r);
     const commanders = settings.commanders?.length ? settings.commanders : withFirstLineCommander(parseDecklist(r.text)).commanders;
     return { ...rest, gauntlet: settings.gauntlet, commanders, bracketId: settings.bracketId };
