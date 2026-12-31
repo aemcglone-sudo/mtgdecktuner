@@ -175,6 +175,13 @@ public final class Play {
         for (forge.game.card.Card c : cards) {
             for (forge.game.spellability.SpellAbility sa : c.getAllPossibleAbilities(p, true)) {
                 if (sa.isManaAbility()) continue;
+                // "Can't be cast" and "can't be activated" effects (Void Winnower, Rule of Law, Pithing Needle): Forge's
+                // playable check skips them and refuses only when you click, so the card looked playable but did nothing.
+                try {
+                    if (!sa.checkRestrictions(p)) continue;
+                } catch (RuntimeException e) {
+                    /* when unsure, let Forge decide on click */
+                }
                 boolean affordable;
                 try {
                     affordable = sa.isLandAbility() || asksWhileChecking(sa) || forge.ai.ComputerUtilMana.canPayManaCost(sa, p, 0, false);
