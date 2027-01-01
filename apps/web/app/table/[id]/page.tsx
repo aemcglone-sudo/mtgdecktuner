@@ -2486,6 +2486,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
       initial={{ opacity: 0, scale: 0.6 }}
       animate={{ opacity: 1, scale: 1, y: card.attacking ? (side.you ? -12 : 12) : card.blocking?.length ? (side.you ? -6 : 6) : 0 }}
       exit={{ opacity: 0, scale: 0.4, transition: { duration: 0.25 } }}
+      whileTap={play && card.id > 0 ? { scale: 0.93, transition: { duration: 0.05 } } : undefined}
       transition={SPRING}
       className={`relative shrink-0 ${play ? "cursor-pointer" : ""}`}
       style={box}
