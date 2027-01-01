@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run the dev server and pull new commits from GitHub every SYNC_INTERVAL seconds.
-# Next.js dev reloads changed files on its own; if dependencies change, this
-# reinstalls them. The server restarts after every update. Stop everything with Ctrl+C.
+# Run the app and pull new commits from GitHub every SYNC_INTERVAL seconds. Stop everything with Ctrl+C.
+# By default the app runs as a production build (fast pages, no compiling on first visit): each update is
+# built into a spare folder while the running app keeps serving, then the app switches to it. If a build
+# fails, the app keeps running the last good build. APP_MODE=dev runs the slower dev server instead.
 set -u
 set -m # background jobs get their own process group, so we can stop the whole server
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -70,6 +71,33 @@ write_status() {
 # Anything still listening on the app's port (e.g. a server left over from an earlier start).
 port_pids() { lsof -ti "tcp:$APP_PORT" -sTCP:LISTEN 2>/dev/null; }
 
+MODE="${APP_MODE:-prod}"
+WEB="apps/web"
+SLOT_FILE="$WEB/data/build-slot"
+# The build the app runs: "<folder> <commit>", e.g. ".next-a 452c9b8".
+current_slot() { cut -d' ' -f1 "$SLOT_FILE" 2>/dev/null; }
+built_commit() { cut -d' ' -f2 "$SLOT_FILE" 2>/dev/null; }
+# Build this commit into the folder the app is not using. Prints nothing on success; on failure, the
+# last lines of the build output (for the footer) and returns 1.
+build_app() {
+  local cur next log
+  cur=$(current_slot)
+  next=.next-a
+  [ "$cur" = ".next-a" ] && next=.next-b
+  log="$WEB/data/build.log"
+  echo "[sync] Building $(git log -1 --format='%h') (the app keeps running meanwhile)…"
+  rm -rf "$WEB/$next"
+  if (cd "$WEB" && NEXT_DIST_DIR="$next" npx next build) > "$log" 2>&1; then
+    NEXT_SLOT="$next"
+    return 0
+  fi
+  # The errors, not the last lines: every build ends with a page of harmless Turbopack warnings.
+  BUILD_ERROR=$(grep -m1 -iE "error|failed" "$log" | cut -c1-200)
+  echo "[sync] The build failed (full output: $log):"
+  { grep -iE -m8 "error|failed" "$log" || tail -15 "$log"; } | sed 's/^/[sync]   /'
+  return 1
+}
+
 start_server() {
   # A leftover server on the port would keep serving old code while the new one can't start.
   local stale
@@ -78,8 +106,26 @@ start_server() {
     echo "[sync] Port $APP_PORT is busy with an old server; stopping it."
     kill $stale 2>/dev/null; sleep 2; kill -9 $(port_pids) 2>/dev/null
   fi
-  npm run dev &
+  local slot
+  slot=$(current_slot)
+  if [ "$MODE" = "prod" ] && [ -n "$slot" ] && [ -d "$WEB/$slot" ]; then
+    echo "[sync] Starting the app (production build $(built_commit))."
+    NEXT_DIST_DIR="$slot" npm run start -w @commander-tuner/web &
+  else
+    [ "$MODE" = "prod" ] && echo "[sync] No working build yet: starting the slower dev server for now."
+    npm run dev &
+  fi
   DEV_PID=$!
+}
+# Production: build the current commit if it isn't built yet, and on success switch the app to it.
+# Returns 1 when the build failed (the app keeps what it runs now).
+build_and_switch() {
+  [ "$MODE" = "prod" ] || return 0
+  [ "$(built_commit)" = "$(git rev-parse --short HEAD)" ] && [ -d "$WEB/$(current_slot)" ] && return 0
+  build_app || return 1
+  echo "$NEXT_SLOT $(git rev-parse --short HEAD)" > "$SLOT_FILE"
+  # Keep the old folder until the next build replaces it (a page that's open may still load from it).
+  return 0
 }
 # Stop the app and wait at most 15 s; then force it. Never wait forever (that used to stall updates).
 stop_server() {
@@ -104,6 +150,7 @@ discard_generated
 git pull --ff-only -q 2>&1 | sed 's/^/[sync] /'
 write_status true ""
 ensure_deps
+if ! build_and_switch; then write_status false "The update was downloaded but didn't build; the app runs the last good version. ${BUILD_ERROR:-See apps/web/data/build.log.}"; fi
 start_server
 echo "[sync] Running $(git log -1 --format='%h %s'). Checking GitHub for updates every ${INTERVAL}s."
 STARTED=$(date +%s)
@@ -154,24 +201,39 @@ while true; do
     write_status false "Could not download updates: $out"
     continue
   fi
-  write_status true ""
   after=$(git rev-parse HEAD)
-  [ "$before" = "$after" ] && continue
+  if [ "$before" = "$after" ]; then
+    # Nothing new. Keep saying so in the footer while the latest commit still hasn't built.
+    if [ "$MODE" = "prod" ] && [ -n "$(built_commit)" ] && [ "$(built_commit)" != "$(git rev-parse --short HEAD)" ]; then
+      write_status false "The latest update didn't build; the app runs the last good version ($(built_commit)). ${BUILD_ERROR:-See apps/web/data/build.log.}"
+    else
+      write_status true ""
+    fi
+    continue
+  fi
+  write_status true ""
   echo "[sync] Updated: $(git log -1 --format='%h %s')"
-  # Restart on every update: the dev server's live reload can get stuck reloading a page in a loop
-  # when new pages arrive while it runs. A restart takes a few seconds; refresh the browser after.
-  echo "[sync] Restarting the app with the update."
-  stop_server
   # This script itself changed: run the new version (bash keeps the old one in memory otherwise).
   if git diff --name-only "$before" "$after" | grep -q '^scripts/dev-sync.sh$'; then
     echo "[sync] The update changed this script; reloading it."
+    stop_server
     ensure_deps
     exec /bin/bash "$SELF"
   fi
   if git diff --name-only "$before" "$after" | grep -qE '(^|/)package(-lock)?\.json$'; then
     echo "[sync] Dependencies changed: reinstalling."
+    # New packages can't be installed under a running server; it's down until the build is done.
+    stop_server
     ensure_deps
   fi
+  # Build first, while the app keeps running; restart only onto a build that worked.
+  if ! build_and_switch; then
+    write_status false "The update was downloaded but didn't build; the app runs the last good version. ${BUILD_ERROR:-See apps/web/data/build.log.}"
+    [ -z "${DEV_PID:-}" ] && start_server
+    continue
+  fi
+  echo "[sync] Restarting the app with the update."
+  stop_server
   start_server
   STARTED=$(date +%s)
   FAILS=0

@@ -64,7 +64,7 @@ npm install
 cp .env.example apps/web/.env.local   # fill in values; never commit .env.local
 npm test                              # core + web unit tests (offline, fixture data)
 npm run dev                           # http://localhost:3000
-npm run dev:sync                      # same, and pulls new commits from GitHub every 30 s
+npm run dev:sync                      # runs a production build and pulls new commits from GitHub every 30 s
 # On a Mac with the login service installed (scripts/install-mac-autostart.sh), the app already runs in the
 # background: don't start dev:sync by hand. Only one copy can run; a second one now exits with a note.
 # The background copy's log: ~/Library/Logs/commander-tuner.log
@@ -73,6 +73,13 @@ npm run dev:sync                      # same, and pulls new commits from GitHub 
 On a Mac you can instead run `bash scripts/install-mac-autostart.sh` once: the app then starts at
 every login in the background, pulls updates from GitHub every 30 s, and opens at http://localhost:3000.
 Log: `~/Library/Logs/commander-tuner.log`. Remove with `bash scripts/uninstall-mac-autostart.sh`.
+
+**The auto-update script runs a production build.** Pages open at once (the dev server compiles each page on
+its first visit and runs slower React code). Each update is built into a spare folder (`apps/web/.next-a` or
+`.next-b`) while the app keeps serving the last build, then the app restarts onto it in about a second. If an
+update doesn't build, the app keeps running the last good version, the footer says why, and the full output is in
+`apps/web/data/build.log`. If no build has ever worked, it starts the dev server instead. To run the dev server
+anyway, start the script with `APP_MODE=dev`.
 
 Test fixtures in `packages/core/test/fixtures/cards.json` are real Scryfall data.
 Refresh them with `npm run fixtures -w @commander-tuner/core`.
