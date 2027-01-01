@@ -117,3 +117,6 @@ button:focus-visible,
     transform: none;
   }
 }
+
+/* A hand card the table page found stuck fully transparent (see usePageLog): always show it. */
+[data-hand] [data-card-id][data-heal] { opacity: 1 !important; visibility: visible !important; }

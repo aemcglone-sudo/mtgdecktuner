@@ -2504,6 +2504,25 @@ function usePageLog(id: string, on: boolean) {
       if (late > 400 && document.visibilityState === "visible") queue.push({ kind: "freeze", ms: late, at: Date.now() });
       last = now;
     }, 250);
+    // A hand card drawn fully transparent (seen once with Field of the Dead; cause unknown): make it visible again
+    // and record what its tile looked like, so the game's log shows when and why.
+    const seen = new Map<string, number>();
+    const watch = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>("[data-hand] [data-card-id]"))) {
+        const cs = getComputedStyle(el);
+        const key = el.dataset.cardId ?? "";
+        if (el.dataset.heal || (Number(cs.opacity) >= 0.2 && cs.visibility !== "hidden")) { seen.delete(key); continue; }
+        const n = (seen.get(key) ?? 0) + 1;
+        seen.set(key, n);
+        if (n < 2) continue; // still fading in or out: give the animation a moment
+        const img = el.querySelector("img");
+        queue.push({ kind: "hidden-card", message: `#${key} ${img?.alt ?? el.title ?? "?"} opacity=${cs.opacity} visibility=${cs.visibility} transform=${cs.transform} img=${img ? `${img.complete ? "loaded" : "loading"} ${img.naturalWidth}px` : "none"}`, at: Date.now() });
+        // A marker React leaves alone; a rule in globals.css shows marked cards, whatever the animation wrote inline.
+        el.dataset.heal = "1";
+        seen.delete(key);
+      }
+    }, 2000);
     const onError = (e: ErrorEvent) => queue.push({ kind: "error", message: e.message, at: Date.now() });
     const onRejection = (e: PromiseRejectionEvent) => queue.push({ kind: "error", message: String(e.reason?.message ?? e.reason), at: Date.now() });
     window.addEventListener("error", onError);
@@ -2517,6 +2536,7 @@ function usePageLog(id: string, on: boolean) {
     const flush = setInterval(send, 5000);
     return () => {
       clearInterval(tick);
+      clearInterval(watch);
       clearInterval(flush);
       send();
       window.removeEventListener("error", onError);
@@ -2788,7 +2808,7 @@ function undoWhy(why: string): string {
 /** Your hand: big cards along the bottom, always in view. Green ring = you can play it now. */
 function HandDock({ cards, span, quiet }: { cards: TableCard[]; span: number; quiet?: boolean }) {
   return (
-    <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1" style={{ gridColumn: `span ${span} / span ${span}` }}>
+    <section data-hand className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1" style={{ gridColumn: `span ${span} / span ${span}` }}>
       <div className="flex items-baseline gap-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
         Your hand ({cards.length})
         {!quiet && <span className="font-normal normal-case tracking-normal">Green ring: you can play it now. Faded: not now (the reason is on the card). Click to play, or press L for a land, C for the Coach's pick.</span>}

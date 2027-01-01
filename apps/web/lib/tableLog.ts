@@ -211,6 +211,7 @@ export class TableLog {
       if (e.kind === "freeze") this.write("page-freeze", { ms: Math.round(Number(e.ms) || 0), ago: Math.round(Number(e.ago) || 0) });
       else if (e.kind === "error") this.write("page-error", { message: String(e.message ?? "").slice(0, 500) });
       else if (e.kind === "coach") this.write("coach", { message: String(e.message ?? "").slice(0, 1500) });
+      else if (e.kind === "hidden-card") this.write("page-hidden-card", { detail: String(e.message ?? "").slice(0, 500) });
     }
   }
 
