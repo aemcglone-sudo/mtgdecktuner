@@ -19,6 +19,7 @@ import { isRitual, type ArrangeAdvice, type AttackAdvice, type AuditReport, type
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { SendToClaude } from "@/components/SendToClaude";
 import { ManaMeter } from "@/components/ManaMeter";
+import { blockProblem, explainForge } from "@/lib/forgeMessages";
 
 const SEAT_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#a855f7"];
 const SPEEDS = [
@@ -350,6 +351,8 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [rawPrompt, setPrompt] = useState<TablePrompt | null>(null);
   const [ask, setAsk] = useState<TableAsk | null>(null);
   const [notices, setNotices] = useState<Array<{ at: number; key: number; text: string }>>([]);
+  // Forge's last refusal of your blocks, shown in the blockers panel until you leave the blocking step.
+  const [blockRefused, setBlockRefused] = useState<{ at: number; text: string } | null>(null);
   /** Play tester: the cards you looked at (top of library) or the library to search. */
   const [pile, setPile] = useState<{ kind: "peek" | "library"; cards: TableCard[] } | null>(null);
   const noticeSeq = useRef(0);
@@ -491,7 +494,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       }
       setState(s);
     });
-    es.addEventListener("prompt", (e) => setPrompt(JSON.parse((e as MessageEvent).data) as TablePrompt));
+    es.addEventListener("prompt", (e) => {
+      const next = JSON.parse((e as MessageEvent).data) as TablePrompt;
+      // A refusal belongs to one blocking step: once Forge asks something else, it's stale.
+      if (!/to block/i.test(next.message ?? "")) setBlockRefused(null);
+      setPrompt(next);
+    });
     es.addEventListener("ask", (e) => setAsk(JSON.parse((e as MessageEvent).data) as TableAsk));
     es.addEventListener("asked", (e) => {
       const { id: done } = JSON.parse((e as MessageEvent).data) as { id: number };
@@ -502,7 +510,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       let text = m.message ?? `${m.title}: ${(m.items ?? []).map((x) => x.label).join(", ")}`;
       // Forge's note that its AI plays some opponent cards badly is for deck builders, not for you mid-game.
       if (/^AI can't play these cards well/i.test(text)) return;
-      text = tidyLine(text, namesRef.current);
+      const refused = blockProblem(text);
+      if (refused) setBlockRefused({ at: Date.now(), text: refused });
+      text = tidyLine(explainForge(text), namesRef.current);
       setNotices((xs) => [...xs.filter((x) => Date.now() - x.at < 8000), { at: Date.now(), key: ++noticeSeq.current, text }].slice(-4));
     });
     es.addEventListener("peek", (e) => setPile({ kind: "peek", cards: (JSON.parse((e as MessageEvent).data) as { cards: TableCard[] }).cards }));
@@ -1666,7 +1676,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           {playing ? (
             <div className="space-y-1">
             {live && <LoopBanner state={state} you={info?.you} act={act} />}
-            <PromptBar prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} onDecline={declineTrigger} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
+            <PromptBar blockRefused={blockRefused?.text} prompt={prompt && { ...prompt, message: tidyLine(prompt.message, fullNames) }} state={state} you={state?.players.find((p) => p.id === info?.you)} seatName={seatName} onField={onField} live={live} act={passAct} onDecline={declineTrigger} mana={mana?.sources} passCheck={passCheck?.text} onPassAnyway={() => passCheck && (setPassCheck(null), act(passCheck.action))} onKeepPlaying={() => setPassCheck(null)} recent={recent[0]} coachPlayer={hints ? play?.coachPlayer : undefined} coachPick={!hints || ask ? undefined : sylvan?.step === "draw" ? (sylvan.draw.draw ? "ok" : "cancel") : sylvan?.step === "pay" && sylvan.advice ? (sylvan.pay ? "ok" : "cancel") : shock ? (shock.advice.close ? undefined : shock.advice.pay ? "ok" : "cancel") : coach?.mill && !coach.millEarly ? (coach.mill.close ? undefined : coach.mill.mill ? "ok" : "cancel") : keepAdvice && !keepAdvice.close ? (keepAdvice.keep ? "ok" : "cancel") : undefined} finished={info?.status === "finished" ? (info.winner ? `${info.winner === "You" ? "You won!" : `${shortName(info.winner)} won.`}` : "Game over (draw).") : undefined} />
           {playing && mana && adviceMap && state && (() => {
             const me = state.players.find((p) => p.id === info?.you);
             if (!me) return null;
@@ -2987,7 +2997,7 @@ function TargetPicker({ prompt, state, you, seatName }: { prompt: TablePrompt; s
  * Blocking, in plain sight: each creature attacking you, with who blocks it so far. Click an attacker here, then the
  * creature of yours that should block it.
  */
-function BlockPicker({ prompt, state, you, seatName }: { prompt: TablePrompt; state: TableState | null; you?: Player; seatName: (id: number) => string }) {
+function BlockPicker({ prompt, state, you, seatName, refused }: { prompt: TablePrompt; state: TableState | null; you?: Player; seatName: (id: number) => string; refused?: string }) {
   const play = useContext(PlayCtx);
   if (!state || !you) return null;
   const attackers = state.players.filter((p) => p.id !== you.id).flatMap((p) => p.battlefield.filter((c) => c.attacking && c.attackingPlayer === you.id).map((c) => ({ c, owner: p.id })));
@@ -3017,6 +3027,9 @@ function BlockPicker({ prompt, state, you, seatName }: { prompt: TablePrompt; st
                 <div className={bl.length ? "font-medium text-[var(--ok)]" : "text-[var(--muted)]"}>
                   {bl.length ? `Blocked by ${bl.map((b) => b.name.split(",")[0]).join(", ")}` : on ? "Now click your blocker" : "Unblocked"}
                 </div>
+                {bl.length === 1 && (c.keywords ?? []).some((k) => /^menace$/i.test(k)) && (
+                  <div className="font-semibold text-[var(--bad)]">Menace: needs a 2nd blocker, or none</div>
+                )}
               </div>
             </div>
           );
@@ -3038,6 +3051,11 @@ function BlockPicker({ prompt, state, you, seatName }: { prompt: TablePrompt; st
         <div className="text-xs text-[var(--muted)]">You have no untapped creatures to block with.</div>
       )}
       {free === 0 && mine.some((c) => !c.tapped) && <div className="text-xs text-[var(--muted)]">All your untapped creatures are blocking.</div>}
+      {refused && (
+        <div role="alert" className="mt-2 rounded-lg border-2 border-[var(--bad)] bg-[color-mix(in_srgb,var(--bad)_12%,transparent)] px-3 py-2 text-sm">
+          <b>Forge won't take these blocks.</b> {refused}
+        </div>
+      )}
     </div>
   );
 }
@@ -3154,7 +3172,7 @@ function AttackTaxNote({ taxes, youName }: { taxes: AttackTax[]; youName?: strin
   );
 }
 
-function PromptBar({ prompt, state, you, seatName, onField, live, act, onDecline, recent, finished, coachPick, coachPlayer, mana, passCheck, onPassAnyway, onKeepPlaying }: { coachPlayer?: number; onDecline?: () => void; prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
+function PromptBar({ blockRefused, prompt, state, you, seatName, onField, live, act, onDecline, recent, finished, coachPick, coachPlayer, mana, passCheck, onPassAnyway, onKeepPlaying }: { blockRefused?: string; coachPlayer?: number; onDecline?: () => void; prompt: TablePrompt | null; state: TableState | null; you?: Player; seatName: (id: number) => string; onField: Set<number>; live: boolean; act: (a: TableAction) => void; recent?: string; finished?: string; coachPick?: "ok" | "cancel"; mana?: ManaSource[]; passCheck?: string; onPassAnyway?: () => void; onKeepPlaying?: () => void }) {
   const taxes = useAttackTaxes(state);
   const glow = (b: "ok" | "cancel") => (coachPick === b ? { className: "ct-coach-glow", style: { animation: "ctcoach 1.6s ease-in-out infinite" }, coach: " (the coach's pick)" } : { className: "", style: undefined, coach: "" });
   // Pickable cards you can't see on the table (library, graveyards, exile, opponents' hands): shown here.
@@ -3264,7 +3282,7 @@ function PromptBar({ prompt, state, you, seatName, onField, live, act, onDecline
       )}
       {yourMove && prompt && isTargeting(prompt) && targetIds(prompt).length > 0 && <TargetPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
       <AttackTaxNote taxes={taxes} youName={you?.name} />
-      {yourMove && prompt && /to block/i.test(prompt.message) && <BlockPicker prompt={prompt} state={state} you={you} seatName={seatName} />}
+      {yourMove && prompt && /to block/i.test(prompt.message) && <BlockPicker prompt={prompt} state={state} you={you} seatName={seatName} refused={blockRefused} />}
       {yourMove && prompt && <PlayerPicker prompt={prompt} state={state} you={you} seatName={seatName} act={act} coachPlayer={coachPlayer} />}
       {tray.length > 0 && yourMove && (
         <div className="mt-1.5">
@@ -3415,7 +3433,8 @@ function splitNotice(text: string, names: string[]): { lead: string; cards: stri
   while (tail.trim()) {
     tail = tail.replace(/^[\s,]+/, "");
     const n = byLength.find((x) => tail.startsWith(x));
-    if (!n) return cards.length ? { lead: text.slice(0, i), cards } : { lead: text, cards: [] };
+    // Anything after the colon that isn't a card name means this is a sentence, not a list: keep it whole.
+    if (!n) return { lead: text, cards: [] };
     cards.push(n);
     tail = tail.slice(n.length);
   }
