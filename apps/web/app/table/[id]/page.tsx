@@ -666,6 +666,21 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const byId = new Map([...me.hand, ...me.command, ...(top ? [top] : []), ...grave, ...exiled].map((c) => [c.id, c.name]));
     const playable = prompt.actionable.map((i) => byId.get(i)).filter((n): n is string => !!n);
     const landPlayed = ![...me.hand, ...(top ? [top] : []), ...exiled].some((c) => c.land && prompt.actionable.includes(c.id));
+    // The bridge leaves out spells you can't pay for yet, but a land drop may pay for them (Island, then Sol Ring):
+    // let the planner weigh hand spells held back only by mana. It checks the mana itself.
+    if (!landPlayed) {
+      const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
+      const ready = [
+        ...manaSources(mine.map((c) => ({ name: c.name, tapped: c.tapped, sick: c.sick })), adviceMap, deckData.identity).filter((x) => x.ready),
+        ...Object.entries(me.manaPool ?? {}).filter(([, v]) => v > 0).map(([k, v]) => ({ colors: k === "C" ? [] : [k as Color], amount: v })),
+      ];
+      for (const c of me.hand) {
+        if (c.land || prompt.actionable.includes(c.id) || playable.includes(c.name)) continue;
+        const a = adviceMap.get(c.name);
+        const why = a && castBlocker(a, ready, { myTurn: true, main: true, stackEmpty: true, landsLeft: 1 });
+        if (why && /^Needs 1 more\b/.test(why)) playable.push(c.name);
+      }
+    }
     return recommendPlays(
       {
         turn: Math.max(1, Math.ceil(state.turn / Math.max(1, state.players.length))),
@@ -685,6 +700,26 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       deckData.identity,
     );
   }, [adviceMap, deckData, state, prompt, info?.you]);
+  // When the Coach says nothing on your own main phase, say why in the game's log (it's otherwise invisible there).
+  const lastSilence = useRef("");
+  useEffect(() => {
+    if (!playing || !state || info?.you == null || !prompt?.message.startsWith("Priority: You")) return;
+    if (state.activePlayer !== info.you || !/main/i.test(state.phase ?? "") || state.stack.length) return;
+    const why = !hints ? "Coach is off" : !deckData ? "your deck's card data hasn't loaded" : !adviceMap ? "no card data" : !advice ? "no advice computed" : "";
+    const key = `${state.turn}:${state.phase}:${why}`;
+    if (!why || key === lastSilence.current) return;
+    // Only a silence that lasts: the deck's data takes a moment to load at the start.
+    const t = setTimeout(() => {
+      lastSilence.current = key;
+      notePage(`Turn ${state.turn}: Coach silent: ${why}.`);
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [playing, state, prompt, hints, deckData, adviceMap, advice, info?.you, notePage]);
+  const hintsSeen = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (hintsSeen.current !== null && hintsSeen.current !== hints) notePage(`Coach turned ${hints ? "on" : "off"}.`);
+    hintsSeen.current = hints;
+  }, [hints, notePage]);
   const lastAdvice = useRef("");
   useEffect(() => {
     if (!advice || !hints || !state) return;
