@@ -1,3 +1,4 @@
+import { explainLeave } from "./leaveCause";
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -26,6 +27,8 @@ const normal = (u: string) => u.trim().replace(/\.git$/, "").replace(/^git@githu
 export function summarize(jsonl: string): string {
   const out: string[] = [];
   let lastTurn: unknown;
+  // Every game line so far, so a "put into Graveyard from Battlefield" line can get its cause.
+  const game: string[] = [];
   for (const line of jsonl.split("\n")) {
     if (!line) continue;
     let e: Record<string, unknown>;
@@ -50,9 +53,13 @@ export function summarize(jsonl: string): string {
       case "field":
         for (const p of (e.players as Array<{ name?: string; p: number; cards: string[] }>) ?? []) out.push(`${t} FIELD ${p.name ?? `player ${p.p}`}: ${p.cards.join(", ") || "-"}`);
         break;
-      case "game":
-        out.push(`${t} ${e.text}`);
+      case "game": {
+        const text = String(e.text);
+        const at = game.length;
+        game.push(...text.split("\n"));
+        out.push(`${t} ${!text.includes("\n") && / from Battlefield\.?$/.test(text) ? explainLeave(game, at) : text}`);
         break;
+      }
       case "life":
         out.push(`${t} LIFE ${e.name} ${e.life}${e.poison ? ` poison ${e.poison}` : ""}${e.lost ? " LOST" : ""}`);
         break;

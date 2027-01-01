@@ -1,5 +1,6 @@
 "use client";
 
+import { explainLeave } from "@/lib/leaveCause";
 import { createContext, use, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableState } from "@/lib/table";
@@ -212,6 +213,16 @@ function LogText({ line }: { line: string }) {
       </span>
     );
   }
+  const gone = /^(.+?) (died|was exiled|returned to its owner's hand|went into its owner's library)\. Why: (.*)$/.exec(line);
+  if (gone)
+    return (
+      <span>
+        <span className="font-bold" style={{ color: gone[2] === "died" ? "var(--bad)" : "var(--warn)" }}>
+          {gone[2] === "died" ? "☠" : gone[2] === "was exiled" ? "⊘" : "↩"} {gone[1]} {gone[2]}.
+        </span>{" "}
+        <span className="text-[var(--ink)]">Why: {gone[3]}</span>
+      </span>
+    );
   if (/ lost the game: /.test(line)) return <span className="font-bold text-[var(--bad)]">{line}</span>;
   if (/ paid .* to attack /.test(line)) return <span className="font-semibold">{line}</span>;
   if (/deals \d+ .*damage/i.test(line)) return <span className="font-semibold">{line}</span>;
@@ -1341,7 +1352,18 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     return [...out];
   }, [info?.images, state?.players]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
-  const log = useMemo(() => (state?.log ?? []).map((l) => tidyLine(l, fullNames)), [state?.log, fullNames]);
+  // Forge says only "X was put into Graveyard from Battlefield"; each such line gets its cause ("Why: …").
+  const log = useMemo(() => {
+    const raw = state?.log ?? [];
+    const flat: string[] = [];
+    const at: number[] = [];
+    for (const l of raw) {
+      at.push(flat.length);
+      flat.push(...l.split("\n"));
+    }
+    const permanents = new Set((state?.players ?? []).flatMap((p) => p.battlefield.map((c) => c.name)));
+    return raw.map((l, j) => tidyLine(/ from Battlefield\.?$/.test(l) && !l.includes("\n") ? explainLeave(flat, at[j]!, permanents) : l, fullNames));
+  }, [state?.log, state?.players, fullNames]);
   const tableRead = useTableRead({ tableId: Number(id), state, you: info?.you, log, enabled: readOn && playing && !info?.goldfish && info?.status === "running", onNote: notePage });
   namesRef.current = fullNames;
   const live = info?.status === "running" || info?.status === "starting";
