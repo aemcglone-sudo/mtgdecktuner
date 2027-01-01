@@ -331,7 +331,19 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   const [highlight, setHighlight] = useState<string | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   /** Right-hand column in play mode: the Coach or the game log. */
-  const [side, setSide] = useState<"coach" | "log">("coach");
+  const [side, setSideRaw] = useState<"coach" | "log">("coach");
+  // The side panel (Coach and Game log) can be folded away for more table room; remembered between games.
+  const [panelHidden, setPanelHidden] = useState(false);
+  useEffect(() => setPanelHidden(localStorage.getItem("ct-side-hidden") === "1"), []);
+  const hidePanel = (h: boolean) => {
+    setPanelHidden(h);
+    localStorage.setItem("ct-side-hidden", h ? "1" : "0");
+  };
+  // Anything that asks for the Coach or the log (a tab, a "see the log" link) opens the panel again.
+  const setSide: typeof setSideRaw = (v) => {
+    setSideRaw(v);
+    if (panelHidden) hidePanel(false);
+  };
   const wide = useWide();
   const [rawPrompt, setPrompt] = useState<TablePrompt | null>(null);
   const [ask, setAsk] = useState<TableAsk | null>(null);
@@ -1277,6 +1289,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         if (next) act({ kind: "card", id: next[0] });
       } else if (k === "g" || k === "x") window.dispatchEvent(new CustomEvent("ct-pile", { detail: k === "g" ? "graveyard" : "exile" }));
       else if (k === "t") setSide((x) => (x === "coach" ? "log" : "coach"));
+      else if (k === "p") hidePanel(!panelHidden);
       else if (k === "h") setHints(!hints);
       else return;
       e.preventDefault();
@@ -1284,7 +1297,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, prompt, ask, state, advice, play, hints, info?.you]);
+  }, [playing, prompt, ask, state, advice, play, hints, info?.you, panelHidden]);
 
   passActRef.current = passAct;
 
@@ -1684,7 +1697,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
           )}
 
           {/* Board + log */}
-          <div className={`grid min-h-0 gap-2 ${playing ? "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]" : "lg:grid-cols-[minmax(0,1fr)_260px]"}`}>
+          <div className={`grid min-h-0 gap-2 ${panelHidden ? "lg:grid-cols-[minmax(0,1fr)_32px]" : playing ? "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]" : "lg:grid-cols-[minmax(0,1fr)_260px]"}`}>
             <div
               className="relative grid min-h-0 gap-2"
               style={
@@ -1789,7 +1802,29 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )}
             </div>
+            {panelHidden ? (
+              <aside className="hidden min-h-0 lg:flex">
+                <button
+                  onClick={() => hidePanel(false)}
+                  className="flex w-8 flex-col items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] py-3 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                  title="Show the Coach and the game log (P)"
+                  aria-label="Show the Coach and the game log"
+                >
+                  <span aria-hidden>«</span>
+                  {/* A dot while the Coach has advice for a decision you face, so hiding it doesn't hide that. */}
+                  {playing && hints && prompt && <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[var(--coach)]" />}
+                  <span className="[writing-mode:vertical-rl]">{playing ? "Coach & log" : "Game log"}</span>
+                </button>
+              </aside>
+            ) : (
             <aside className="hidden min-h-0 flex-col gap-2 lg:flex">
+              {!playing && (
+                <div className="flex shrink-0 justify-end">
+                  <button onClick={() => hidePanel(true)} className="rounded px-2 py-0.5 text-xs text-[var(--muted)] hover:text-[var(--ink)]" title="Hide the game log for more table room (P)">
+                    Hide »
+                  </button>
+                </div>
+              )}
               {playing && (
                 <div className="flex shrink-0 gap-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-1 text-sm" role="tablist" aria-label="Side panel">
                   {(["coach", "log"] as const).map((t) => (
@@ -1803,6 +1838,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                       {t === "coach" ? "Coach" : `Game log`}
                     </button>
                   ))}
+                  <button onClick={() => hidePanel(true)} className="rounded-md px-2 py-1 text-[var(--muted)] hover:text-[var(--ink)]" title="Hide the Coach and the game log for more table room (P)" aria-label="Hide the side panel">
+                    »
+                  </button>
                 </div>
               )}
               {playing && side === "coach" ? (
@@ -1813,6 +1851,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                 </div>
               )}
             </aside>
+            )}
           </div>
 
           {/* On smaller screens the log floats: a button in the corner opens it over the table. */}
@@ -2647,6 +2686,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["K / M", "Keep or mulligan your opening hand"],
   ["G / X", "Show or hide your graveyard / exile"],
   ["T", "Switch the side panel: Coach or Game log"],
+  ["P", "Hide or show the side panel (more room for the table)"],
   ["H", "Coach on or off"],
   ["F", "Full screen"],
   ["?", "This list (Esc closes it)"],
