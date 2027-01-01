@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ForgeStatus } from "@/lib/forge";
@@ -31,12 +31,28 @@ export default function PlayPage() {
   const [busy, setBusy] = useState<string | null>(null);
   // Seconds since you pressed Play or Watch, to explain a slow start.
   const [waited, setWaited] = useState(0);
+  // The step the server is on while it sets up the table (it answers by the token sent with the start).
+  const startToken = useRef("");
+  const [startStep, setStartStep] = useState<{ stage: string; seconds: number; stepSeconds: number } | null>(null);
+  const starting = busy === "play" || busy === "watch" || busy === "test";
   useEffect(() => {
-    if (busy !== "play" && busy !== "watch") return setWaited(0);
+    if (!starting) {
+      setWaited(0);
+      setStartStep(null);
+      return;
+    }
     const t0 = Date.now();
-    const iv = setInterval(() => setWaited(Math.round((Date.now() - t0) / 1000)), 1000);
+    const iv = setInterval(() => {
+      setWaited(Math.round((Date.now() - t0) / 1000));
+      if (startToken.current)
+        fetch(`/api/table/starting?token=${encodeURIComponent(startToken.current)}`)
+          .then((r) => r.json())
+          .then((j: { step: typeof startStep }) => j.step && setStartStep(j.step))
+          .catch(() => {});
+    }, 1000);
     return () => clearInterval(iv);
-  }, [busy]);
+  }, [starting]);
+  const newToken = () => (startToken.current = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   // Planeswalker playbooks for the robots (on by default; remembered per browser).
   const [playbooks, setPlaybooks] = useState(true);
@@ -178,7 +194,7 @@ export default function PlayPage() {
               setBusy("test");
               setMsg(null);
               try {
-                const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!], goldfish: true }) });
+                const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!], goldfish: true, token: newToken() }) });
                 router.push(`/table/${r.table.id}`);
               } catch (e) {
                 setMsg({ tone: "bad", text: (e as Error).message });
@@ -190,6 +206,7 @@ export default function PlayPage() {
             {busy === "test" ? "Starting…" : "Test this deck"}
           </button>
         </div>
+        {busy === "test" && <div className="mt-2"><StartProgress step={startStep} waited={waited} goldfish /></div>}
       </section>
 
       <section className={`${panel} p-4 space-y-3`}>
@@ -308,7 +325,7 @@ export default function PlayPage() {
                 setBusy(mode);
                 setMsg(null);
                 try {
-                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? (drawn.length ? drawn : drawOpponents()) : opponents)], moxfield: moxLinks, play: mode === "play", playbooks }) });
+                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? (drawn.length ? drawn : drawOpponents()) : opponents)], moxfield: moxLinks, play: mode === "play", playbooks, token: newToken() }) });
                   router.push(`/table/${r.table.id}`);
                 } catch (e) {
                   setMsg({ tone: "bad", text: (e as Error).message });
@@ -331,12 +348,7 @@ export default function PlayPage() {
             {busy === "all" ? "Sending…" : `or send all ${decks.length} decks`}
           </button>
         </div>
-        {(busy === "play" || busy === "watch") && waited >= 4 && (
-          <p className="text-xs text-[var(--muted)]">
-            Setting up the table ({waited} s). The first game after an app update compiles the game engine&apos;s bridge, and opponent decks
-            the AI hasn&apos;t read yet get a game plan first (at most 45 s){playbooks ? "" : " (off now)"}. This can take a minute or two; later games start faster.
-          </p>
-        )}
+        {(busy === "play" || busy === "watch") && <StartProgress step={startStep} waited={waited} goldfish={false} />}
         {msg && busy === null && msg.tone === "bad" && <p className="text-sm text-[var(--bad)]">{msg.text}</p>}
         {sent && (
           <p className="text-xs text-[var(--muted)]">
@@ -396,6 +408,52 @@ export default function PlayPage() {
       </section>
 
       {msg && <p className="text-sm" style={{ color: msg.tone === "ok" ? "var(--ok)" : "var(--bad)" }}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/** The steps of setting up a table, in order, as the server names them (matched by their start). */
+const START_STEPS = [
+  { match: "Checking Forge", label: "Checking Forge" },
+  { match: "Compiling", label: "Compiling the game bridge" },
+  { match: "Loading", label: "Loading the decks" },
+  { match: "Writing", label: "Robot game plans" },
+  { match: "Starting Forge", label: "Starting Forge" },
+];
+
+/**
+ * A loading bar for game start: which step the server is on, how long it has taken, and a bar that moves through the
+ * steps (and creeps along within a slow one, so it never looks frozen). The table page takes over once Forge deals.
+ */
+function StartProgress({ step, waited, goldfish }: { step: { stage: string; seconds: number; stepSeconds: number } | null; waited: number; goldfish: boolean }) {
+  const steps = goldfish ? START_STEPS.filter((s) => s.match !== "Writing") : START_STEPS;
+  const at = step ? Math.max(0, steps.findIndex((s) => step.stage.startsWith(s.match))) : 0;
+  // Within a step the bar moves toward the next one without ever reaching it: fast at first, then slower.
+  const within = step ? 1 - Math.exp(-step.stepSeconds / 12) : Math.min(0.5, waited / 8);
+  const pct = Math.round(((at + within * 0.9) / steps.length) * 100);
+  const slow = step && step.stepSeconds >= 30;
+  return (
+    <div className="max-w-xl space-y-1.5 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3" role="status" aria-live="polite">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">{step ? step.stage : "Starting…"}</span>
+        <span className="tabular-nums text-xs text-[var(--muted)]">{waited} s</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-[var(--bg)]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Setting up the table">
+        <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-700 ease-out" style={{ width: `${Math.max(4, pct)}%` }} />
+      </div>
+      <ol className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
+        {steps.map((s, i) => (
+          <li key={s.match} className={i < at ? "text-[var(--ok)]" : i === at ? "font-semibold text-[var(--ink)]" : "text-[var(--muted)]"}>
+            {i < at ? "✓ " : i === at ? "● " : ""}{s.label}
+          </li>
+        ))}
+      </ol>
+      {slow && (
+        <p className="text-xs text-[var(--warn)]">
+          This step is slow ({step!.stepSeconds} s).{" "}
+          {step!.stage.startsWith("Compiling") ? "The first game after an update compiles the bridge; it can take a minute or two." : step!.stage.startsWith("Loading") ? "Card lookups on Scryfall or Commander Spellbook are slow right now." : "It stops by itself with a message if it's stuck."}
+        </p>
+      )}
     </div>
   );
 }

@@ -173,6 +173,8 @@ const g = globalThis as unknown as {
   __ctTableSeq?: number;
   __ctPlanCalls?: Map<string, Promise<RobotPlan | undefined>>;
   __ctBookCalls?: Map<string, Promise<Map<string, Playbook>>>;
+  __ctCompiling?: Map<string, Promise<string>>;
+  __ctStarting?: Map<string, { stage: string; at: number; started: number }>;
 };
 const tables = (g.__ctTables ??= new Map());
 
@@ -183,7 +185,21 @@ let walkerProblem: string | undefined;
 
 /** Compile the bridge against the Forge jar in use (once per source/jar version); returns the class folder. */
 /** Compiles in progress, by output folder: a game started during the warm-up waits for the same compile. */
-const compiling = new Map<string, Promise<string>>();
+// On globalThis: a production build loads this module separately for the server's start-up warm-up and for the
+// routes, and two compiles into one folder at once can leave broken class files.
+const compiling: Map<string, Promise<string>> = (g.__ctCompiling ??= new Map());
+
+/** Games being set up, by the token the Play page sent: the step they're on, for its "Setting up…" hint. */
+const starting: Map<string, { stage: string; at: number; started: number }> = (g.__ctStarting ??= new Map());
+export function startingStage(token: string) {
+  const s = starting.get(token);
+  return s ? { stage: s.stage, seconds: Math.round((Date.now() - s.started) / 1000), stepSeconds: Math.round((Date.now() - s.at) / 1000) } : undefined;
+}
+/** Fails with `what` if `p` takes longer than `ms`, so a stuck step ends the start with a message instead of hanging. */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<T>((_, rej) => (t = setTimeout(() => rej(new Error(`${what} took longer than ${Math.round(ms / 1000)} s; try again, and send the app log if it keeps happening.`)), ms)))]).finally(() => clearTimeout(t));
+}
 
 /** Compile the bridge in the background (at server start), so the first game after an update starts quickly. */
 export function warmBridge(): void {
@@ -331,7 +347,23 @@ export function prepareTable(deckIds: number[]) {
 /** The play tester's opponent: 99 basic lands and no commander, so it plays a land a turn and nothing else. */
 const GOLDFISH_DCK = ["[metadata]", "Name=Goldfish", "[Commander]", "[Main]", "99 Wastes", ""].join("\n");
 
-export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean; goldfish?: boolean; playbooks?: boolean }): Promise<TableInfo> {
+export async function startTable(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean; goldfish?: boolean; playbooks?: boolean; token?: string }): Promise<TableInfo> {
+  const token = opts.token?.slice(0, 64);
+  const t0 = Date.now();
+  // Each step is in the app log with its time, and the Play page shows the current one.
+  const stage = (what: string) => {
+    console.log(`[table] ${what} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    if (token) starting.set(token, { stage: what, at: Date.now(), started: t0 });
+  };
+  try {
+    return await startTableSteps(opts, stage);
+  } finally {
+    if (token) setTimeout(() => starting.delete(token), 10_000);
+  }
+}
+
+async function startTableSteps(opts: { deckIds: number[]; delayMs?: number; seed?: number; play?: boolean; goldfish?: boolean; playbooks?: boolean }, stage: (what: string) => void): Promise<TableInfo> {
+  stage("Checking Forge");
   if (opts.goldfish) {
     if (opts.deckIds.length !== 1) throw new Error("Choose one deck to test.");
   } else if (opts.deckIds.length < 2 || opts.deckIds.length > 4) throw new Error("Choose 2 to 4 decks.");
@@ -341,7 +373,8 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   const st = forgeStatus();
   if (!st.ready || !st.jar || !st.dir) throw new Error(st.problem ?? "Forge is not set up.");
   const jarPath = join(st.dir, st.jar);
-  const classes = await bridgeClasses(jarPath);
+  stage("Compiling the game bridge (after an app update this can take a minute)");
+  const classes = await within(bridgeClasses(jarPath), 240_000, "Compiling the game bridge");
 
   const dir = mkdtempSync(join(tmpdir(), "ct-table-"));
   const seats: TableSeat[] = [];
@@ -354,7 +387,8 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   for (const [i, id] of opts.deckIds.entries()) {
     const d = getDeck(getDb(), id);
     if (!d) throw new Error(`Deck ${id} no longer exists.`);
-    const a = await analyze(d.text, d.settings);
+    stage(`Loading ${d.name}`);
+    const a = await within(analyze(d.text, d.settings), 120_000, `Loading ${d.name} (Scryfall and Commander Spellbook)`);
     const unverified = a.entries.filter((e) => !e.card).map((e) => e.inputName);
     if (unverified.length) throw new Error(`${d.name} has unverified cards (${unverified.slice(0, 3).join(", ")}); fix them first.`);
     const file = join(dir, `seat${i + 1}.dck`);
@@ -378,6 +412,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   if (opts.play && !opts.goldfish && opts.playbooks !== false && robotDecks.length) {
     if (walkerProblem) walkers = walkerProblem;
     else {
+      stage("Writing the robots' game plans (up to 15 s)");
       const cards = [...robotWalkers.values()];
       // Seat order: your deck first (threats only), then the robots.
       const planDecks = [...(yourDeck ? [yourDeck] : []), ...robotDecks];
@@ -462,6 +497,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
     }
   };
 
+  stage("Starting Forge");
   const java = process.env.FORGE_JAVA || "java";
   const mem = process.env.FORGE_MEMORY || "3g";
   const child = spawn(
@@ -492,6 +528,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
         record(session.tracker?.onState(session.state));
         if (session.status !== "running") {
           session.status = "running";
+          console.log(`[table] #${session.id}: Forge is running the game.`);
           session.message = undefined;
           broadcast(session, "info", publicInfo(session));
         }
