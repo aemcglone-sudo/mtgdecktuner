@@ -451,6 +451,16 @@ public final class Spectate {
                 m.put("toughness", c.getNetToughness());
                 if (c.getDamage() > 0) m.put("damage", c.getDamage());
                 if (c.isSick()) m.put("sick", true);
+                // Goaded: it must attack each combat, and not the players who goaded it.
+                try {
+                    if (c.isGoaded()) {
+                        List<Integer> by = new ArrayList<>();
+                        for (var pl : c.getGoaded()) by.add(pl.getId());
+                        m.put("goadedBy", by);
+                    }
+                } catch (RuntimeException e) {
+                    /* older Forge: no goad info */
+                }
                 // Combat keywords, for the coach's attack and block advice.
                 List<String> kw = new ArrayList<>();
                 for (Keyword k : COMBAT_KW) if (c.hasKeyword(k)) kw.add(k.toString());

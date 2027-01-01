@@ -174,6 +174,14 @@ final class Robots {
         game.getGameLog().add(GameLogEntryType.INFORMATION, ai.getName() + " " + what + " " + leader.getName() + ", the player closest to winning.");
     }
 
+    static boolean goadedBy(Card c, Player p) {
+        try {
+            return c.isGoadedBy(p);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** After Forge declares attacks: attackers sent at another player go at the leader instead, where it's safe. */
     static void focus(Player ai, forge.game.combat.Combat combat) {
         Player leader = leader(ai);
@@ -184,6 +192,8 @@ final class Robots {
         for (Card a : new ArrayList<>(combat.getAttackers())) {
             Object d = combat.getDefenderByAttacker(a);
             if (!(d instanceof Player) || d == leader) continue;
+            // Goad: it must attack someone other than the players who goaded it. Never send it at a goader.
+            if (goadedBy(a, leader)) continue;
             // Only where the leader's untapped creatures can't kill it in a block, and it's allowed to attack them.
             if (guard >= a.getNetToughness() || !forge.game.combat.CombatUtil.canAttack(a, leader)) continue;
             combat.removeFromCombat(a);

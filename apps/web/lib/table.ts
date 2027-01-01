@@ -88,6 +88,8 @@ export interface TableCard {
   attachedTo?: number;
   counters?: Record<string, number>;
   controller?: number;
+  /** Goaded by these players: it attacks each combat if able, and not them. */
+  goadedBy?: number[];
 }
 
 /** What Forge is asking you to do now (play mode). */

@@ -2470,6 +2470,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
   const play = useContext(PlayCtx);
   const mark = play?.marks.get(card.id);
   const step = play?.coach?.get(card.id);
+  const names = useContext(NamesCtx);
   const note = play?.hand?.get(card.id);
   const w = size === "sm" ? 40 : size === "lg" ? 76 : size === "xl" ? 92 : 54;
   const h = Math.round(w * 1.395);
@@ -2549,6 +2550,14 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
               {t.label}
             </span>
           ))}
+        </span>
+      )}
+      {!!card.goadedBy?.length && (
+        <span
+          className="pointer-events-auto absolute left-1/2 top-1 z-[2] -translate-x-1/2 whitespace-nowrap rounded bg-[var(--warn)] px-1 text-[9px] font-bold uppercase tracking-wide text-black shadow"
+          title={`Goaded by ${card.goadedBy.map((p) => names.player(p) || "an opponent").join(" and ")}: it must attack each combat if able, and it can't attack ${card.goadedBy.length === 1 ? "that player" : "those players"} if it has another choice. It wears off on the goader's next turn.`}
+        >
+          ⚔ Goaded
         </span>
       )}
       {card.creature && (

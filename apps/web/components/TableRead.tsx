@@ -62,10 +62,10 @@ export function useTableRead({ tableId, state, you, log, enabled, onNote }: { ta
         return { player: p?.name ?? "", id: p?.battlefield.find((c) => c.name === name && ids.includes(c.id))?.id ?? -1 };
       };
       // A threats-only refresh brings no notes; a note must match a card that was sent.
-      const fresh = (ids.length ? j.data.notes : []).map((n) => ({ ...n, ...owner(n.card), turn: st?.turn ?? 0 })).filter((n) => n.id >= 0);
+      const fresh = (ids.length ? (j.data?.notes ?? []) : []).map((n) => ({ ...n, ...owner(n.card), turn: st?.turn ?? 0 })).filter((n) => n.id >= 0);
       setNotes((old) => [...fresh, ...old.filter((o) => !fresh.some((f) => f.id === o.id))].slice(0, 30));
-      setRead({ threats: j.data.threats, useNow: j.data.useNow });
-      setSaves((old) => [...new Set([...old, ...j.savesFromLosing])]);
+      setRead({ threats: j.data?.threats ?? [], useNow: j.data?.useNow ?? "" });
+      setSaves((old) => [...new Set([...old, ...(j.savesFromLosing ?? [])])]);
       if (j.cost) setCost((c) => c + j.cost!);
       setError(null);
       for (const n of fresh) latest.current.onNote?.(`Table read: ${n.card} (${n.player}): ${n.headline}. ${n.plain} ${n.changes}${n.answer ? ` Answer: ${n.answer}` : ""}`);
