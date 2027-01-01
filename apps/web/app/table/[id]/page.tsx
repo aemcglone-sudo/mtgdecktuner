@@ -7,7 +7,7 @@ import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableSta
 import { groupTokens, idleTrigger } from "@/lib/stackRules";
 import { type AttackTax, newLines, parseAttackTax } from "@/lib/logLines";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
-import { AskClaudeWhy, ClaudeGameReview } from "@/components/AskClaude";
+import { AskClaudeWhy, ClaudeGameReview, AskWinPlan } from "@/components/AskClaude";
 import { CardBubbles, TableReadPanel, useTableRead } from "@/components/TableRead";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
 import { GameReviewView, useGameRecorder } from "@/components/GameReview";
@@ -1511,6 +1511,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                     )}
                   </div>
                   {state && <AskClaudeWhy tableId={Number(id)} spot={`${state.turn}|${state.phase}|${state.activePlayer}`} coachText={() => coachTextRef.current?.innerText ?? ""} prompt={ask?.title ?? prompt?.message} log={log} plan={plan ? JSON.stringify(plan).slice(0, 3000) : undefined} />}
+                  {state && <AskWinPlan tableId={Number(id)} turn={state.turn} log={log} plan={plan ? JSON.stringify(plan).slice(0, 3000) : undefined} />}
                 </CoachFrame>
               ) : (
                 <div className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--muted)]">

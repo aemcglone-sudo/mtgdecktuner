@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { GameRecord, GameReview } from "@commander-tuner/core";
 import { formatUsd, modelLabel } from "@/lib/models";
-import type { ClaudeReview, CoachWhy } from "@/lib/coachAi";
+import type { ClaudeReview, CoachWhy, WinPlan } from "@/lib/coachAi";
 import { useAi, useModelChoice } from "@/components/useAi";
 
 async function post<T>(url: string, body: unknown): Promise<{ data: T; model: string; cost?: number }> {
@@ -82,6 +82,93 @@ export function AskClaudeWhy({ tableId, spot, coachText, prompt, log, plan }: { 
               {answer.data.instead && <p className="mt-1"><b>Instead:</b> {answer.data.instead}</p>}
               {answer.data.watchOut && <p className="mt-1 text-xs"><b>Watch out:</b> {answer.data.watchOut}</p>}
               <p className="mt-1 text-[10px] text-[var(--muted)]">{label(answer.model)}{answer.cost != null ? ` · ${formatUsd(answer.cost)}` : ""} · {ai.Name} can be wrong too.</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const OUTLOOK: Record<WinPlan["outlook"], { label: string; color: string }> = {
+  winning: { label: "You're winning", color: "var(--ok)" },
+  ahead: { label: "You're ahead", color: "var(--ok)" },
+  even: { label: "An even game", color: "var(--coach)" },
+  behind: { label: "You're behind", color: "var(--warn)" },
+  long_shot: { label: "A long shot", color: "var(--bad)" },
+};
+
+/**
+ * "How do I win from here?": any time in a game, the AI reads the board, your hand, what's left in your library and
+ * your deck's plan, and lays out a route to victory, its steps, and who stands in the way. Only runs when you press it.
+ */
+export function AskWinPlan({ tableId, turn, log, plan }: { tableId: number; turn: number; log: string[]; plan?: string }) {
+  const ai = useAi();
+  const [model] = useModelChoice();
+  const label = (id: string) => ai.models.find((m) => m.id === id)?.label ?? modelLabel(id);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [res, setRes] = useState<{ data: WinPlan; model: string; cost?: number; turn: number } | null>(null);
+  const [open, setOpen] = useState(true);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await post<WinPlan>(`/api/table/${tableId}/win`, { log: log.slice(-60), plan, model });
+      setRes({ ...r, turn });
+      setOpen(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const o = res ? OUTLOOK[res.data.outlook] : undefined;
+  return (
+    <div className="mt-2 border-t border-[var(--coach)]/30 pt-2 text-sm">
+      <button
+        onClick={run}
+        disabled={busy}
+        className="w-full rounded-md border border-[var(--coach)] px-2 py-1.5 text-sm font-semibold text-[var(--coach)] hover:bg-[var(--coach-soft)] disabled:opacity-50"
+        title={`${ai.Name} reads the board, your hand, what's left in your library and your deck's plan, and tells you how to win from here`}
+      >
+        {busy ? "Working out a plan…" : res ? "🏆 Ask again: how do I win from here?" : "🏆 How do I win from here?"}
+      </button>
+      {busy && <div className="mt-1.5"><Spinner text={`${label(model)} is planning your win (up to a minute)…`} /></div>}
+      {error && <p className="mt-1 text-xs text-[var(--bad)]">{error}</p>}
+      {res && o && (
+        <div className={`mt-2 rounded-md bg-[var(--coach-soft)] p-2 ${res.turn !== turn ? "opacity-70" : ""}`} aria-label="How to win">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xs font-bold" style={{ color: o.color }}>{o.label}</span>
+            <button onClick={() => setOpen((x) => !x)} className="text-[10px] text-[var(--muted)] hover:underline">
+              {res.turn !== turn ? `from turn ${res.turn} · ` : ""}{open ? "hide" : "show"}
+            </button>
+          </div>
+          {open && (
+            <div className="mt-1 space-y-1.5">
+              <p className="font-medium">{res.data.summary}</p>
+              <p>{res.data.route}</p>
+              {res.data.steps.length > 0 && (
+                <ol className="space-y-0.5">
+                  {res.data.steps.map((s, i) => (
+                    <li key={i} className="flex gap-1.5">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--coach)] text-[10px] font-bold text-white">{i + 1}</span>
+                      <span><b>{s.when}:</b> {s.what}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {res.data.stopThem.length > 0 && (
+                <div>
+                  <div className="text-xs font-semibold text-[var(--warn)]">In your way</div>
+                  <ul className="space-y-0.5 text-xs">
+                    {res.data.stopThem.map((t, i) => <li key={i}><b>{t.player}:</b> {t.why} <span className="text-[var(--muted)]">→ {t.answer}</span></li>)}
+                  </ul>
+                </div>
+              )}
+              {res.data.backup && <p className="text-xs"><b>Backup plan:</b> {res.data.backup}</p>}
+              {res.data.dontDo && <p className="text-xs"><b>Don&apos;t:</b> {res.data.dontDo}</p>}
+              <p className="text-[10px] text-[var(--muted)]">{label(res.model)}{res.cost != null ? ` · ${formatUsd(res.cost)}` : ""} · {ai.Name} can be wrong too.</p>
             </div>
           )}
         </div>

@@ -19,6 +19,21 @@ export const CoachWhySchema = z.object({
 });
 export type CoachWhy = z.infer<typeof CoachWhySchema>;
 
+export const WinPlanSchema = z.object({
+  outlook: z.enum(["winning", "ahead", "even", "behind", "long_shot"]).describe("Where the player stands in the race to win"),
+  summary: z.string().describe("Two sentences: where the player stands and the one idea that wins from here"),
+  route: z.string().describe("The most likely way this player wins from this board, naming the exact cards (on the board, in hand, or still in the library to find): combat, a combo, commander damage, alternate win, outlasting… 2 to 4 sentences"),
+  steps: z
+    .array(z.object({ when: z.string().describe("'This turn', 'Next turn', 'Over the next few turns', or a condition like 'Once Rhystic Study is gone'"), what: z.string().describe("What to do, one sentence, naming cards") }))
+    .describe("2 to 5 steps in order"),
+  stopThem: z
+    .array(z.object({ player: z.string().describe("Opponent's name as on the board"), why: z.string().describe("What of theirs would stop the player's plan or win first, one sentence"), answer: z.string().describe("How to deal with it (a card in hand or library, a block, a timing), or 'nothing yet: play around it'") }))
+    .describe("Up to 3 opponents or cards standing in the way, most dangerous first"),
+  backup: z.string().describe("A second way to win if the main route fails, one or two sentences, or empty"),
+  dontDo: z.string().describe("The mistake that would lose this game from here, one sentence, or empty"),
+});
+export type WinPlan = z.infer<typeof WinPlanSchema>;
+
 export const ClaudeReviewSchema = z.object({
   summary: z.string().describe("Two or three sentences on how the game went"),
   wellDone: z.array(z.string()).describe("Up to 3 things the player did well, each one sentence"),
@@ -128,6 +143,35 @@ export async function askCoachWhy(
   const model = getTuningModel(input.modelId);
   // A quick answer mid-game: low effort keeps the wait short.
   const r = await askStructured({ system: RULES, user }, CoachWhySchema, { ...model, effort: "low" }, client);
+  return { data: r.data, model: r.model, cost: runCost(r.model, r.usage) };
+}
+
+/** "How do I win from here?": a route to victory for this board, the steps, and who stands in the way. */
+export async function askWinPlan(
+  input: { state: TableState; you: number; library: string[]; log: string[]; plan?: string; modelId?: string },
+  client?: Anthropic,
+): Promise<AiResult<WinPlan>> {
+  const board = describeBoard(input.state, input.you);
+  // Card texts for the board and hand, plus the library cards most likely to matter (the AI still sees every name).
+  const texts = await cardTexts([...board.names, ...input.library.slice(0, 60)]);
+  const user = [
+    "BOARD",
+    board.text,
+    "",
+    "CARDS STILL IN THE PLAYER'S LIBRARY (their decklist minus every card seen; order unknown)",
+    input.library.join(", ") || "(unknown)",
+    "",
+    "CARD TEXTS",
+    texts || "(none found)",
+    "",
+    input.plan ? `THE PLAYER'S DECK PLAN\n${input.plan}\n` : "",
+    "RECENT LOG (oldest first)",
+    input.log.slice(-40).join("\n") || "(empty)",
+    "",
+    "THE PLAYER ASKS: How can I win this game from here? Give me the most realistic route, using what's on the board, in my hand and what I can still draw or tutor for, and tell me who or what stands in my way. Be honest if I'm far behind.",
+  ].join("\n");
+  const model = getTuningModel(input.modelId);
+  const r = await askStructured({ system: RULES, user }, WinPlanSchema, { ...model, effort: "medium" }, client);
   return { data: r.data, model: r.model, cost: runCost(r.model, r.usage) };
 }
 
