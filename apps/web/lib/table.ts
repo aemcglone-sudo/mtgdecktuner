@@ -168,7 +168,12 @@ interface Session extends TableInfo {
   tracker?: PlayTracker;
 }
 
-const g = globalThis as unknown as { __ctTables?: Map<number, Session>; __ctTableSeq?: number };
+const g = globalThis as unknown as {
+  __ctTables?: Map<number, Session>;
+  __ctTableSeq?: number;
+  __ctPlanCalls?: Map<string, Promise<RobotPlan | undefined>>;
+  __ctBookCalls?: Map<string, Promise<Map<string, Playbook>>>;
+};
 const tables = (g.__ctTables ??= new Map());
 
 const BRIDGE_SRC = resolve(process.cwd(), "forge-bridge", "src");
@@ -279,6 +284,50 @@ function broadcast(s: Session, event: string, data: unknown) {
   }
 }
 
+// Plans being written right now, by deck version (and playbooks by card set), so the Play page's head start and
+// the game's own start share one AI call instead of paying twice.
+const planCalls: Map<string, Promise<RobotPlan | undefined>> = (g.__ctPlanCalls ??= new Map());
+const bookCalls: Map<string, Promise<Map<string, Playbook>>> = (g.__ctBookCalls ??= new Map());
+function planOnce(deck: { id: number; name: string; updatedAt: string }, entries: ResolvedEntry[]) {
+  const key = `${deck.id}|${deck.updatedAt}`;
+  let p = planCalls.get(key);
+  if (!p) {
+    p = robotPlan(deck, entries).finally(() => planCalls.delete(key));
+    planCalls.set(key, p);
+  }
+  return p;
+}
+function booksOnce(cards: Card[]) {
+  const key = cards.map((c) => c.name).sort().join("|");
+  let p = bookCalls.get(key);
+  if (!p) {
+    p = writePlaybooks(cards).finally(() => bookCalls.delete(key));
+    bookCalls.set(key, p);
+  }
+  return p;
+}
+
+/**
+ * A head start for a game that's about to begin: writes (and stores) the AI plans for these decks and the playbooks
+ * for the robots' planeswalkers, so pressing Start doesn't wait on them. deckIds: yours first, then the robots.
+ * Returns at once; decks with a stored plan cost nothing.
+ */
+export function prepareTable(deckIds: number[]) {
+  if (walkerProblem) return;
+  void (async () => {
+    const walkers = new Map<string, Card>();
+    for (const [i, id] of deckIds.slice(0, 4).entries()) {
+      const d = getDeck(getDb(), id);
+      if (!d) continue;
+      const a = await analyze(d.text, d.settings);
+      if (a.entries.some((e) => !e.card)) continue;
+      if (!storedRobotPlan(d.id, d.updatedAt)) void planOnce({ id: d.id, name: d.name, updatedAt: d.updatedAt }, a.entries).catch(() => undefined);
+      if (i > 0) for (const e of a.entries) if (/planeswalker/i.test(e.card!.typeLine)) walkers.set(e.card!.name, e.card!);
+    }
+    if (walkers.size) void booksOnce([...walkers.values()]).catch(() => undefined);
+  })().catch(() => undefined);
+}
+
 /** The play tester's opponent: 99 basic lands and no commander, so it plays a land a turn and nothing else. */
 const GOLDFISH_DCK = ["[metadata]", "Name=Goldfish", "[Commander]", "[Main]", "99 Wastes", ""].join("\n");
 
@@ -322,7 +371,7 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
   }
 
   // Robot plans (play games): a deck plan per robot deck and a playbook per planeswalker, written once by the AI and
-  // stored. Writing waits at most 45 seconds; a slow or failed call starts the game with what's already stored (the
+  // stored (the Play page starts writing them as you pick the decks, see prepareTable). Writing waits at most 15 seconds; a slow or failed call starts the game with what's already stored (the
   // rest is saved for next time).
   const walkerArgs: string[] = [];
   let walkers: string | undefined;
@@ -335,10 +384,10 @@ export async function startTable(opts: { deckIds: number[]; delayMs?: number; se
       const stored = (): [Map<string, Playbook>, Array<RobotPlan | undefined>] => [storedPlaybooks(cards.map((c) => c.name)), planDecks.map((r) => storedRobotPlan(r.deck.id, r.deck.updatedAt))];
       const [books, plans] = await Promise.race([
         Promise.all([
-          cards.length ? writePlaybooks(cards).catch(() => storedPlaybooks(cards.map((c) => c.name))) : Promise.resolve(new Map<string, Playbook>()),
-          Promise.all(planDecks.map((r) => robotPlan(r.deck, r.entries).catch(() => storedRobotPlan(r.deck.id, r.deck.updatedAt)))),
+          cards.length ? booksOnce(cards).catch(() => storedPlaybooks(cards.map((c) => c.name))) : Promise.resolve(new Map<string, Playbook>()),
+          Promise.all(planDecks.map((r) => planOnce(r.deck, r.entries).catch(() => storedRobotPlan(r.deck.id, r.deck.updatedAt)))),
         ]),
-        new Promise<ReturnType<typeof stored>>((res) => setTimeout(() => res(stored()), 45_000)),
+        new Promise<ReturnType<typeof stored>>((res) => setTimeout(() => res(stored()), 15_000)),
       ]);
       if (books.size) {
         const file = join(dir, "walkers.tsv");

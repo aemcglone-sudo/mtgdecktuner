@@ -1,5 +1,6 @@
 "use client";
 
+import { castRestriction } from "@/lib/castRestrictions";
 import { explainLeave } from "@/lib/leaveCause";
 import { createContext, use, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -294,7 +295,7 @@ interface PlayInfo {
   /** Cards in your hand: why one can't be played now (dimmed), and tags like Landfall or Delirium. */
   hand?: Map<number, HandNote>;
 }
-type HandNote = { dim?: string; tags: Array<{ label: string; on?: boolean; title: string }> };
+type HandNote = { dim?: string; dimWhy?: string; tags: Array<{ label: string; on?: boolean; title: string }> };
 const PlayCtx = createContext<PlayInfo | null>(null);
 /** Which side of the table a card is on (your attackers slide up, opponents' slide down). */
 const SideCtx = createContext<{ you: boolean }>({ you: false });
@@ -936,6 +937,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     const mine = me.battlefield.filter((c) => c.controller == null || c.controller === me.id);
     const triggers = [...new Set(mine.filter((c) => isLandfall(adviceMap.get(c.name))).map((c) => c.name.split(",")[0]!))];
     const types = me.graveyardTypes ?? [];
+    const table = state.players.flatMap((p) => p.battlefield.map((c) => ({ name: c.name, mine: (c.controller ?? p.id) === me.id })));
     for (const c of [...me.hand, ...(me.libraryTop ? [me.libraryTop] : [])]) {
       const a = adviceMap.get(c.name);
       const tags: HandNote["tags"] = [];
@@ -945,13 +947,22 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
       if (a && /\bdelirium\b/i.test(a.oracleText))
         tags.push({ label: types.length >= 4 ? "Delirium ON" : `Delirium ${types.length}/4`, on: types.length >= 4, title: `Delirium: four or more card types in your graveyard${types.length ? ` (you have ${types.join(", ")})` : ""}.` });
       let dim: string | undefined;
+      let dimWhy: string | undefined;
       if (priority && prompt && me.hand.includes(c) && a) {
         // Only with a clear reason: Forge's playable list can trail a card you just drew. Forge's list doesn't check
         // mana, so a card it lists is still dimmed when you can't pay for it.
         const why = castBlocker(a, ready, { myTurn, main, stackEmpty: !state.stack.length, landsLeft });
         dim = !prompt.actionable.includes(c.id) ? why : why && /^(Needs|X=)/.test(why) ? why : undefined;
+        // Forge refused a card you can pay for: name a permanent on the table that stops it (Void Winnower…).
+        if (!dim && !c.land && !prompt.actionable.includes(c.id)) {
+          const r = castRestriction({ name: a.name, cmc: a.mv, typeLine: a.typeLine, manaCost: a.manaCost }, { table, myTurn, sorcerySpeed: myTurn && main && !state.stack.length, fromHand: true });
+          if (r) {
+            dim = `⛔ ${r.short}`;
+            dimWhy = r.why;
+          }
+        }
       }
-      if (dim || tags.length) notes.set(c.id, { dim, tags });
+      if (dim || tags.length) notes.set(c.id, { dim, dimWhy, tags });
     }
     return notes;
   }, [playing, state, adviceMap, info?.you, prompt, mana]);
@@ -2578,7 +2589,7 @@ function CardTile({ card, size = "md", fly = true }: { card: TableCard; size?: "
         </>
       )}
       {note?.dim && (
-        <span className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] mx-0.5 -translate-y-1/2 truncate rounded bg-black/75 px-1 py-0.5 text-center text-[10px] font-semibold text-white" title={note.dim}>
+        <span className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] mx-0.5 -translate-y-1/2 truncate rounded bg-black/75 px-1 py-0.5 text-center text-[10px] font-semibold text-white" title={note.dimWhy ?? note.dim}>
           {note.dim.replace(" more mana", " more")}
         </span>
       )}

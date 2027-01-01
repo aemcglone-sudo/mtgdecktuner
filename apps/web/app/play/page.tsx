@@ -95,6 +95,24 @@ export default function PlayPage() {
     }
     return pool.slice(0, randomCount);
   };
+  // Random opponents are drawn as soon as you choose how many (kept secret until the table), so their AI plans can
+  // be written while you get ready instead of when you press Start.
+  const [drawn, setDrawn] = useState<number[]>([]);
+  const poolKey = randomPool.map((d) => d.id).join(",");
+  useEffect(() => {
+    setDrawn(randomCount ? drawOpponents() : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [randomCount, poolKey]);
+  const chosen = randomCount ? drawn : opponents;
+  // Head start: once the decks have settled for a moment, the server writes any robot plans they still need.
+  const prepKey = mine && playbooks && chosen.length ? [mine, ...chosen].join(",") : "";
+  useEffect(() => {
+    if (!prepKey) return;
+    const t = setTimeout(() => {
+      void fetch("/api/table/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: prepKey.split(",").map(Number) }) }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [prepKey]);
   const seats = (randomCount ? Math.min(randomCount, randomPool.length) : opponents.length) + moxLinks.length;
   const warnings = mine ? matchupWarnings(fitOf(mine), opponents.map((o) => ({ name: nameOf(o), fit: fitOf(o) }))) : [];
 
@@ -290,7 +308,7 @@ export default function PlayPage() {
                 setBusy(mode);
                 setMsg(null);
                 try {
-                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? drawOpponents() : opponents)], moxfield: moxLinks, play: mode === "play", playbooks }) });
+                  const r = await fetchJson<{ table: { id: number } }>("/api/table", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deckIds: [mine!, ...(randomCount ? (drawn.length ? drawn : drawOpponents()) : opponents)], moxfield: moxLinks, play: mode === "play", playbooks }) });
                   router.push(`/table/${r.table.id}`);
                 } catch (e) {
                   setMsg({ tone: "bad", text: (e as Error).message });
