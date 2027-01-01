@@ -1,5 +1,6 @@
 "use client";
 
+import { CardBubble, visibleCard } from "@/components/Bubble";
 import { castRestriction } from "@/lib/castRestrictions";
 import { explainLeave } from "@/lib/leaveCause";
 import { createContext, use, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -1375,6 +1376,12 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
     for (const p of state?.players ?? []) for (const c of [...p.hand, ...p.battlefield, ...p.graveyard, ...p.exile, ...p.command]) out.add(c.name);
     return [...out];
   }, [info?.images, state?.players]);
+  // Cards a notice can point at: everything on the battlefield, your hand and the command zones.
+  const noticeCards = useMemo(() => {
+    const out: Array<{ id: number; name: string }> = [];
+    for (const p of state?.players ?? []) for (const c of [...p.battlefield, ...p.hand, ...p.command]) if (c.id > 0) out.push({ id: c.id, name: c.name });
+    return out;
+  }, [state?.players]);
   const fullNames = useMemo(() => (state?.players ?? []).map((p) => p.name).sort((a, b) => b.length - a.length), [state?.players]);
   // Forge says only "X was put into Graveyard from Battlefield"; each such line gets its cause ("Why: …").
   const log = useMemo(() => {
@@ -1880,7 +1887,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
         {ask && <AskDialog ask={ask} act={act} coach={hints ? (coach ?? {}) : undefined} />}
         {keysOpen && <KeysHelp onClose={() => setKeysOpen(false)} />}
         {pile && !ask && <PileDialog pile={pile} live={live} onClose={() => setPile(null)} onTutor={(cid) => (act({ kind: "tutor", id: cid }), setPile(null))} />}
-        <NoticeStack notices={notices} now={now} names={noticeNames} />
+        <NoticeStack notices={notices} now={now} names={noticeNames} cards={noticeCards} />
         <style>{`@keyframes ctfade { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
 @keyframes ctglow { 0% { box-shadow: 0 0 0 3px #facc15, 0 0 14px #facc15 } 100% { box-shadow: 0 0 0 0 transparent } }
 @keyframes ctpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) } }
@@ -3330,24 +3337,57 @@ function CardImg({ src, name, token, fallback, ...rest }: { src?: string; name: 
  * upward, so they never cover the prompt bar's buttons. Cards a notice names show as a fanned row of small pictures
  * (hover one for the full card). A notice stays while your pointer is on it; click it to close it.
  */
-function NoticeStack({ notices, now, names }: { notices: Array<{ at: number; key: number; text: string }>; now: number; names: string[] }) {
+/** The card a notice is about, when it names exactly one card that's on screen (the newest copy by that name). */
+function noticeAnchor(text: string, cards: Array<{ id: number; name: string }>): number | undefined {
+  const named = cards.filter((c) => c.name.length > 2 && text.includes(c.name));
+  if (!named.length) return undefined;
+  const longest = Math.max(...named.map((c) => c.name.length));
+  const pick = named.filter((c) => c.name.length === longest).sort((a, b) => b.id - a.id).find((c) => visibleCard(c.id));
+  return pick?.id;
+}
+
+function NoticeStack({ notices, now, names, cards: onTable }: { notices: Array<{ at: number; key: number; text: string }>; now: number; names: string[]; cards: Array<{ id: number; name: string }> }) {
   const [held, setHeld] = useState<number | null>(null);
   const [gone, setGone] = useState<Set<number>>(new Set());
   const shown = notices.filter((x) => !gone.has(x.key) && (x.key === held || now - x.at < 9000));
   if (!shown.length) return null;
+  // A notice about one card on the table is a comment bubble pointing at that card; the rest (a look at your
+  // library, a list of cards) stack in the corner.
+  const split = shown.map((x) => ({ x, ...splitNotice(x.text, names) }));
+  const anchored = split.map((n) => ({ ...n, anchor: n.cards.length > 1 ? undefined : noticeAnchor(n.x.text, onTable) }));
+  const corner = anchored.filter((n) => n.anchor === undefined);
+  const close = (key: number) => setGone((g) => new Set(g).add(key));
   return (
+    <>
+    {anchored.filter((n) => n.anchor !== undefined).map(({ x, lead, cards, anchor }) => (
+      <CardBubble
+        key={x.key}
+        anchorId={anchor!}
+        width={260}
+        color="var(--accent)"
+        role="status"
+        onMouseEnter={() => setHeld(x.key)}
+        onMouseLeave={() => setHeld((h) => (h === x.key ? null : h))}
+        onClick={() => close(x.key)}
+        title="Click to close"
+        className="cursor-pointer px-3 py-2 text-sm"
+        style={{ animation: "ctfade .2s ease-out" }}
+      >
+        <div>{cards.length ? lead : x.text}</div>
+      </CardBubble>
+    ))}
+    {corner.length > 0 && (
     <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(380px,calc(100vw-2rem))] flex-col-reverse gap-1.5">
-      {[...shown].reverse().map((x) => {
-        const { lead, cards } = splitNotice(x.text, names);
+      {[...corner].reverse().map(({ x, lead, cards }) => {
         return (
           <div
             key={x.key}
             role="status"
             onMouseEnter={() => setHeld(x.key)}
             onMouseLeave={() => setHeld((h) => (h === x.key ? null : h))}
-            onClick={() => setGone((g) => new Set(g).add(x.key))}
+            onClick={() => close(x.key)}
             title="Click to close"
-            className="pointer-events-auto cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm shadow-lg"
+            className="pointer-events-auto cursor-pointer rounded-2xl rounded-br-sm border-2 border-[var(--line)] bg-[var(--panel)] px-3 py-2 text-sm shadow-lg"
             style={{ animation: "ctfade .2s ease-out" }}
           >
             <div>{cards.length ? lead : x.text}</div>
@@ -3360,6 +3400,8 @@ function NoticeStack({ notices, now, names }: { notices: Array<{ at: number; key
         );
       })}
     </div>
+    )}
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
+import { CardBubble } from "@/components/Bubble";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type { TableState } from "@/lib/table";
 import type { TableRead, TableReadResult } from "@/lib/tableRead";
 import { formatUsd } from "@/lib/models";
@@ -260,54 +260,12 @@ export function TableReadPanel({ r, enabled, onToggle }: { r: ReturnType<typeof 
  * board moves; a card on a folded board shows no bubble until the board opens.
  */
 export function CardBubbles({ r }: { r: ReturnType<typeof useTableRead> }) {
-  const [pos, setPos] = useState<Map<number, { x: number; y: number }>>(new Map());
-  // Each bubble's measured height, so it can be kept inside the window.
-  const heights = useRef(new Map<number, number>());
-  const ids = r.bubbles.map((b) => b.id).join(",");
-  useEffect(() => {
-    if (!ids) return;
-    const place = () => {
-      const next = new Map<number, { x: number; y: number }>();
-      const H = window.innerHeight;
-      for (const id of ids.split(",").map(Number)) {
-        const el = document.querySelector(`[data-card-id="${id}"]`);
-        if (!el) continue;
-        const b = el.getBoundingClientRect();
-        if (!b.width || b.bottom < 0 || b.top > H) continue;
-        const h = heights.current.get(id) ?? 160;
-        // Above the card if it fits, else below it; either way inside the window.
-        const top = b.top - 8 - h >= 8 ? b.top - 8 - h : b.bottom + 8;
-        next.set(id, { x: Math.min(Math.max(b.left + b.width / 2, 150), window.innerWidth - 150), y: Math.max(8, Math.min(top, H - h - 8)) });
-      }
-      setPos(next);
-    };
-    place();
-    const t = setInterval(place, 400);
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
-  }, [ids]);
-  if (typeof document === "undefined" || !r.bubbles.length) return null;
-  return createPortal(
+  if (!r.bubbles.length) return null;
+  return (
     <>
       {r.bubbles.map((n) => {
-        const p = pos.get(n.id);
-        if (!p) return null;
         return (
-          <div
-            key={n.id}
-            ref={(el) => {
-              if (el) heights.current.set(n.id, el.offsetHeight);
-            }}
-            role="dialog"
-            aria-label={`About ${n.card}`}
-            className="fixed z-[70] w-[280px] rounded-lg border-2 bg-[var(--panel)] p-2 leading-snug shadow-xl"
-            style={{ left: p.x, top: p.y, transform: "translateX(-50%)", borderColor: DANGER[n.danger].color }}
-          >
+          <CardBubble key={n.id} anchorId={n.id} color={DANGER[n.danger].color} role="dialog" aria-label={`About ${n.card}`} className="p-2.5 leading-snug">
             {/* Small: which card, whose, how dangerous. */}
             <div className="flex items-start gap-1 text-[10px] text-[var(--muted)]">
               <span className="min-w-0 flex-1 truncate">{n.card} · {n.player}</span>
@@ -330,10 +288,9 @@ export function CardBubbles({ r }: { r: ReturnType<typeof useTableRead> }) {
               <p className="mt-0.5">{n.plain}</p>
               <p className="mt-0.5">{n.changes}</p>
             </details>
-          </div>
+          </CardBubble>
         );
       })}
-    </>,
-    document.body,
+    </>
   );
 }
