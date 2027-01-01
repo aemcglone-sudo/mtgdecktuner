@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ResolvedEntry } from "@commander-tuner/core";
+import { useSecretLairArt, useSecretLairPref } from "./secretLair";
 
 /** Card name -> image URLs (one per face). Built from cards the app already fetched. */
 type ImageMap = Map<string, string[]>;
@@ -48,11 +49,20 @@ export function CardPreviewProvider({
   extra?: Array<{ name: string; images?: string[] }>;
   children: React.ReactNode;
 }) {
-  const images = useMemo(() => {
+  const base = useMemo(() => {
     const m = imagesFromEntries(entries);
     for (const x of extra ?? []) if (x.images?.length && !m.has(x.name)) m.set(x.name, x.images);
     return m;
   }, [entries, extra]);
+  // "Secret Lair art" on: a card's Secret Lair picture replaces its usual one wherever there is one.
+  const [secretLair] = useSecretLairPref();
+  const lair = useSecretLairArt([...base.keys()], secretLair);
+  const images = useMemo(() => {
+    if (!lair.size) return base;
+    const m = new Map(base);
+    for (const [n, urls] of lair) m.set(n, urls);
+    return m;
+  }, [base, lair]);
   const [state, setState] = useState<{ urls: string[]; x: number; y: number } | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

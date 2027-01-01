@@ -9,6 +9,7 @@ import type { TableAction, TableAsk, TableCard, TableInfo, TablePrompt, TableSta
 import { groupTokens, idleTrigger } from "@/lib/stackRules";
 import { type AttackTax, newLines, parseAttackTax } from "@/lib/logLines";
 import { CardPreviewProvider, useCardPreview } from "@/components/CardPreview";
+import { useSecretLairPref } from "@/components/secretLair";
 import { AskClaudeWhy, ClaudeGameReview, AskWinPlan } from "@/components/AskClaude";
 import { CardBubbles, TableReadPanel, useTableRead } from "@/components/TableRead";
 import { GamePlanView, useGamePlan } from "@/components/GamePlan";
@@ -579,6 +580,7 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
   }, [info?.paused]);
   const [focus, setFocus] = useFocus();
   const [grow, setGrow] = usePref("ct-grow");
+  const [secretLair, setSecretLair] = useSecretLairPref();
   const [pauseOnSweep, setPauseOnSweep] = usePref("ct-pause-sweep");
   pauseOnSweepRef.current = pauseOnSweep;
   // Opponents' boards you opened yourself (focus mode); the rest open on their turn or when a choice involves them.
@@ -1614,6 +1616,9 @@ export default function TablePage({ params }: { params: Promise<{ id: string }> 
                   <input type="checkbox" checked={focus} onChange={(e) => setFocus(e.target.checked)} /> Focus
                 </label>
               )}
+              <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Show each card's Secret Lair printing when it has one (the usual art otherwise). Applies on every page.">
+                <input type="checkbox" checked={secretLair} onChange={(e) => setSecretLair(e.target.checked)} /> Secret Lair art
+              </label>
               {playing && (state?.players.length ?? 0) > 2 && (
                 <label className="flex items-center gap-1 text-xs text-[var(--muted)]" title="Every board keeps its spot; the board of the player whose turn it is grows to about 60% of the screen, with bigger cards.">
                   <input type="checkbox" checked={grow} onChange={(e) => setGrow(e.target.checked)} /> Grow turn

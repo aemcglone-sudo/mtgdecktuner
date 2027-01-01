@@ -111,7 +111,7 @@ function toPrinting(c: ScryCard): Printing | undefined {
   };
 }
 
-async function scryfallSearch(q: string, extra: Record<string, string>): Promise<ScryCard[]> {
+export async function scryfallSearch(q: string, extra: Record<string, string>): Promise<ScryCard[]> {
   const out: ScryCard[] = [];
   let url: string | undefined = `https://api.scryfall.com/cards/search?${new URLSearchParams({ q, ...extra })}`;
   while (url) {
