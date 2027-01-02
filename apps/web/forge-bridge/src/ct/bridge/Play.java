@@ -100,6 +100,10 @@ public final class Play {
         input.setDaemon(true);
         input.start();
 
+        Thread watch = new Thread(Play::watchForStalls, "ct-stall-watch");
+        watch.setDaemon(true);
+        watch.start();
+
         GameRules rules = new GameRules(GameType.Commander);
         rules.setAppliedVariants(EnumSet.of(GameType.Commander));
         match = new HostedMatch();
@@ -389,6 +393,51 @@ public final class Play {
     }
 
     /** Called when Forge asks the player it picked who should start: always the dice winner. */
+    /**
+     * A robot that stops moving (Forge's AI stuck deciding, no error) used to leave the table frozen with no word why.
+     * After a minute of silence while it's a robot's move, say so at the table and put where Forge is stuck (the game
+     * threads' stacks) in the game's log. Once per stall; again only after the game moves on.
+     */
+    static void watchForStalls() {
+        boolean reported = false;
+        while (true) {
+            try {
+                Thread.sleep(5000);
+            } catch (InterruptedException e) {
+                return;
+            }
+            Game g = game;
+            if (g == null || g.isGameOver()) continue;
+            long quiet = System.currentTimeMillis() - Spectate.lastActivity;
+            if (quiet < 60_000 || !Spectate.waitingOnRobot || Spectate.isPaused()) {
+                if (quiet < 60_000) reported = false;
+                continue;
+            }
+            if (reported) continue;
+            reported = true;
+            String who = "A robot";
+            try {
+                Player pp = g.getPhaseHandler().getPriorityPlayer();
+                if (pp == null) pp = g.getPhaseHandler().getPlayerTurn();
+                if (pp != null) who = pp.getName();
+            } catch (RuntimeException ignored) {
+                /* keep the generic name */
+            }
+            List<String> stacks = new ArrayList<>();
+            for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {
+                StackTraceElement[] st = t.getValue();
+                boolean forgeCode = false;
+                for (StackTraceElement f : st) if (f.getClassName().startsWith("forge.")) { forgeCode = true; break; }
+                if (!forgeCode || t.getKey().getName().startsWith("ct-")) continue;
+                StringBuilder sb = new StringBuilder(t.getKey().getName()).append(" (").append(t.getKey().getState()).append("):");
+                for (int i = 0; i < Math.min(30, st.length); i++) sb.append("\n  at ").append(st[i]);
+                stacks.add(sb.toString());
+            }
+            Spectate.emit(Map.of("type", "stall", "who", who, "seconds", quiet / 1000, "stacks", stacks));
+            Spectate.emit(Map.of("type", "notice", "message", who + " has been thinking for over a minute: Forge's AI may be stuck. Keep waiting, or use Concede or Leave to end the game."));
+        }
+    }
+
     static Player starter(Game game, Player asked) {
         for (Player p : game.getPlayers()) {
             if (p.getLobbyPlayer() == FIRST) {

@@ -174,6 +174,12 @@ export class TableLog {
       case "seat":
         this.write("seat", { you: msg.player });
         break;
+      case "stall": {
+        // A robot silent for over a minute: where Forge's game threads are stuck (for a sent log).
+        const stacks = Array.isArray(msg.stacks) ? (msg.stacks as unknown[]).map((x) => String(x).slice(0, 6000)).slice(0, 8) : [];
+        this.write("stall", { who: msg.who, seconds: msg.seconds, stacks });
+        break;
+      }
     }
   }
 

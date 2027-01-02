@@ -161,7 +161,14 @@ public final class Spectate {
         }
     }
 
+    /** When the bridge last sent anything, and whether the last prompt only said "Waiting for …" (a robot's move). */
+    static volatile long lastActivity = System.currentTimeMillis();
+    static volatile boolean waitingOnRobot = false;
+    static boolean isPaused() { return paused; }
+
     static void emit(Map<String, Object> msg) {
+        lastActivity = System.currentTimeMillis();
+        if ("prompt".equals(msg.get("type"))) waitingOnRobot = String.valueOf(msg.get("message")).startsWith("Waiting for");
         synchronized (LOCK) {
             OUT.println("CT>" + Json.of(msg));
             OUT.flush();

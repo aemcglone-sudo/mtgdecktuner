@@ -67,6 +67,9 @@ export function summarize(jsonl: string): string {
         if (e.what === "ok" || e.what === "stops") break;
         out.push(`${t} YOU ${e.what}${e.delivered === false ? " (not delivered)" : ""}`);
         break;
+      case "stall":
+        out.push(`${t} STALL ${e.who} silent ${e.seconds}s; Forge threads:\n${((e.stacks as string[]) ?? []).join("\n")}`);
+        break;
       case "no-reply":
       case "warning":
       case "error":
